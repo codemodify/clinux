@@ -40,7 +40,9 @@ func (r *Runner) inputKeymap(op protocol.PlanOp) error {
 		}
 		body = b.String()
 	}
-	_ = r.writeFile(path, []byte(body), 0o644)
+	if err := r.writeFile(path, []byte(body), 0o644); err != nil {
+		return err
+	}
 	out, err := r.runHost("localectl", "set-keymap", op.Value)
 	if err != nil {
 		return fmt.Errorf("localectl set-keymap: %w (%s)", err, strings.TrimSpace(out))
@@ -52,9 +54,8 @@ func (r *Runner) inputKBLayout(op protocol.PlanOp) error {
 	if err := checkKeymap(op.Value); err != nil {
 		return err
 	}
-	if out, err := r.runHost("localectl", "set-x11-keymap", op.Value); err != nil {
-		return fmt.Errorf("localectl set-x11-keymap: %w (%s)", err, strings.TrimSpace(out))
-	}
+	// This is the per-user Wayland layout. Console keymap has its own
+	// separately authorized machine operation.
 	expr := fmt.Sprintf("hl.input({ kb_layout = %s })", luaString(op.Value))
 	out, err := r.runHypr("eval", expr)
 	if e := checkHyprOK(out, err); e != nil {

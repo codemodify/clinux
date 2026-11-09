@@ -514,8 +514,8 @@ Guest 9p shares (copy configs / drop logs; do not rebuild the ISO)
   # as user live — never as root — and waits/retries coda-ags.
   ${guest_mount}/scripts/coda-sync-desktop-from-host.sh ${guest_mount}
   # After the next ISO rebuild this is also: coda-sync-desktop-from-host
-  # system-config binaries/units ship on the ISO; sync also copies
-  # ${guest_mount}/core/system-config/bin/* if you built them on the host.
+  # Core tools and system-config backends/units ship on the ISO and are not synced.
+  # Only system-config-gui is copied from ${guest_mount}/core/system-config/bin/.
   # Verify AGS came back as live (not root):
   #   pgrep -u live -a ags
   # Sync logs "AGS running as live" or a clear "display not ready"

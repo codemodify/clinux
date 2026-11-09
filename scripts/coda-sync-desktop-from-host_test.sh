@@ -200,6 +200,42 @@ if ! CODA_AGS_BIN="${work}/bin/ags" HOME="${work}/home/live" \
   log_fail "coda-ags quit should not require a wayland socket"
 fi
 
+# A desktop refresh must preserve installed core engines and privileged helpers,
+# even when the development checkout contains executable replacements.
+share="${work}/share"
+destination="${work}/image"
+mkdir -p "${share}/scripts" "${share}/core/system-config/bin" \
+  "${destination}/usr/local/bin" "${destination}/usr/local/lib/codalinux"
+for name in coda-update coda-install coda-slot coda-sandbox; do
+  printf 'source launcher that must not replace the engine\n' >"${share}/scripts/${name}"
+  printf 'installed core engine\n' >"${destination}/usr/local/bin/${name}"
+done
+for name in coda-install-lib.sh coda-install-verify.sh system-config-apply-launch; do
+  printf 'unwanted helper refresh\n' >"${share}/scripts/${name}"
+done
+for name in system-config system-configd system-config-apply system-config-report system-config-tui; do
+  printf 'unwanted core refresh\n' >"${share}/core/system-config/bin/${name}"
+done
+printf 'updated desktop wrapper\n' >"${share}/scripts/coda-ags"
+printf 'updated GUI wrapper\n' >"${share}/scripts/system-config-gui"
+printf 'updated GUI binary\n' >"${share}/core/system-config/bin/system-config-gui"
+chmod 0755 "${share}/scripts/"* "${share}/core/system-config/bin/"*
+coda_copy_desktop_executables "${share}" "${destination}" >/dev/null
+for name in coda-update coda-install coda-slot coda-sandbox; do
+  if [[ "$(cat "${destination}/usr/local/bin/${name}")" != 'installed core engine' ]]; then
+    log_fail "desktop sync replaced core ${name}"
+  fi
+done
+for name in coda-install-lib.sh coda-install-verify.sh system-config-apply-launch; do
+  [[ ! -e "${destination}/usr/local/lib/codalinux/${name}" ]] || log_fail "desktop sync installed core helper ${name}"
+done
+for name in system-config system-configd system-config-apply system-config-report system-config-tui; do
+  [[ ! -e "${destination}/usr/local/bin/${name}" ]] || log_fail "desktop sync installed core backend ${name}"
+done
+for path in usr/local/bin/coda-ags usr/local/bin/system-config-gui usr/local/lib/codalinux/system-config-gui; do
+  [[ -x "${destination}/${path}" ]] || log_fail "desktop sync lost desktop executable ${path}"
+done
+
 if [[ "${fail}" -ne 0 ]]; then
   echo "coda-sync-desktop-from-host_test: FAILED" >&2
   exit 1

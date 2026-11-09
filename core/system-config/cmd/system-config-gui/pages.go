@@ -169,7 +169,8 @@ func (s *session) networkPage() uitoolkit.Component {
 		}
 	})
 	ssid := uitoolkit.NewTextField(s.wifiSSID, "SSID", func(v string) { s.wifiSSID = v; s.syncApply() })
-	psk := uitoolkit.NewTextField(s.wifiPSK, "PSK", func(v string) { s.wifiPSK = v; s.syncApply() })
+	psk := uitoolkit.NewPasswordField("Wi-Fi passphrase", func(v string) { s.wifiPSK = v; s.syncApply() })
+	psk.SetText(s.wifiPSK)
 	dev := uitoolkit.NewTextField(s.wifiDev, "wlan device", func(v string) { s.wifiDev = v; s.syncApply() })
 	nets := uitoolkit.NewTableView([]uitoolkit.TableColumn{
 		{Title: "SSID"}, {Title: "Security", Width: 90}, {Title: "Signal", Width: 70},

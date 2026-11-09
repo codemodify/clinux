@@ -283,13 +283,9 @@ func (r *Runner) netWiFiConnect(op protocol.PlanOp) error {
 	if op.Hidden {
 		sub = "connect-hidden"
 	}
-	var out string
-	var err error
-	if op.PSK != "" {
-		out, err = r.runHost("iwctl", "--passphrase", op.PSK, "station", op.Device, sub, op.SSID)
-	} else {
-		out, err = r.runHost("iwctl", "station", op.Device, sub, op.SSID)
-	}
+	// iwd monitors its protected provisioning directory. Never put a secret
+	// in process arguments (visible through ps and diagnostic command traces).
+	out, err := r.runHost("iwctl", "station", op.Device, sub, op.SSID)
 	if err != nil {
 		return fmt.Errorf("iwctl connect: %w (%s)", err, strings.TrimSpace(out))
 	}
@@ -302,19 +298,26 @@ func (r *Runner) writeIwdPSK(ssid, psk string) error {
 		dir = "/var/lib/iwd"
 	}
 	name := iwdFilename(ssid)
-	body := "[Security]\nPassphrase=" + psk + "\n"
-	return r.writeFile(filepath.Join(dir, name), []byte(body), 0o600)
+	// Preserve other network settings, refusing encrypted profiles rather
+	// than replacing their security section with plaintext.
+	path := filepath.Join(dir, name)
+	before := r.readFile(path)
+	if strings.Contains(before, "EncryptedSecurity=") || strings.Contains(before, "EncryptedSalt=") {
+		return fmt.Errorf("encrypted iwd profile requires the iwd credential agent")
+	}
+	body := setIwdPassphrase(before, psk)
+	return r.writeFile(path, []byte(body), 0o600)
 }
 
 func iwdFilename(ssid string) string {
 	for _, r := range ssid {
-		ok := (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+		ok := (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == ' '
 		if !ok {
 			var b strings.Builder
 			for _, c := range []byte(ssid) {
 				fmt.Fprintf(&b, "%02x", c)
 			}
-			return b.String() + ".psk"
+			return "=" + b.String() + ".psk"
 		}
 	}
 	return ssid + ".psk"

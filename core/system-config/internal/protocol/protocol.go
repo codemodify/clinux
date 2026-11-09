@@ -17,9 +17,10 @@ const (
 	OpWatch       = "watch"
 	OpRefresh     = "refresh"
 	OpApply       = "apply"
+	OpApplied     = "applied"      // client finished the prepared plan; refresh observations
 	OpPutObserved = "put-observed" // report → D
 	OpScan        = "scan"         // D → report
-	OpExec        = "exec"         // D → apply
+	OpExec        = "exec"         // original client → privileged executor
 )
 
 // Submodel paths (architecture.md). Clients query these, not the whole tree.
@@ -97,6 +98,7 @@ type Request struct {
 }
 
 type Response struct {
+	Plan     *Plan           `json:"plan,omitempty"` // only the apply preparation response
 	ID       string          `json:"id"`
 	OK       bool            `json:"ok"`
 	Error    string          `json:"error,omitempty"`
@@ -228,6 +230,18 @@ func AllowedOp(t string) bool {
 		}
 	}
 	return false
+}
+
+// SessionOp never needs Coda's root executor. Execute as the invoking user.
+func SessionOp(t string) bool {
+	switch t {
+	case OpDisplayScale, OpDisplayMode, OpDisplayPosition,
+		OpAudioDefaultSink, OpAudioDefaultSource, OpAudioVolume, OpAudioMute,
+		OpInputKBLayout, OpInputPointerSpeed, OpInputNaturalScroll, OpInputTapToClick:
+		return true
+	default:
+		return false
+	}
 }
 
 func NormalizePath(p string) string {

@@ -3,6 +3,8 @@
 
 # --- packages/base.txt ---
 base
+bash
+tmux
 linux
 linux-headers
 linux-firmware
@@ -16,6 +18,7 @@ dosfstools
 gptfdisk
 parted
 sudo
+polkit
 shadow
 util-linux
 coreutils
@@ -38,6 +41,25 @@ perl
 python
 openssh
 qemu-guest-agent
+bluez
+bluez-utils
+pipewire
+pipewire-audio
+pipewire-pulse
+wireplumber
+udisks2
+upower
+brightnessctl
+
+# --- packages/core-slot.txt ---
+rsync
+efibootmgr
+qemu-system-x86
+qemu-hw-display-virtio-vga
+qemu-img
+edk2-ovmf
+libarchive
+arch-install-scripts
 
 # --- packages/hardware.txt ---
 mesa
@@ -48,16 +70,10 @@ vulkan-radeon
 vulkan-nouveau
 libva-mesa-driver
 intel-media-driver
-pipewire
-pipewire-audio
-pipewire-pulse
 pipewire-alsa
 pipewire-jack
-wireplumber
 pipewire-v4l2
 gst-plugin-pipewire
-bluez
-bluez-utils
 
 # --- packages/network.txt ---
 iwd
@@ -77,6 +93,7 @@ xdg-desktop-portal-gtk
 xdg-user-dirs
 xdg-utils
 xorg-xwayland
+foot
 wayland
 libxkbcommon
 libx11
@@ -84,6 +101,8 @@ libxext
 libxrandr
 libxcursor
 greetd
+greetd-regreet
+cage
 gtk3
 gtk4
 gtk4-layer-shell
@@ -92,10 +111,8 @@ gjs
 gobject-introspection
 json-glib
 gdk-pixbuf2
-upower
 qt5-wayland
 qt6-wayland
-polkit
 polkit-gnome
 ttf-liberation
 ttf-dejavu
@@ -107,13 +124,11 @@ nwg-look
 wl-clipboard
 cliphist
 playerctl
-brightnessctl
 libnotify
 blueman
 bluetui
 
 # --- packages/apps.txt ---
-foot
 thunar
 thunar-volman
 tumbler
@@ -132,4 +147,7 @@ snapshot
 
 # --- packages/sandbox.txt ---
 bubblewrap
-
+libseccomp
+xdg-dbus-proxy
+nftables
+slirp4netns

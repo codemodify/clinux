@@ -1,0 +1,71 @@
+#!/usr/bin/ash
+run_latehook() {
+    if ! coda_mount_state; then
+        err 'Coda state could not be mounted. Rebooting to the protected fallback.'
+        reboot -f
+        # Never continue switch_root with factory accounts or missing state.
+        while :; do sleep 3600; done
+    fi
+}
+coda_mount_state() {
+    coda_root="${newroot:-/new_root}"
+    [ -f "${coda_root}/usr/lib/coda/core-id" ] || return 0
+    coda_core=$(cat "${coda_root}/usr/lib/coda/core-id")
+    coda_state_id="$coda_core"
+    for coda_arg in $(cat /proc/cmdline); do
+        case "$coda_arg" in coda.state=*) coda_state_id="${coda_arg#coda.state=}";; esac
+    done
+    coda_data_uuid=$(cat "${coda_root}/usr/lib/coda/data-partuuid")
+    case "$coda_core" in ''|*[!a-zA-Z0-9._-]*) err 'Invalid Coda core identity'; return 1;; esac
+    case "$coda_state_id" in ''|*[!a-zA-Z0-9._-]*) err 'Invalid Coda state identity'; return 1;; esac
+    case "$coda_data_uuid" in ''|*[!a-fA-F0-9-]*) err 'Invalid Coda data identity'; return 1;; esac
+    mount -t ext4 -o rw "/dev/disk/by-partuuid/${coda_data_uuid}" "${coda_root}/coda/data" || return 1
+    coda_state="${coda_root}/coda/data/state"
+    [ -d "${coda_state}/cores/${coda_state_id}/var/lib/pacman" ] || { err 'Coda generation state is missing'; return 1; }
+    coda_merge_accounts || return 1
+    mount -t overlay overlay -o "lowerdir=${coda_root}/etc,upperdir=${coda_state}/etc-overrides,workdir=${coda_state}/etc-work,index=off,metacopy=off" "${coda_root}/etc" || return 1
+    mount --bind "${coda_state}/cores/${coda_state_id}/var" "${coda_root}/var" || return 1
+    mount --bind "${coda_root}/coda/data/home" "${coda_root}/home" || return 1
+    mount --bind "${coda_root}/coda/data/srv" "${coda_root}/srv" || return 1
+    for coda_shared in lib/iwd lib/bluetooth lib/systemd/rfkill log; do
+        mount --bind "${coda_state}/shared/var/${coda_shared}" "${coda_root}/var/${coda_shared}" || return 1
+    done
+    # These directories are owned by the immutable root. Runtime content is tmpfs.
+    mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs "${coda_root}/tmp" || return 1
+    mount -o remount,ro "${coda_root}" || return 1
+}
+
+coda_merge_accounts() {
+    # Validate the complete additive merge before touching any persistent file.
+    # Keep existing credentials and identities; never append into live passwd.
+    coda_additions=0
+    for coda_accounts in passwd shadow group gshadow; do
+        coda_old="${coda_state}/etc-overrides/${coda_accounts}"
+        coda_new="${coda_state}/cores/${coda_state_id}/account-additions/${coda_accounts}"
+        [ -f "$coda_old" ] && [ -f "$coda_new" ] || return 1
+        case "$coda_accounts" in passwd|group)
+            awk -F: 'NR==FNR {names[$1]=$3; ids[$3]=$1; next} {if ($3 !~ /^[0-9]+$/) exit 1; if (($1 in names) && names[$1]!=$3) exit 1; if (!($1 in names) && ($3 in ids) && ids[$3]!=$1) exit 1; ids[$3]=$1}' "$coda_old" "$coda_new" || return 1
+            ;;
+        esac
+        coda_missing=$(awk -F: 'NR==FNR {names[$1]=1; next} !($1 in names) {print $1}' "$coda_old" "$coda_new") || return 1
+        [ -z "$coda_missing" ] || coda_additions=1
+    done
+    # A confirmed generation with no account additions must boot even if data
+    # has run out of free blocks/inodes; do not rewrite identical account files.
+    [ "$coda_additions" = 1 ] || return 0
+    for coda_accounts in passwd shadow group gshadow; do
+        coda_old="${coda_state}/etc-overrides/${coda_accounts}"
+        coda_new="${coda_state}/cores/${coda_state_id}/account-additions/${coda_accounts}"
+        coda_tmp="${coda_old}.coda-new"
+        cp -p "$coda_old" "$coda_tmp" || return 1
+        awk -F: 'NR==FNR {names[$1]=1; next} !($1 in names) {print; names[$1]=1}' "$coda_old" "$coda_new" >> "$coda_tmp" || return 1
+        sync -f "$coda_tmp" || return 1
+    done
+    # Each rename is atomic. Publishing passwd last ensures a newly visible
+    # login identity already has its shadow and primary group records.
+    for coda_accounts in group gshadow shadow passwd; do
+        coda_old="${coda_state}/etc-overrides/${coda_accounts}"
+        mv -f "${coda_old}.coda-new" "$coda_old" || return 1
+        sync -f "${coda_state}/etc-overrides" || return 1
+    done
+}

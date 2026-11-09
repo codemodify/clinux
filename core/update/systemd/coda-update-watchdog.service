@@ -1,0 +1,16 @@
+[Unit]
+Description=Return an unconfirmed Coda trial to its fallback
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=coda.trial=1
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/coda-update internal-watchdog
+TimeoutStartSec=45s
+Restart=on-failure
+RestartSec=15s
+StandardOutput=journal+console
+StandardError=journal+console

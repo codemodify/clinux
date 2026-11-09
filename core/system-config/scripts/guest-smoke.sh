@@ -61,8 +61,6 @@ if [[ -d "${XDG_RUNTIME_DIR:-}" && "${XDG_RUNTIME_DIR}" == "${runtime}" ]]; then
   runtime="${XDG_RUNTIME_DIR}"
 fi
 export XDG_RUNTIME_DIR="${runtime}"
-export CODA_SYSTEM_CONFIG_UID="${session_uid}"
-mkdir -p "${runtime}/coda"
 
 his=""
 if [[ -d "${runtime}/hypr" ]]; then
@@ -76,12 +74,11 @@ export HYPRLAND_INSTANCE_SIGNATURE="${his}"
 
 echo "session ${session_user} uid=${session_uid} XDG_RUNTIME_DIR=${runtime} HIS=${his:-<discover>}"
 echo "hypr instances:"
-ls -d "${runtime}/hypr"/* 2>/dev/null || echo "  (none under ${runtime}/hypr — apply/report will scan /run/user/*/hypr)"
+ls -d "${runtime}/hypr"/* 2>/dev/null || echo "  (none under ${runtime}/hypr — apply/report can only use this user’s graphical session)"
 
 as_session() {
   local -a envvars=(
     "XDG_RUNTIME_DIR=${runtime}"
-    "CODA_SYSTEM_CONFIG_UID=${session_uid}"
   )
   if [[ -n "${his}" ]]; then
     envvars+=("HYPRLAND_INSTANCE_SIGNATURE=${his}")
@@ -93,7 +90,9 @@ as_session() {
   fi
 }
 
-# D + report as the session user; apply as root with the same socket dir so D can connect.
+as_session mkdir -p "${runtime}/coda"
+
+# D/report stay per-user; machine applies use the installed root service and polkit.
 if [[ ! -S "${runtime}/coda/system-configd.sock" ]]; then
   as_session system-configd &
   sleep 0.2
@@ -102,13 +101,9 @@ if [[ ! -S "${runtime}/coda/system-config-report.sock" ]]; then
   as_session system-config-report &
   sleep 0.2
 fi
-if [[ ! -S "${runtime}/coda/system-config-apply.sock" ]]; then
-  if [[ "$(id -u)" -eq 0 ]]; then
-    env XDG_RUNTIME_DIR="${runtime}" CODA_SYSTEM_CONFIG_UID="${session_uid}" system-config-apply &
-  else
-    sudo -- env XDG_RUNTIME_DIR="${runtime}" CODA_SYSTEM_CONFIG_UID="${session_uid}" system-config-apply &
-  fi
-  sleep 0.2
+if [[ ! -S /run/coda-system-config/apply.sock ]]; then
+  echo "FAIL: installed system-config-apply.service is not running" >&2
+  exit 1
 fi
 
 echo "=== refresh display (expect Virtual-1 in observed.outputs) ==="

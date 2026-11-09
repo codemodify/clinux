@@ -2,9 +2,9 @@
 """Classify a live airootfs into core (OS slot) vs desktop (coda-data).
 
 Offline only: reads the live pacman local db and explicit path lists.
-Never pacstrap. Used by coda-install / coda-slot.
+Never pacstrap. Used by coda-install / coda-slot / coda-update --from-iso.
 
-Core seeds = packages/base.txt + packages/core-slot.txt, then recursive
+Core seeds = base/core-slot/network/sandbox package lists, then recursive
 depends from the live db. Everything else installed is desktop.
 Unpackaged files (/usr/local, branding, session chrome) use explicit
 prefix lists; leftover unpackaged files under /usr /etc /opt go to
@@ -20,13 +20,49 @@ from pathlib import Path
 CORE_EXTRA_PREFIXES = (
     "/usr/local/bin/coda-install",
     "/usr/local/bin/coda-slot",
+    "/usr/local/bin/coda-update",
+    "/usr/local/bin/coda-sandbox",
+    "/usr/local/lib/codalinux/coda-sandbox",
+    "/usr/local/lib/codalinux/coda-sandbox-init",
+    "/usr/local/bin/system-config",
+    "/usr/local/bin/system-configd",
+    "/usr/local/bin/system-config-report",
+    "/usr/local/bin/system-config-apply",
+    "/usr/local/bin/system-config-tui",
+    "/usr/local/lib/codalinux/system-config-apply-launch",
+    "/usr/local/share/codalinux/system-config/",
+    "/usr/share/polkit-1/actions/org.codalinux.system-config.policy",
+    "/usr/share/polkit-1/rules.d/49-codalinux-system-config.rules",
+    "/usr/lib/systemd/system/coda-update-health.service",
+    "/usr/lib/systemd/system/coda-update-watchdog.service",
+    "/usr/lib/systemd/system/coda-update-watchdog.timer",
+    "/usr/lib/systemd/system.conf.d/60-coda-watchdog.conf",
+    "/etc/systemd/system/sysinit.target.wants/coda-update-watchdog.timer",
+    "/etc/systemd/system/multi-user.target.wants/coda-update-health.service",
+    "/usr/lib/coda/",
+    "/usr/lib/initcpio/install/coda-state",
+    "/usr/lib/initcpio/hooks/coda-state",
+    "/etc/systemd/user/system-configd.service",
+    "/etc/systemd/user/system-config-report.service",
+    "/etc/systemd/user/default.target.wants/system-configd.service",
+    "/etc/systemd/user/default.target.wants/system-config-report.service",
+    "/etc/systemd/system/system-config-apply.service",
+    "/etc/systemd/system/multi-user.target.wants/system-config-apply.service",
+    "/etc/systemd/system/multi-user.target.wants/iwd.service",
+    "/etc/systemd/system/multi-user.target.wants/systemd-networkd.service",
+    "/etc/systemd/system/multi-user.target.wants/systemd-resolved.service",
+    "/etc/systemd/system/dbus-org.freedesktop.resolve1.service",
+    "/etc/systemd/system/dbus-org.freedesktop.network1.service",
+    "/etc/systemd/system/getty.target.wants/",
+    "/etc/systemd/system/iwd.service",
+    "/etc/systemd/system/bluetooth.service",
+    "/etc/iwd/",
     "/usr/local/lib/codalinux/coda-install",
     "/usr/local/lib/codalinux/coda-install-lib.sh",
     "/usr/local/lib/codalinux/coda-install-post.sh",
     "/usr/local/lib/codalinux/coda-install-ab.sh",
     "/usr/local/lib/codalinux/coda-install-split.py",
     "/usr/local/lib/codalinux/coda-install-layout.py",
-    "/usr/local/lib/codalinux/coda-install-verify.sh",
     "/usr/local/lib/codalinux/coda-install-config.py",
     "/usr/share/codalinux/install/coda-install-lib.sh",
     "/usr/share/codalinux/install/coda-install-post.sh",
@@ -69,33 +105,25 @@ DESKTOP_EXTRA_PREFIXES = (
     "/usr/local/bin/coda-hypr",
     "/usr/local/bin/coda-wallpaper",
     "/usr/local/bin/coda-settings",
-    "/usr/local/bin/coda-sandbox",
     "/usr/local/bin/coda-sync-desktop-from-host",
     "/usr/local/bin/ags",
     "/usr/local/bin/astal",
-    "/usr/local/bin/system-config",
+    "/usr/local/bin/system-config-gui",
     "/usr/local/lib/hyprland/",
-    "/usr/local/lib/codalinux/system-config",
+    "/usr/local/lib/codalinux/system-config-gui",
     "/usr/local/share/codalinux/ags",
     "/usr/local/share/codalinux/input-help.txt",
     "/usr/local/share/ags",
     "/usr/local/share/gir-1.0",
     "/usr/local/share/glib-2.0",
-    "/usr/local/share/codalinux/system-config",
     "/etc/greetd/",
     "/etc/xdg/hypr/",
     "/etc/skel/",
-    "/etc/iwd/",
     "/usr/share/wayland-sessions/",
     "/usr/share/backgrounds/codalinux/",
     "/usr/share/applications/",
     "/etc/systemd/system/greetd.service",
     "/etc/systemd/system/display-manager.service",
-    "/etc/systemd/system/bluetooth.service",
-    "/etc/systemd/system/iwd.service",
-    "/etc/systemd/user/system-configd.service",
-    "/etc/systemd/user/system-config-report.service",
-    "/etc/systemd/system/system-config-apply.service",
     "/etc/ld.so.conf.d/codalinux-usr-local.conf",
 )
 
@@ -502,7 +530,7 @@ def main(argv: list[str] | None = None) -> int:
 
     seed_files = [Path(p) for p in args.seeds]
     if not seed_files:
-        for name in ("base.txt", "core-slot.txt"):
+        for name in ("base.txt", "core-slot.txt", "network.txt", "sandbox.txt"):
             found = find_seed_file(name)
             if found is None:
                 print(f"coda-install-split: missing seed list {name}", file=sys.stderr)

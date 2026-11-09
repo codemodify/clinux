@@ -165,6 +165,15 @@ func (f *Finder) scan() []cand {
 			})
 		}
 	}
+	if uid != 0 {
+		own := out[:0]
+		for _, candidate := range out {
+			if candidate.UID == uid {
+				own = append(own, candidate)
+			}
+		}
+		out = own
+	}
 	return uniq(out)
 }
 
@@ -283,6 +292,10 @@ func defaultLookup(uid uint32) (name, home string, gid uint32, groups []uint32) 
 }
 
 func (f *Finder) preferUID() (uint32, bool) {
+	// A console user must never discover another account's graphical session.
+	if uid := f.uid(); uid != 0 {
+		return uint32(uid), true
+	}
 	if f.PreferUID != nil {
 		return f.PreferUID()
 	}

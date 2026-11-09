@@ -1,7 +1,8 @@
-// Package daemon is system-configd: model + client API. Clients talk here only.
+// Package daemon is the per-user model and plan preparation API.
 package daemon
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -20,7 +21,8 @@ type Options struct {
 	ApplySocket  string
 	ReportSocket string
 	AllowUID     int
-	// Optional in-process hooks (tests). Production dials ApplySocket / ReportSocket.
+	// Optional in-process hooks (tests). Production asks report for inventory;
+	// the original client submits prepared plans to the executor itself.
 	Scan  func(path string) (json.RawMessage, error)
 	Apply func(protocol.Plan) error
 }
@@ -75,6 +77,20 @@ func (s *Server) handle(_ int, req protocol.Request) protocol.Response {
 		return s.refresh(req)
 	case protocol.OpApply:
 		return s.apply(req)
+	case protocol.OpApplied:
+		path := protocol.NormalizePath(req.Path)
+		if !protocol.Settable(path) {
+			return protocol.Response{OK: false, Error: "invalid applied path"}
+		}
+		d, _, _ := s.st.Get(path)
+		var completed struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Data, &completed)
+		if len(d) > 0 && completed.ID == fmt.Sprintf("%x", sha256.Sum256(d)) {
+			s.st.CompareAndSwapDesired(path, d, protocol.Redact(d))
+		}
+		return s.refresh(req)
 	case protocol.OpPutObserved:
 		return s.putObserved(req)
 	default:
@@ -242,10 +258,16 @@ func (s *Server) apply(req protocol.Request) protocol.Response {
 		return protocol.Response{OK: false, Error: err.Error()}
 	}
 	pl.Path = path
+	pl.ID = fmt.Sprintf("%x", sha256.Sum256(d))
 	if len(pl.Ops) == 0 {
 		s.st.ClearApplyError(path)
 		_, o, st := s.st.Get(path)
 		return protocol.Response{OK: true, Path: path, Observed: o, Status: &st, Note: "nothing to apply"}
+	}
+	// The unprivileged model daemon must not impersonate the original caller
+	// when requesting authorization. The shared client submits this plan itself.
+	if s.opt.Apply == nil {
+		return protocol.Response{OK: true, Path: path, Plan: &pl}
 	}
 	if err := s.execPlan(pl); err != nil {
 		s.st.SetApplyError(path, err.Error())
@@ -264,17 +286,5 @@ func (s *Server) execPlan(pl protocol.Plan) error {
 	if s.opt.Apply != nil {
 		return s.opt.Apply(pl)
 	}
-	c, err := rpc.Dial(s.opt.ApplySocket)
-	if err != nil {
-		return fmt.Errorf("apply not running (%s): %w", s.opt.ApplySocket, err)
-	}
-	defer c.Close()
-	resp, err := c.Call(protocol.Request{Op: protocol.OpExec, Plan: &pl})
-	if err != nil {
-		return err
-	}
-	if !resp.OK {
-		return fmt.Errorf("%s", resp.Error)
-	}
-	return nil
+	return fmt.Errorf("prepared plans must be submitted by the original client")
 }

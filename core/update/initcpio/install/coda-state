@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+build() {
+    add_module overlay
+    add_module ext4
+    add_binary mount
+    add_binary mkdir
+    add_binary cat
+    add_binary readlink
+    add_binary awk
+    add_binary cp
+    add_binary mv
+    add_binary sync
+    add_runscript
+}
+help() { echo 'Mount Coda deployment state before switching to the immutable core.'; }

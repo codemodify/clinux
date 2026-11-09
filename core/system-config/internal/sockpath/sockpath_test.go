@@ -22,8 +22,8 @@ func TestFixupSocketMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o660 {
-		t.Fatalf("mode %o want 0660", st.Mode().Perm())
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %o want 0600", st.Mode().Perm())
 	}
 }
 
@@ -37,7 +37,7 @@ func TestEnsureDirMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o750 {
-		t.Fatalf("dir mode %o want 0750", st.Mode().Perm())
+	if st.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode %o want 0700", st.Mode().Perm())
 	}
 }

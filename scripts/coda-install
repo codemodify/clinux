@@ -1,178 +1,75 @@
 #!/usr/bin/env bash
-# Live-ISO installer: pick one disk, space-check, auto ESP+A+B+data, offline
-# split (core → OS-A, desktop → coda-data). Locale/tz/keymap stay Bozeman.
-# Silent: CODA_INSTALL_DISK=/dev/vda|auto  (auto = first lsblk disk).
-# Default login is user / 1 (root password 1).
+# Fresh installation only. Interactively select a reviewed disk or accept an
+# explicit --disk for automation. Never infer a target or ship credentials.
 set -euo pipefail
-
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-coda_install_lib_candidates() {
-  local p
-  if [[ -n "${CODA_INSTALL_LIB_PATHS:-}" ]]; then
-    # shellcheck disable=SC2086
-    for p in ${CODA_INSTALL_LIB_PATHS}; do
-      printf '%s\n' "${p}"
-    done
-    return 0
-  fi
-  [[ -n "${CODA_INSTALL_LIB:-}" ]] && printf '%s\n' "${CODA_INSTALL_LIB}"
-  printf '%s\n' \
-    /usr/local/lib/codalinux/coda-install-lib.sh \
-    /usr/share/codalinux/install/coda-install-lib.sh \
-    "${here}/coda-install-lib.sh"
-}
-
-coda_install_load_lib() {
-  # Name kept for check-wrapper-modes. Real load is the top-level loop.
-  true
-}
-
-unset CODA_INSTALL_LIB_SOURCED
-unset -f coda_need_root 2>/dev/null || true
-_coda_install_lib=""
-_coda_install_lib_ok=0
-while IFS= read -r _coda_install_lib; do
-  [[ -n "${_coda_install_lib}" && -f "${_coda_install_lib}" && -s "${_coda_install_lib}" ]] || continue
-  grep -q 'coda_need_root()' "${_coda_install_lib}" 2>/dev/null || continue
-  unset CODA_INSTALL_LIB_SOURCED
-  unset -f coda_need_root 2>/dev/null || true
-  # shellcheck source=coda-install-lib.sh
-  . "${_coda_install_lib}"
-  if declare -F coda_need_root >/dev/null 2>&1; then
-    _coda_install_lib_ok=1
-    break
-  fi
-done < <(coda_install_lib_candidates)
-if [[ "${_coda_install_lib_ok}" -ne 1 ]]; then
-  printf 'coda-install: coda-install-lib.sh did not provide coda_need_root\n' >&2
-  exit 1
-fi
-unset _coda_install_lib _coda_install_lib_ok
-CODA_INSTALL_LOG_PREFIX=coda-install
-
-engine=""
-layout=""
-for engine in \
-  /usr/local/lib/codalinux/coda-install-ab.sh \
-  /usr/share/codalinux/install/coda-install-ab.sh \
-  "${here}/coda-install-ab.sh"
-do
-  [[ -x "${engine}" ]] && break
-done
-for layout in \
-  /usr/local/lib/codalinux/coda-install-layout.py \
-  /usr/share/codalinux/install/coda-install-layout.py \
-  "${here}/coda-install-layout.py"
-do
-  [[ -f "${layout}" ]] && break
-done
-[[ -x "${engine}" ]] || coda_die "coda-install-ab.sh not found"
-[[ -f "${layout}" ]] || coda_die "coda-install-layout.py not found"
-
+disk="" user_name="user" confirm=0 password_stdin=0
 usage() {
   cat <<'EOF'
-Usage: coda-install [--disk DEV|auto] [--yes]
+Usage: coda-install [--disk /dev/DEVICE] [--user NAME] [--yes] [--password-stdin]
 
-Install CodaLinux onto one disk (wipes it):
-  ESP + OS-A + OS-B + data. Core → OS-A; desktop → coda-data.
+Without --disk, an interactive terminal lists eligible disks and asks which one
+to erase. Automation must pass --disk explicitly.
 
-  --disk DEV    target disk (or CODA_INSTALL_DISK)
-  --disk auto   first lsblk disk (QEMU e2e; no prompt)
-  --yes         skip the wipe confirmation (implied when CODA_INSTALL_DISK is set)
-
-Bozeman defaults (not asked): en_US.UTF-8, America/Denver, keymap us.
-Login after reboot: user / 1
+Fresh complete-system installation from official Arch repositories.
+Creates EFI + two immutable 12 GiB system slots + persistent data; erases the chosen disk.
+Use --yes only after reviewing that disk. With --password-stdin, provide one line
+containing the initial user's password. Otherwise a terminal securely prompts.
+Root login is locked. The desktop is part of each system slot.
 EOF
 }
-
-disk="${CODA_INSTALL_DISK:-}"
-force=0
-if [[ -n "${disk}" || "${CODA_INSTALL_FORCE:-}" == 1 ]]; then
-  force=1
-fi
-
-while [[ $# -gt 0 ]]; do
+while (($#)); do
   case "$1" in
-    -h|--help) usage; exit 0 ;;
-    --disk)
-      disk="$2"
-      shift 2
-      ;;
-    --yes|--force)
-      force=1
-      shift
-      ;;
-    --first-disk)
-      disk=auto
-      force=1
-      shift
-      ;;
-    *)
-      echo "coda-install: unknown argument: $1" >&2
-      usage >&2
-      exit 2
-      ;;
+    --disk) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; disk="$2"; shift 2 ;;
+    --user) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; user_name="$2"; shift 2 ;;
+    --yes) confirm=1; shift ;;
+    --password-stdin) password_stdin=1; shift ;;
+    --from-arch) shift ;;
+    --terminal|--desktop) printf 'coda-install: %s is retired; every installation contains the complete system\n' "$1" >&2; exit 2 ;;
+    --help|-h) usage; exit 0 ;;
+    *) printf 'coda-install: unsupported argument: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
-
-echo "CodaLinux install defaults (not asked):"
-echo "  timezone  America/Denver   (Bozeman, Montana)"
-echo "  locale    en_US.UTF-8"
-echo "  keymap    us"
-echo "  bootloader systemd-boot    root fs ext4    repos official Arch only"
-echo "  layout    ESP + OS-A + OS-B + data (core on slots, desktop on data)"
-echo
-echo "Login after reboot:"
-echo "  user: ${CODA_INSTALL_USER:-user}"
-echo "  password: ${CODA_INSTALL_PASSWORD:-1}"
-echo
-
-if [[ "${EUID}" -ne 0 ]]; then
-  exec sudo -E -- "$0" ${disk:+--disk "${disk}"} ${force:+--yes} "$@"
+[[ $EUID -eq 0 ]] || { printf '%s\n' 'Run coda-install as root (sudo coda-install ...).' >&2; exit 1; }
+if [[ "$disk" == auto || "$disk" == first ]]; then
+  printf '%s\n' 'Automatic disk selection is unsupported; choose from the interactive list or pass --disk.' >&2
+  exit 2
 fi
-
-if [[ -z "${disk}" ]]; then
-  echo "Select the install disk (this will be partitioned)."
-  mapfile -t rows < <(coda_list_disks)
-  if [[ "${#rows[@]}" -eq 0 ]]; then
-    echo "No disks found." >&2
-    exit 1
-  fi
-  local_i=1
-  for row in "${rows[@]}"; do
-    printf '  %d) %s\n' "${local_i}" "${row}"
-    local_i=$((local_i + 1))
+if [[ -z "$disk" ]]; then
+  [[ -t 0 ]] || { printf '%s\n' 'Noninteractive installation requires explicit --disk /dev/DEVICE.' >&2; exit 2; }
+  layout="${CODA_INSTALL_LAYOUT:-/usr/local/lib/codalinux/coda-install-layout.py}"
+  [[ -x "$layout" ]] || { printf 'Disk selection helper is unavailable: %s\n' "$layout" >&2; exit 1; }
+  mapfile -t candidates < <("$layout" list --installation-candidates)
+  ((${#candidates[@]})) || { printf '%s\n' 'No writable, unmounted disk of at least 34 GiB is available.' >&2; exit 1; }
+  printf '%s\n' 'Available installation disks:'
+  for i in "${!candidates[@]}"; do
+    IFS=$'\t' read -r path bytes model <<<"${candidates[$i]}"
+    size="$(numfmt --to=iec-i --suffix=B "$bytes")"
+    printf '  [%d] %-16s %-9s %s\n' "$((i + 1))" "$path" "$size" "$model"
   done
-  read -r -p "Disk number or path: " raw
-  raw="${raw// /}"
-  if [[ "${raw}" =~ ^[0-9]+$ ]] && [[ "${raw}" -ge 1 && "${raw}" -le "${#rows[@]}" ]]; then
-    disk="${rows[$((raw - 1))]%% *}"
-  else
-    disk="${raw}"
-  fi
+  read -r -p 'Select the disk to erase by number (or q to quit): ' selection
+  [[ "$selection" != q && "$selection" != Q ]] || exit 1
+  [[ "$selection" =~ ^[0-9]+$ ]] && ((selection >= 1 && selection <= ${#candidates[@]})) || {
+    printf '%s\n' 'Invalid disk selection.' >&2
+    exit 2
+  }
+  IFS=$'\t' read -r disk _ <<<"${candidates[$((selection - 1))]}"
 fi
-
-case "${disk}" in
-  auto|first|AUTO|FIRST)
-    disk="$(coda_first_disk)" || coda_die "no usable disk found"
-    echo "Using first disk: ${disk}"
-    force=1
-    ;;
-esac
-
-[[ -b "${disk}" ]] || coda_die "${disk} is not a block device"
-export CODA_INSTALL_DISK="${disk}"
-
-if ! python3 "${layout}" check "${disk}"; then
-  exit 1
+[[ -b "$disk" ]] || { printf 'Not a block device: %s\n' "$disk" >&2; exit 2; }
+if [[ "$confirm" -ne 1 ]]; then
+  lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS -- "$disk"
+  [[ -t 0 ]] || { printf '%s\n' 'Noninteractive installation requires explicit --yes.' >&2; exit 2; }
+  read -r -p "Erase $disk? Type YES: " answer
+  [[ "$answer" == YES ]] || exit 1
 fi
-
-if [[ "${force}" -ne 1 ]]; then
-  echo
-  echo "This will ERASE ${disk}."
-  read -r -p "Type YES to continue: " ans
-  [[ "${ans}" == YES ]] || coda_die "aborted"
+engine="${CODA_UPDATE_ENGINE:-/usr/local/bin/coda-update}"
+if [[ "$password_stdin" -eq 1 ]]; then
+  exec "$engine" internal-install --disk "$disk" --user "$user_name" --yes --password-stdin
 fi
-
-exec "${engine}" --disk "${disk}"
+[[ -t 0 ]] || { printf '%s\n' 'Use --password-stdin when no terminal is available.' >&2; exit 2; }
+read -r -s -p "Password for $user_name: " password
+printf '\n'
+read -r -s -p 'Repeat password: ' repeated
+printf '\n'
+[[ -n "$password" && "$password" == "$repeated" ]] || { printf '%s\n' 'Passwords must match and be nonempty.' >&2; exit 2; }
+printf '%s\n' "$password" | "$engine" internal-install --disk "$disk" --user "$user_name" --yes --password-stdin
+unset password repeated

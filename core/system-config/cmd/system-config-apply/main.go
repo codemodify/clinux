@@ -1,4 +1,4 @@
-// Command system-config-apply executes typed plans from D only.
+// Command system-config-apply authenticates clients and executes typed machine plans.
 package main
 
 import (
@@ -14,6 +14,9 @@ import (
 )
 
 func main() {
+	if os.Geteuid() != 0 {
+		log.Fatal("system-config-apply requires root; use system-config from your own account")
+	}
 	sock := flag.String("socket", sockpath.Apply(), "listen socket")
 	flag.Parse()
 
@@ -21,8 +24,8 @@ func main() {
 	if err := s.Listen(); err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("system-config-apply listening on %s (euid %d seat %d); allowlist (%d): %s",
-		*sock, os.Getuid(), sockpath.UID(), len(protocol.ApplyOps), protocol.ApplyOpsLog())
+	log.Printf("system-config-apply listening on %s with per-request polkit authorization; allowlist (%d): %s",
+		*sock, len(protocol.ApplyOps), protocol.ApplyOpsLog())
 	go func() {
 		if err := s.Serve(); err != nil {
 			log.Printf("serve: %v", err)

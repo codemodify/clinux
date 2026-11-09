@@ -37,8 +37,10 @@ func (s *session) runUI() error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	keys := make(chan int, 8)
-	go readKeys(os.Stdin, keys)
+	keys := make(chan int)
+	readNext := make(chan struct{})
+	defer close(readNext)
+	go readKeys(os.Stdin, keys, readNext)
 	events := make(chan protocol.Response, 8)
 	go s.watchLoop(ctx, events)
 
@@ -51,9 +53,25 @@ func (s *session) runUI() error {
 			if !ok {
 				return nil
 			}
-			if !s.handleKey(k) {
+			// The text authentication agent must own a cooked terminal while
+			// applying. The key reader waits for our acknowledgement below and
+			// therefore cannot consume its password input.
+			authTerminal := !s.help && !s.edit && (k == 'a' || k == 'A')
+			if authTerminal {
+				restore()
+				fmt.Fprint(os.Stdout, "\x1b[?25h\x1b[?1049l")
+			}
+			keepRunning := s.handleKey(k)
+			if authTerminal {
+				if _, err := makeRaw(in); err != nil {
+					return err
+				}
+				fmt.Fprint(os.Stdout, "\x1b[?1049h\x1b[?25l")
+			}
+			if !keepRunning {
 				return nil
 			}
+			readNext <- struct{}{}
 		}
 	}
 }
@@ -232,7 +250,7 @@ func (s *session) draw() {
 	}
 	var b strings.Builder
 	b.WriteString("\x1b[H\x1b[J")
-	title := " Coda Settings  (system-config-tui → D only) "
+	title := " Coda Settings "
 	b.WriteString(reverse(pad(title, cols)) + "\n")
 
 	if s.help {
@@ -309,11 +327,17 @@ func (s *session) pageLines(pg pageView, width int) []string {
 		if f.get != nil {
 			cur = f.get()
 		}
+		if f.secret && cur != "" {
+			cur = "********"
+		}
 		prefix := "  "
 		if s.pane == 1 && i == s.field {
 			prefix = "> "
 			if s.edit {
 				cur = s.buf + "█"
+				if f.secret {
+					cur = strings.Repeat("*", utf8.RuneCountInString(s.buf)) + "█"
+				}
 			}
 		}
 		line := fmt.Sprintf("%s%-16s %s", prefix, f.label, cur)
@@ -328,7 +352,7 @@ func (s *session) pageLines(pg pageView, width int) []string {
 func (s *session) helpText(cols, rows int) string {
 	lines := []string{
 		"",
-		"  Every KnownPath is a page. Clients talk to system-configd only.",
+		"  Settings are grouped by section. Machine changes require administrator authentication.",
 		"  Apply is per section (dirty vs that page’s baseline), like the GUI.",
 		"",
 		"  ↑↓ j k     move in sidebar or fields",
@@ -336,7 +360,7 @@ func (s *session) helpText(cols, rows int) string {
 		"  Enter      edit text / stage action",
 		"  Space      toggle bool",
 		"  r          refresh this path (and devices extras)",
-		"  a          apply this path if dirty (D allowlist)",
+		"  a          apply this section if changed",
 		"  u          revert this path to last refresh/apply",
 		"  q          quit",
 		"",
@@ -360,43 +384,58 @@ func (s *session) footerLine(cols int, extra string) string {
 	return reverse(fit(msg, cols))
 }
 
-func readKeys(r io.Reader, out chan<- int) {
+func readKeys(r io.Reader, out chan<- int, nextKey <-chan struct{}) {
 	br := bufio.NewReader(r)
+	defer close(out)
+	send := func(k int) bool {
+		out <- k
+		_, ok := <-nextKey
+		return ok
+	}
 	for {
 		b, err := br.ReadByte()
 		if err != nil {
-			close(out)
 			return
 		}
 		if b != 27 {
-			out <- int(b)
+			if !send(int(b)) {
+				return
+			}
 			continue
 		}
 		next, err := br.ReadByte()
 		if err != nil {
-			out <- keyEsc
+			if !send(keyEsc) {
+				return
+			}
 			continue
 		}
 		if next != '[' {
-			out <- keyEsc
+			if !send(keyEsc) {
+				return
+			}
 			continue
 		}
 		code, err := br.ReadByte()
 		if err != nil {
-			out <- keyEsc
+			if !send(keyEsc) {
+				return
+			}
 			continue
 		}
+		key := keyEsc
 		switch code {
 		case 'A':
-			out <- keyUp
+			key = keyUp
 		case 'B':
-			out <- keyDown
+			key = keyDown
 		case 'C':
-			out <- keyRight
+			key = keyRight
 		case 'D':
-			out <- keyLeft
-		default:
-			out <- keyEsc
+			key = keyLeft
+		}
+		if !send(key) {
+			return
 		}
 	}
 }

@@ -1,0 +1,14 @@
+[Unit]
+Description=Bound the duration of a Coda trial boot
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=coda.trial=1
+
+[Timer]
+OnBootSec=7min
+AccuracySec=1s
+Unit=coda-update-watchdog.service
+
+[Install]
+WantedBy=sysinit.target

@@ -1,14 +1,18 @@
-# CodaLinux v1 design decisions
+# CodaLinux design decisions
 
-This document is the **decision log** for locked v1 choices. Do not contradict it in ISO profiles, installer configs, package lists, or desktop stubs. If a later decision changes the stack, update this file in the same change.
+The current accepted decisions are recorded in [docs/design-choice-log.md](docs/design-choice-log.md), [layer responsibilities](docs/layer-responsibilities.md) and the [sandbox command contract](docs/sandbox-command-contract.md). Implementation structure is described in [architecture.md](architecture.md). These take precedence over the historical prototype choices below.
 
-The canonical **system picture** (partitions → layers → `/` folders → sandboxes → **system-config** → update model, with **Target** vs **Current tree**) is [architecture.md](architecture.md). Do not claim a core-only *live ISO*, a read-only running slot, or gated host `pacman` until those are built.
+The replacement targets fresh x86-64 UEFI installations. Each immutable A/B slot contains one complete terminal and desktop system. `coda-update` constructs that system directly from official rolling Arch packages and performs local QEMU verification before a user-initiated trial reboot. Automatic boot health replaces manual promotion. Persistent credentials and machine state are retained; installed systems never receive a default password. Essential configuration clients work without graphics.
 
-CodaLinux is a rolling Arch Linux derivative: it does not fork the base system. Periodic live ISO rebuilds are the delivery cadence.
+The selected sandbox interface is `new`, `list`, `del`, `clone`, `install`, `update`, `remove`, `run` and `shell`, with explicit background controls. Multiple applications may share one sandbox. Programs start offline, installed software is protected and outside access requires grants. The implementation uses bubblewrap, seccomp, namespace-local network rules and systemd resource controls. Old mutable sandbox stores are not migrated.
 
-**App model (locked):** day-to-day packages must not pollute the host OS. Host `pacman` is for the **core OS** (rare; gated later). Extra software is installed with `pacman --root` into disposable trees and run with **upstream [bubblewrap](https://github.com/containers/bubblewrap)** (`bwrap`, LGPL-2.1-or-later). `coda-sandbox` is the user-facing create / install / shell / exec / destroy tool. **One named sandbox is one Arch root that holds many packages** (e.g. `dev` with `postgresql`, `redis`, `git`) — not one sandbox per app. Trees live under `~/.coda/sandbox/<env>/` (user-owned; no sudo). This supersedes “one mutable ext4 root + rolling pacman for everything” as the long-term app story. The **live ISO** still ships the Hyprland + AGS desktop for v1; it is not a minimal core-only *image*. **Installed** OS-A/OS-B must be Arch core only; the desktop/session lives on `coda-data`. Read-only remount of the running slot is still later. Picture: [architecture.md](architecture.md). Decisions below: [Core, desktop, and sandboxes](#core-desktop-and-sandboxes).
+Commander and worldR integration remain deferred. The existing Hyprland/AGS payload is carried in every complete system slot and must pass native dependency checks against that slot's Arch packages. New architecture code and passing unit tests do not establish release readiness; consult integration evidence and remaining limitations.
 
-## Locked stack
+## Historical prototype choices
+
+The sections below preserve earlier design rationale and repository layout details. Statements about command spellings, install defaults, update guarantees and component placement describe the retired prototype, not the replacement implementation. Follow the current command references linked above.
+
+### Original stack
 
 ### Base system
 
@@ -169,11 +173,13 @@ Three layers. Do not collapse them back into “install postgres on the host.”
 | **Desktop** | Hyprland + vendored AGS/Astal, greetd, portals, official settings apps | On **`coda-data`** (`/coda/data/desktop`); `coda-update desktop` from Arch | **Required on data**, not duplicated into every OS slot. Live session still uses the ISO root. |
 | **Apps / extras** | Disposable Arch roots (`pacman --root`) run with `bwrap` | `coda-sandbox install` (repeatable into the same env) | **Default place for extra software.** One env = many packages. |
 
-### Why bubblewrap (not Docker or Firejail)
+### Prototype sandbox mechanism
 
-- **bubblewrap** is a small upstream setuid-optional helper (`extra/bubblewrap`) that sets up user/mount namespaces and bind mounts. Flatpak uses it. License: **LGPL-2.1-or-later**. CodaLinux ships the Arch package; it does not fork or reimplement `bwrap`.
-- **Docker / Podman** need a daemon or a heavier image workflow. They are optional later notes, not v1 requirements. Distrobox is the same class.
-- **Firejail** is a different policy language and is not the Arch-root + `pacman --root` model.
+- **bubblewrap** is a small upstream helper (`extra/bubblewrap`) that sets up namespaces and bind mounts. Current upstream requires user namespaces; its historical setuid mode was removed. Flatpak uses it. License: **LGPL-2.1-or-later**. CodaLinux ships the Arch package; it does not fork or reimplement `bwrap`. The caller must supply the isolation policy. See the [upstream security model](https://github.com/containers/bubblewrap/blob/main/README.md).
+- **Podman** supports daemonless, rootless containers on Linux without a VM. Its image/lifecycle tooling is a viable alternative for evaluation, especially for services and development environments. Distrobox prioritizes host integration and is not the proposed ordinary-app security boundary.
+- **Firejail** supplies application profiles and supports alternate roots. Its policy model, usual setuid architecture and compatibility with Coda's app roots need evaluation; it is not categorically incompatible with Arch packages.
+
+The current wrapper's policy is under redesign. See the [technology review](docs/app-isolation-technology-review.md) for recommendations and the [sandbox audit](docs/sandbox-review-2026-09-27.md) for demonstrated defects. These recommendations do not select a new implementation. The named multi-package environment described below is the existing prototype, not a settled ordinary-app boundary.
 
 A named sandbox is **one Arch root**, not one app. Create `dev` once, then `coda-sandbox install dev postgresql`, `coda-sandbox install dev redis git`, and so on. Do not assume a 1:1 app↔sandbox mapping. The tree is not a container image format. Throw it away with `coda-sandbox destroy`. Persist user data (database files, project dirs) with binds under `$HOME` or a data directory so destroy does not take the only copy.
 

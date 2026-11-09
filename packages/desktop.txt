@@ -17,6 +17,10 @@ xdg-user-dirs
 xdg-utils
 xorg-xwayland
 
+# Installed graphical terminal. Bash and tmux provide the terminal environment;
+# Foot is the Wayland client launched by Super+Return.
+foot
+
 # system-config-gui (uitoolkit CGO): Wayland/X11 + xkb + cursors.
 # mesa in hardware.txt provides EGL/GLES. Hyprland already pulls some of
 # these; list them so install/packages.txt is not implicit-only.
@@ -27,7 +31,11 @@ libxext
 libxrandr
 libxcursor
 
+# Graphical authenticated login. Cage gives ReGreet a small dedicated Wayland
+# compositor; the selected Coda session starts Hyprland after authentication.
 greetd
+greetd-regreet
+cage
 
 # Toolkit / session plumbing used by portals, Thunar, and the AGS shell
 gtk3

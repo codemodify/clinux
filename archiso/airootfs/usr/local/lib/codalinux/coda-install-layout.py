@@ -15,18 +15,14 @@ import sys
 # GPT + alignment slack reserved at the end of the disk.
 GPT_SLACK_MIB = 4
 
-# Target picture from architecture.md / DESIGN.md (required):
-# A/B hold Arch core only; desktop lives on coda-data. ESP stays 1 GiB.
-# 8 GiB slot floors were only for the old full-desktop-in-slot payload.
+# A/B each hold one complete Arch-based Coda system. ESP stays 1 GiB.
 ESP_MIB = 1024
-SLOT_FLOOR_MIB = 4096
-SLOT_PREFERRED_MIB = 4096
+SLOT_FLOOR_MIB = 12288
+SLOT_PREFERRED_MIB = 12288
 DATA_FLOOR_MIB = 8192
-CORE_ONLY_SLOT_FLOOR_MIB = SLOT_FLOOR_MIB
 
-# 1 + 4 + 4 + 8 + slack. Documented installer minimum (~17 GiB).
-MINIMUM_DISK_MIB = ESP_MIB + (2 * SLOT_FLOOR_MIB) + DATA_FLOOR_MIB + GPT_SLACK_MIB
-CORE_ONLY_MINIMUM_DISK_MIB = MINIMUM_DISK_MIB
+# Rounded up from 1 + 12 + 12 + 8 GiB plus GPT/alignment slack.
+MINIMUM_DISK_MIB = 34 * 1024
 
 
 def mib(n: int) -> int:
@@ -50,7 +46,7 @@ def plan_layout(disk_bytes: int) -> dict | None:
         return None
 
     usable = disk_mib - ESP_MIB - GPT_SLACK_MIB
-    # Extra disk goes to data (desktop + home + var), not larger slots.
+    # Extra disk goes to persistent data rather than making fixed slots larger.
     if usable >= (2 * SLOT_PREFERRED_MIB) + DATA_FLOOR_MIB:
         slot_mib = SLOT_PREFERRED_MIB
     else:
@@ -79,11 +75,11 @@ def explain_too_small(disk_bytes: int) -> str:
         f"disk is too small for ESP + OS-A + OS-B + data: "
         f"have {format_mib(have)} ({have} MiB), "
         f"need at least {format_mib(MINIMUM_DISK_MIB)} "
-        f"({MINIMUM_DISK_MIB} MiB = {ESP_MIB} MiB ESP + "
+        f"({MINIMUM_DISK_MIB} MiB; includes {ESP_MIB} MiB ESP + "
         f"{SLOT_FLOOR_MIB} MiB OS-A + {SLOT_FLOOR_MIB} MiB OS-B + "
         f"{DATA_FLOOR_MIB} MiB data + {GPT_SLACK_MIB} MiB GPT slack). "
-        f"Slots are Arch core only (4 GiB floor); desktop lives on coda-data "
-        f"(8 GiB floor). Recommend 32 GiB for QEMU."
+        f"Each slot contains the complete system (12 GiB floor); data has an "
+        f"8 GiB floor. Recommend 64 GiB for QEMU."
     )
 
 
@@ -95,7 +91,13 @@ def disk_size_bytes(path: str) -> int:
 
 def list_disks() -> list[dict]:
     raw = subprocess.check_output(
-        ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,MODEL,TRAN,RM"],
+        [
+            "lsblk",
+            "-J",
+            "-b",
+            "-o",
+            "NAME,PATH,SIZE,TYPE,MODEL,TRAN,RM,RO,MOUNTPOINTS",
+        ],
         text=True,
     )
     data = json.loads(raw)
@@ -111,17 +113,38 @@ def list_disks() -> list[dict]:
                 "model": (dev.get("model") or "").strip(),
                 "tran": dev.get("tran") or "",
                 "rm": bool(dev.get("rm")),
+                "ro": bool(dev.get("ro")),
+                "mountpoints": dev.get("mountpoints") or [],
+                "children": dev.get("children") or [],
             }
         )
     return out
 
 
+def _tree_has_mounts(device: dict) -> bool:
+    if any(str(value or "").strip() for value in device.get("mountpoints") or []):
+        return True
+    return any(_tree_has_mounts(child) for child in device.get("children") or [])
+
+
+def installation_candidates(disks: list[dict]) -> list[dict]:
+    minimum = mib(MINIMUM_DISK_MIB)
+    return [
+        disk
+        for disk in disks
+        if disk.get("type", "disk") == "disk"
+        and not disk.get("ro")
+        and int(disk.get("size") or 0) >= minimum
+        and not _tree_has_mounts(disk)
+    ]
+
+
 def print_plan(plan: dict, disk: str | None = None) -> None:
     prefix = f"{disk}: " if disk else ""
     print(f"{prefix}ESP     {format_mib(plan['esp_mib'])}  FAT32  PARTLABEL=coda-esp  /boot")
-    print(f"{prefix}OS-A    {format_mib(plan['slot_a_mib'])}  ext4   PARTLABEL=coda-a    /  (core only)")
-    print(f"{prefix}OS-B    {format_mib(plan['slot_b_mib'])}  ext4   PARTLABEL=coda-b    inactive core")
-    print(f"{prefix}data    {format_mib(plan['data_mib'])}  ext4   PARTLABEL=coda-data /coda/data + /home /var + desktop")
+    print(f"{prefix}OS-A    {format_mib(plan['slot_a_mib'])}  ext4   PARTLABEL=coda-a    /  (complete system)")
+    print(f"{prefix}OS-B    {format_mib(plan['slot_b_mib'])}  ext4   PARTLABEL=coda-b    inactive system")
+    print(f"{prefix}data    {format_mib(plan['data_mib'])}  ext4   PARTLABEL=coda-data /coda/data + /home /var /srv")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -135,27 +158,34 @@ def main(argv: list[str] | None = None) -> int:
     p_check = sub.add_parser("check", help="exit 0 if target is large enough")
     p_check.add_argument("target")
 
-    sub.add_parser("list", help="list disks (lsblk)")
+    p_list = sub.add_parser("list", help="list disks (lsblk)")
+    p_list.add_argument(
+        "--installation-candidates",
+        action="store_true",
+        help="show only writable, unmounted whole disks large enough to install",
+    )
     sub.add_parser("minimums", help="print documented size floors")
 
     args = parser.parse_args(argv)
 
     if args.cmd == "minimums":
         print(f"minimum_disk_mib={MINIMUM_DISK_MIB}")
-        print(f"core_only_minimum_disk_mib={CORE_ONLY_MINIMUM_DISK_MIB}")
         print(f"esp_mib={ESP_MIB}")
         print(f"slot_floor_mib={SLOT_FLOOR_MIB}")
         print(f"slot_preferred_mib={SLOT_PREFERRED_MIB}")
         print(f"data_floor_mib={DATA_FLOOR_MIB}")
-        print(f"recommend_qemu=32G")
+        print(f"recommend_qemu=64G")
         return 0
 
     if args.cmd == "list":
         if shutil.which("lsblk") is None:
             print("lsblk not found", file=sys.stderr)
             return 1
-        for d in list_disks():
-            print(f"{d['path']}\t{d['size']}\t{d['model']}")
+        disks = list_disks()
+        if args.installation_candidates:
+            disks = installation_candidates(disks)
+        for d in disks:
+            print(f"{d['path']}\t{d['size']}\t{d['model'] or '(unknown model)'}")
         return 0
 
     target = args.target

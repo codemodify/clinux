@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Build and install system-config binaries (+ launch helper) into DEST.
-# Usage: install-system-config.sh <dest-root>
+# Usage: install-system-config.sh <dest-root> [--core-only]
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-dest="${1:?dest root}"
+dest="$(realpath -m -- "${1:?dest root}")"
 mod="${root}/core/system-config"
+with_gui=1
+case "${2:-}" in
+  "") ;;
+  --core-only) with_gui=0 ;;
+  *) echo "unknown option: $2" >&2; exit 2 ;;
+esac
 
 if ! command -v go >/dev/null 2>&1; then
   echo "install-system-config: go not found; install Go 1.22+ (Arch: pacman -S --noconfirm --needed go git)" >&2
@@ -59,6 +65,7 @@ if ! build_helpers; then
   echo "install-system-config: retry helpers with GOTOOLCHAIN=auto" >&2
   GOTOOLCHAIN=auto build_helpers
 fi
+if [[ "${with_gui}" == 1 ]]; then
 ensure_gui_cgo_deps
 if ! build_gui; then
   echo "install-system-config: retry GUI with GOTOOLCHAIN=auto" >&2
@@ -84,6 +91,7 @@ fi
 chmod 0755 "${gui}"
 
 install -m 0755 "${root}/scripts/system-config-gui" "${bindir}/system-config-gui"
+fi
 install -m 0755 "${root}/scripts/system-config-apply-launch" \
   "${libdir}/system-config-apply-launch"
 chmod 0755 "${bindir}/system-config"*
@@ -92,6 +100,7 @@ install -d "${docdir}"
 install -m 0644 "${mod}/README.md" "${docdir}/README.md"
 install -m 0755 "${mod}/scripts/guest-smoke.sh" "${docdir}/guest-smoke.sh"
 install -m 0755 "${mod}/scripts/guest-e2e-all.sh" "${docdir}/guest-e2e-all.sh"
+install -m 0755 "${mod}/scripts/guest-auth-check.py" "${docdir}/guest-auth-check.py"
 
 # build-iso.sh DEST is archiso/airootfs — units already live there.
 # GNU install errors on same-inode src/dest. Only copy when dest differs.
@@ -109,38 +118,43 @@ install_if_different() {
 
 unit_user="${root}/archiso/airootfs/etc/systemd/user"
 unit_sys="${root}/archiso/airootfs/etc/systemd/system"
-install -d "${dest}/etc/systemd/user/graphical-session.target.wants" \
-  "${dest}/etc/systemd/system/graphical.target.wants"
+install -d "${dest}/etc/systemd/user/default.target.wants" \
+  "${dest}/etc/systemd/system/multi-user.target.wants"
 if [[ -f "${unit_user}/system-configd.service" ]]; then
   install_if_different 0644 "${unit_user}/system-configd.service" \
     "${dest}/etc/systemd/user/system-configd.service"
   ln -sfn /etc/systemd/user/system-configd.service \
-    "${dest}/etc/systemd/user/graphical-session.target.wants/system-configd.service"
+    "${dest}/etc/systemd/user/default.target.wants/system-configd.service"
 fi
 if [[ -f "${unit_user}/system-config-report.service" ]]; then
   install_if_different 0644 "${unit_user}/system-config-report.service" \
     "${dest}/etc/systemd/user/system-config-report.service"
   ln -sfn /etc/systemd/user/system-config-report.service \
-    "${dest}/etc/systemd/user/graphical-session.target.wants/system-config-report.service"
+    "${dest}/etc/systemd/user/default.target.wants/system-config-report.service"
 fi
 if [[ -f "${unit_sys}/system-config-apply.service" ]]; then
   install_if_different 0644 "${unit_sys}/system-config-apply.service" \
     "${dest}/etc/systemd/system/system-config-apply.service"
   ln -sfn /etc/systemd/system/system-config-apply.service \
-    "${dest}/etc/systemd/system/graphical.target.wants/system-config-apply.service"
+    "${dest}/etc/systemd/system/multi-user.target.wants/system-config-apply.service"
 fi
 
-if [[ -f "${root}/desktop/applications/system-config-gui.desktop" ]]; then
+if [[ "${with_gui}" == 1 && -f "${root}/desktop/applications/system-config-gui.desktop" ]]; then
   install -d "${dest}/usr/share/applications"
   install -m 0644 "${root}/desktop/applications/system-config-gui.desktop" \
     "${dest}/usr/share/applications/system-config-gui.desktop"
 fi
-if [[ -f "${root}/desktop/applications/coda-settings.desktop" ]]; then
+if [[ "${with_gui}" == 1 && -f "${root}/desktop/applications/coda-settings.desktop" ]]; then
   install -d "${dest}/usr/share/applications"
   install -m 0644 "${root}/desktop/applications/coda-settings.desktop" \
     "${dest}/usr/share/applications/coda-settings.desktop"
 fi
-rm -f "${dest}/etc/systemd/user/default.target.wants/system-configd.service" \
-  "${dest}/etc/systemd/user/default.target.wants/system-config-report.service"
+rm -f "${dest}/etc/systemd/user/graphical-session.target.wants/system-configd.service" \
+  "${dest}/etc/systemd/user/graphical-session.target.wants/system-config-report.service" \
+  "${dest}/etc/systemd/system/graphical.target.wants/system-config-apply.service"
 
-echo "install-system-config: installed to ${bindir} (GUI CGO/wayland)"
+install -Dm0644 "${mod}/policy/org.codalinux.system-config.policy" \
+  "${dest}/usr/share/polkit-1/actions/org.codalinux.system-config.policy"
+install -Dm0644 "${mod}/policy/49-codalinux-system-config.rules" \
+  "${dest}/usr/share/polkit-1/rules.d/49-codalinux-system-config.rules"
+echo "install-system-config: installed to ${bindir} (GUI=${with_gui})"

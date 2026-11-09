@@ -1,104 +1,102 @@
 # How CodaLinux works
 
-CodaLinux is an Arch-based desktop with four layers that stay separate on purpose: a small bootable **core** on A/B slots, the **desktop** (Hyprland + AGS) on a data partition, **sandboxes** for day-to-day packages, and your **home** on that same data partition so it survives OS swaps.
+CodaLinux is a rolling Arch system for x86-64 UEFI machines. It constructs each
+installed system from signed packages in the official Arch repositories. Users
+run `coda-update`; they do not run `pacman -Syu` against the active root.
 
-Deeper partition / boot / update detail: [architecture.md](architecture.md). Sandbox command reference: [docs/sandbox.md](docs/sandbox.md).
+## Storage and boot
 
-## Big picture
+Fresh installation creates this GPT layout:
 
-After install the disk looks like this:
+| Partition | Size | Purpose |
+| --- | ---: | --- |
+| `coda-esp` | 1 GiB | systemd-boot, kernels and initramfs files |
+| `coda-a` | 12 GiB | complete system slot A |
+| `coda-b` | 12 GiB | complete system slot B |
+| `coda-data` | remainder | persistent state, homes, sandboxes, cache and update work |
 
-- `coda-esp` — systemd-boot + kernels for slot A and B
-- `coda-a` / `coda-b` — twin copies of the **bootable Arch core only** (kernel, systemd, firmware, base tools — not Hyprland)
-- `coda-data` — `/home`, `/var`, and `/coda/data/desktop` (Hyprland, AGS, Settings, apps)
+A system slot contains Arch `/usr`, package defaults in `/etc`, Coda's terminal
+tools, Hyprland/AGS and every component required to boot. The selected slot is
+mounted read-only. The desktop is part of that slot, so the updater validates one
+coherent package and native-library set rather than a core/desktop matrix.
 
-At boot, UEFI starts systemd-boot, which boots the **active** core slot. That core mounts `coda-data`, then `coda-desktop-mount` merges the desktop onto `/` so you get a normal Hyprland session. Your files and sandboxes live on data, so flipping A↔B does not wipe them.
+The initramfs mounts persistent state before systemd starts:
 
-The **live ISO** is still one full desktop root (handy to try and to install from). The **split** only happens at first install (`coda-install`). Later OS updates use `coda-update`.
+- `/home` and `/srv` are shared from `coda-data`.
+- `/etc` starts with the selected slot's defaults and receives explicit persistent
+  machine/account overrides.
+- `/var` is private to each deployment, including its pacman database.
+- iwd credentials, Bluetooth pairing state, rfkill state and logs are shared
+  explicitly.
+- `/tmp` is temporary memory storage.
 
----
+This keeps user data and machine identity through an OS replacement without
+sharing version-sensitive package/service state between two systems.
 
-## How to install the OS
+## Install and administer
 
-1. Boot the live ISO (UEFI). You land in the full Hyprland desktop as `user` / `1`.
-2. Run the installer (it only asks for a disk; locale/timezone/keymap stay Bozeman defaults):
-
-```bash
-coda-install --disk /dev/nvme0n1
-# or for QEMU / unattended:
-CODA_INSTALL_DISK=auto coda-install
-```
-
-That **wipes the disk** and lays out ESP + A + B + data. Offline (no network): it splits the live airootfs so **core goes into OS-A** and **desktop goes onto `coda-data`**. OS-B is prepared as the inactive twin. Boot default is A.
-3. Reboot from disk. greetd autologins as `user` / `1` into Hyprland with the desktop merged from data.
-
----
-
-## How to update the OS (core + desktop session)
-
-OS updates are **A/B slot swaps**, not `sudo pacman -Syu` on the running root.
-
-```bash
-coda-update status
-coda-update core                 # Arch repos → inactive slot; oneshot next reboot
-# reboot; if the new slot looks good:
-coda-update core --promote       # only after you are already running on that slot
-
-coda-update desktop              # Arch repos → /coda/data/desktop; /home stays
-```
-
-What that does:
-
-- **`coda-update core`** refuses to write the **running** slot (and, from the live ISO, the current boot-default slot — that is the fallback if oneshot fails). It pulls **core** packages from official Arch repos into the inactive slot (`pacman --root` on that slot, not on `/`), refreshes that slot’s kernel/ESP entry, and sets a systemd-boot **oneshot**. The boot **default** stays put. A failed boot consumes the oneshot and keeps the previous default. A failed write umounts and leaves the old slot bootable.
-- **`coda-update core --promote`** swaps the default only when this boot **is** the new slot (after a successful oneshot). Promote is **not** immediate on the first command.
-- **`coda-update desktop`** updates Hyprland/AGS/session packages on `coda-data`. It does not write core slots (except mounting data if needed). `/home` is left alone. Vendored `/usr/local` AGS/hyprbars are kept (not deleted).
-
-Offline / no-network hook (live ISO, current QEMU e2e — **no NIC**):
+Boot the Coda live ISO, inspect the target disk and
+run:
 
 ```bash
-coda-update core --from-iso --disk /dev/vda    # old ISO-split path; not the product default
+lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS
+sudo coda-install --disk /dev/DEVICE --user alice
 ```
 
-`coda-slot` is still there as a low-level helper (`install` / `boot-test` / `promote`) for e2e and recovery. Prefer `coda-update`. Host `pacman -Syu` on the running root is **not** the OS update path.
+Installation requires at least 34 GiB, erases only the explicitly selected disk
+after confirmation, and asks for a new account password. Root login remains
+locked. Bash, tmux, `system-config`, networkd, iwd and resolved work without a
+graphical session. Commander and worldR integration remain deferred.
 
----
-
-## How to install software and use it
-
-Day-to-day packages do **not** go on the host core. They go in a **named sandbox**: a disposable Arch root under `~/.coda/sandbox/<env>`, run with upstream **bubblewrap**. No sudo, no Docker.
+## Update the system
 
 ```bash
-coda-sandbox create dev
-coda-sandbox install dev postgresql redis git
-coda-sandbox shell dev                 # login shell inside the sandbox
-coda-sandbox exec dev postgres --version
+sudo coda-update status
+sudo coda-update
 ```
 
-One env is one Arch root and can hold many packages. Create another name only when you want a separate throwaway tree. Host Settings (`system-config-gui`) and the Hyprland session stay on the desktop layer; sandboxes are for apps and toolchains.
+The updater freezes one Arch repository metadata snapshot, verifies package
+signatures, shows the complete change plan and builds a new system from scratch.
+Only the inactive slot is formatted. It generates that slot's kernel and
+initramfs, checks bundled Coda native components against the selected Arch
+libraries, and hashes the resulting files.
 
----
+Before publishing, it builds a private UEFI disk containing an exact byte copy
+of the candidate, its boot files and an isolated copy of current state. QEMU runs
+under a dedicated unprivileged account in private namespaces. Production data
+partitions are never attached writable. A successful guest must report the
+expected deployment identity and one-time nonce.
 
-## How to update software and use it again
+Verification schedules the candidate for one boot; it does not reboot the
+machine or replace the persistent default. On a user-initiated reboot, system
+health checks confirm the trial and make it the default. If early boot or health
+assessment fails, firmware returns to the previous confirmed system and the
+transaction is recorded as failed. Another update cannot overwrite a protected
+pending trial.
 
-Same sandbox, install again (pacman into that env):
+Local verification requires KVM and OVMF. It proves the candidate boots in that
+virtual machine; physical GPU, Wi-Fi, audio, suspend and firmware support still
+need tests on Coda's supported hardware set.
+
+## Install applications
+
+Run sandbox commands as an ordinary user:
 
 ```bash
-coda-sandbox install dev postgresql    # upgrades/refreshes packages in that env
-coda-sandbox exec dev postgres --version
+coda-sandbox new tools
+coda-sandbox install tools curl jq
+coda-sandbox run tools jq --version
+coda-sandbox shell tools
+coda-sandbox update tools
 ```
 
-Or throw the env away and rebuild:
+One sandbox may contain multiple official Arch packages. Programs inside it
+share a trust boundary and private data. Installed software is read-only at
+runtime; Internet, LAN, host services, folders, devices and desktop integration
+require explicit grants. Package installation can download independently of an
+application's runtime network permission. Sandboxes use Bubblewrap and the host
+kernel rather than a VM.
 
-```bash
-coda-sandbox destroy experiment
-coda-sandbox create experiment
-coda-sandbox install experiment …
-```
-
-Shared pacman cache lives under `~/.coda/cache/pacman`, so downloads are reused across envs. Because sandboxes sit under `$HOME` on `coda-data`, they survive core A/B updates.
-
----
-
-## Short mental model
-
-Install once with `coda-install`, update the OS with `coda-update`, put apps in `coda-sandbox`, keep your life on `coda-data`. Host `pacman` on the running core is still possible today because slots are writable, but that is **not** the product update path.
+See [architecture.md](architecture.md), the [updater reference](core/update/README.md),
+the [sandbox reference](docs/sandbox.md) and the current dated validation record
+for implementation details and tested limits.

@@ -10,14 +10,16 @@ import (
 )
 
 // UID returns the peer uid of a Unix connection (SO_PEERCRED).
-func UID(c net.Conn) (int, error) {
+type Credentials struct{ PID, UID, GID int }
+
+func Peer(c net.Conn) (Credentials, error) {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {
-		return -1, fmt.Errorf("not a unix connection")
+		return Credentials{}, fmt.Errorf("not a unix connection")
 	}
 	raw, err := uc.SyscallConn()
 	if err != nil {
-		return -1, err
+		return Credentials{}, err
 	}
 	var (
 		cred  *unix.Ucred
@@ -27,10 +29,12 @@ func UID(c net.Conn) (int, error) {
 		cred, opErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
 	})
 	if err != nil {
-		return -1, err
+		return Credentials{}, err
 	}
 	if opErr != nil {
-		return -1, opErr
+		return Credentials{}, opErr
 	}
-	return int(cred.Uid), nil
+	return Credentials{PID: int(cred.Pid), UID: int(cred.Uid), GID: int(cred.Gid)}, nil
 }
+
+func UID(c net.Conn) (int, error) { p, err := Peer(c); return p.UID, err }

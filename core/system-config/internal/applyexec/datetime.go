@@ -2,6 +2,7 @@ package applyexec
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -151,7 +152,18 @@ func (r *Runner) powerBrightness(op protocol.PlanOp) error {
 		n = 0
 	}
 	path := filepath.Join(root, name, "brightness")
-	return r.writeFile(path, []byte(fmt.Sprintf("%d\n", n)), 0o644)
+	data := []byte(fmt.Sprintf("%d\n", n))
+	if r.WriteFile != nil || r.Run != nil {
+		return r.writeFile(path, data, 0o644)
+	}
+	// sysfs controls are existing kernel attributes, not replaceable files.
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.Write(data)
+	return err
 }
 
 func (r *Runner) powerLid(op protocol.PlanOp) error {

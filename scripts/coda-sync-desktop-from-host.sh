@@ -260,9 +260,38 @@ copy_hypr_dir() {
   log "hypr → ${dest}"
 }
 
+coda_copy_desktop_executables() {
+  local share="$1" destination="${2:-}"
+  local scripts_src="${share}/scripts" local_bin sc_bin
+  # Only desktop assets may be refreshed through this development helper.
+  # In particular, source coda-update is a launcher, not the installed engine.
+  for local_bin in coda-wallpaper coda-hyprpaper coda-hyprland coda-hypr-ws coda-ags coda-settings; do
+    if [[ -f "${scripts_src}/${local_bin}" ]]; then
+      install -d "${destination}/usr/local/bin"
+      install -m 0755 "${scripts_src}/${local_bin}" "${destination}/usr/local/bin/${local_bin}"
+      log "desktop wrapper → ${destination}/usr/local/bin/${local_bin}"
+    fi
+  done
+  for sc_bin in "${share}/core/system-config/bin" "${share}/bin"; do
+    if [[ -x "${sc_bin}/system-config-gui" ]]; then
+      install -d "${destination}/usr/local/lib/codalinux"
+      install -m 0755 "${sc_bin}/system-config-gui" \
+        "${destination}/usr/local/lib/codalinux/system-config-gui"
+      log "system-config-gui → ${destination}/usr/local/lib/codalinux/system-config-gui"
+      break
+    fi
+  done
+  if [[ -x "${scripts_src}/system-config-gui" ]]; then
+    install -d "${destination}/usr/local/bin"
+    install -m 0755 "${scripts_src}/system-config-gui" \
+      "${destination}/usr/local/bin/system-config-gui"
+    log "desktop wrapper → ${destination}/usr/local/bin/system-config-gui"
+  fi
+}
+
 coda_copy_from_share() {
   local share="$1"
-  local hypr_src="" ags_src="" wall_src="" scripts_src="" sc_bin="" local_bin="" helper=""
+  local hypr_src="" ags_src="" wall_src=""
 
   [[ -d "${share}" ]] || die "share not mounted or missing: ${share} (mount the 9p tag first)"
 
@@ -315,58 +344,7 @@ coda_copy_from_share() {
     log "ags → /usr/local/share/codalinux/ags/"
   fi
 
-  if [[ -d "${share}/scripts" ]]; then
-    scripts_src="${share}/scripts"
-  fi
-  if [[ -n "${scripts_src}" ]]; then
-    install -d /usr/local/bin
-    for local_bin in coda-wallpaper coda-hyprpaper coda-hyprland coda-hypr-ws coda-ags coda-settings coda-sandbox coda-install coda-slot coda-update; do
-      if [[ -f "${scripts_src}/${local_bin}" ]]; then
-        install -m 0755 "${scripts_src}/${local_bin}" "/usr/local/bin/${local_bin}"
-        log "wrapper → /usr/local/bin/${local_bin}"
-      fi
-    done
-    install -d /usr/local/lib/codalinux
-    for helper in coda-install-config.py coda-install-lib.sh coda-install-layout.py \
-                  coda-install-ab.sh coda-install-post.sh coda-install-verify.sh; do
-      if [[ -f "${scripts_src}/${helper}" ]]; then
-        install -m 0755 "${scripts_src}/${helper}" \
-          "/usr/local/lib/codalinux/${helper}"
-        log "helper → /usr/local/lib/codalinux/${helper}"
-      fi
-    done
-  fi
-
-  for sc_bin in \
-    "${share}/core/system-config/bin" \
-    "${share}/bin"; do
-    [[ -d "${sc_bin}" ]] || continue
-    install -d /usr/local/bin /usr/local/lib/codalinux
-    for local_bin in system-config system-configd system-config-apply \
-                     system-config-report system-config-tui; do
-      if [[ -x "${sc_bin}/${local_bin}" ]]; then
-        install -m 0755 "${sc_bin}/${local_bin}" "/usr/local/bin/${local_bin}"
-        log "system-config → /usr/local/bin/${local_bin}"
-      fi
-    done
-    if [[ -x "${sc_bin}/system-config-gui" ]]; then
-      install -m 0755 "${sc_bin}/system-config-gui" \
-        /usr/local/lib/codalinux/system-config-gui
-      log "system-config-gui → /usr/local/lib/codalinux/system-config-gui"
-    fi
-    break
-  done
-  if [[ -x "${share}/scripts/system-config-gui" ]]; then
-    install -m 0755 "${share}/scripts/system-config-gui" \
-      /usr/local/bin/system-config-gui
-    log "helper → /usr/local/bin/system-config-gui"
-  fi
-  if [[ -x "${share}/scripts/system-config-apply-launch" ]]; then
-    install -d /usr/local/lib/codalinux
-    install -m 0755 "${share}/scripts/system-config-apply-launch" \
-      /usr/local/lib/codalinux/system-config-apply-launch
-    log "helper → /usr/local/lib/codalinux/system-config-apply-launch"
-  fi
+  coda_copy_desktop_executables "${share}"
 }
 
 restart_session_tools() {

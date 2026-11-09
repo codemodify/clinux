@@ -1,6 +1,5 @@
 # Default application set (official repos only).
 
-foot
 thunar
 thunar-volman
 tumbler

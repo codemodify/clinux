@@ -26,17 +26,27 @@ type Handler func(peerUID int, req protocol.Request) protocol.Response
 type StreamHandler func(peerUID int, req protocol.Request, conn net.Conn) bool
 
 type Server struct {
-	Socket string
-	Allow  func(uid int) bool
-	Handle Handler
-	Stream StreamHandler
+	Socket          string
+	Allow           func(uid int) bool
+	Handle          Handler
+	Stream          StreamHandler
+	HandlePeer      func(peercred.Credentials, protocol.Request) protocol.Response
+	PrepareSocket   func(string) error
+	SocketMode      os.FileMode
+	MaxConnections  int
+	MaxRequestBytes int
+	ReadTimeout     time.Duration
 
 	ln   net.Listener
 	once sync.Once
 }
 
 func (s *Server) Listen() error {
-	if err := sockpath.EnsureDir(s.Socket); err != nil {
+	prepare := s.PrepareSocket
+	if prepare == nil {
+		prepare = sockpath.EnsureDir
+	}
+	if err := prepare(s.Socket); err != nil {
 		return err
 	}
 	_ = os.Remove(s.Socket)
@@ -44,7 +54,11 @@ func (s *Server) Listen() error {
 	if err != nil {
 		return err
 	}
-	if err := sockpath.FixupSocket(s.Socket); err != nil {
+	mode := s.SocketMode
+	if mode == 0 {
+		mode = 0o600
+	}
+	if err := os.Chmod(s.Socket, mode); err != nil {
 		_ = ln.Close()
 		return err
 	}
@@ -58,12 +72,22 @@ func (s *Server) Serve() error {
 			return err
 		}
 	}
+	limit := s.MaxConnections
+	if limit <= 0 {
+		limit = 64
+	}
+	connections := make(chan struct{}, limit)
 	for {
 		c, err := s.ln.Accept()
 		if err != nil {
 			return err
 		}
-		go s.serveConn(c)
+		select {
+		case connections <- struct{}{}:
+			go func() { defer func() { <-connections }(); s.serveConn(c) }()
+		default:
+			_ = c.Close()
+		}
 	}
 }
 
@@ -80,17 +104,28 @@ func (s *Server) Close() error {
 
 func (s *Server) serveConn(c net.Conn) {
 	defer c.Close()
-	uid, err := peercred.UID(c)
+	peer, err := peercred.Peer(c)
 	if err != nil {
 		return
 	}
+	uid := peer.UID
 	if s.Allow != nil && !s.Allow(uid) {
 		_ = Write(c, protocol.Response{OK: false, Error: "unauthorized"})
 		return
 	}
 	sc := bufio.NewScanner(c)
-	sc.Buffer(make([]byte, 0, 64*1024), maxLine)
-	for sc.Scan() {
+	maxRequest := s.MaxRequestBytes
+	if maxRequest <= 0 {
+		maxRequest = maxLine
+	}
+	sc.Buffer(make([]byte, 0, min(64*1024, maxRequest)), maxRequest)
+	for {
+		if s.ReadTimeout > 0 {
+			_ = c.SetReadDeadline(time.Now().Add(s.ReadTimeout))
+		}
+		if !sc.Scan() {
+			return
+		}
 		req, err := protocol.DecodeRequest(sc.Bytes())
 		if err != nil {
 			_ = Write(c, protocol.Response{OK: false, Error: err.Error()})
@@ -99,8 +134,16 @@ func (s *Server) serveConn(c net.Conn) {
 		if s.Stream != nil && s.Stream(uid, req, c) {
 			return
 		}
-		resp := s.Handle(uid, req)
+		var resp protocol.Response
+		if s.HandlePeer != nil {
+			resp = s.HandlePeer(peer, req)
+		} else {
+			resp = s.Handle(uid, req)
+		}
 		resp.ID = req.ID
+		if s.ReadTimeout > 0 {
+			_ = c.SetWriteDeadline(time.Now().Add(s.ReadTimeout))
+		}
 		if err := Write(c, resp); err != nil {
 			return
 		}
@@ -108,6 +151,9 @@ func (s *Server) serveConn(c net.Conn) {
 }
 
 func Write(w io.Writer, v any) error {
+	if resp, ok := v.(protocol.Response); ok {
+		v = protocol.RedactResponse(resp)
+	}
 	b, err := protocol.Encode(v)
 	if err != nil {
 		return err

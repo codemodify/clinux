@@ -56,14 +56,37 @@ func (s *Store) Subscribe() (<-chan Event, func()) {
 
 func (s *Store) emit(ev Event) {
 	s.mu.Lock()
-	subs := append([]chan Event(nil), s.subs...)
-	s.mu.Unlock()
-	for _, ch := range subs {
+	defer s.mu.Unlock()
+	for _, ch := range s.subs {
 		select {
 		case ch <- ev:
 		default:
 		}
 	}
+}
+
+// CompareAndSwapDesired avoids overwriting a newer edit when a client finishes
+// an older plan and asks to clear the credentials used by that plan.
+func (s *Store) CompareAndSwapDesired(path string, before, after json.RawMessage) bool {
+	if !json.Valid(after) {
+		return false
+	}
+	s.mu.Lock()
+	path = protocol.NormalizePath(path)
+	if string(s.desired[path]) != string(before) {
+		s.mu.Unlock()
+		return false
+	}
+	s.desired[path] = append(json.RawMessage(nil), after...)
+	st := s.status[path]
+	st.Changed = changed(after, s.observed[path])
+	st.ApplyError = ""
+	s.status[path] = st
+	s.mu.Unlock()
+	if string(before) != string(after) {
+		s.emit(Event{Path: path, Kind: "desired"})
+	}
+	return true
 }
 
 func (s *Store) Get(path string) (desired, observed json.RawMessage, st protocol.Status) {

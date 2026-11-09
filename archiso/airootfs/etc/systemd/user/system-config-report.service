@@ -2,7 +2,6 @@
 Description=Coda system-config-report (observed inventory)
 After=system-configd.service
 Wants=system-configd.service
-PartOf=graphical-session.target
 ConditionUser=!root
 
 [Service]
@@ -11,4 +10,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target

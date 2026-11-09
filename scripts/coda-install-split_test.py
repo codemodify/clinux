@@ -120,6 +120,55 @@ class SplitTests(unittest.TestCase):
             self.assertIn("/usr/local/lib/codalinux/coda-desktop-mount", result["core_files"])
             self.assertNotIn("/usr/local/bin/coda-hyprland", result["core_files"])
 
+    def test_terminal_and_machine_services_survive_without_desktop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            local = root / "var/lib/pacman/local"
+            local.mkdir(parents=True)
+            _write_pkg(local, "base", "1-1", ["bash"], [])
+            _write_pkg(local, "bash", "1-1", [], ["usr/bin/bash"])
+            _write_pkg(local, "tmux", "1-1", [], ["usr/bin/tmux"])
+            _write_pkg(local, "iwd", "1-1", [], ["usr/bin/iwctl", "usr/lib/systemd/system/iwd.service"])
+            _write_pkg(local, "bubblewrap", "1-1", [], ["usr/bin/bwrap"])
+            _write_pkg(local, "hyprland", "1-1", [], ["usr/bin/Hyprland"])
+            core_paths = [
+                "/usr/local/bin/coda-sandbox",
+                "/usr/local/lib/codalinux/coda-sandbox",
+                "/usr/local/lib/codalinux/coda-sandbox-init",
+                "/usr/lib/systemd/system/coda-update-health.service",
+                "/usr/lib/systemd/system/coda-update-watchdog.service",
+                "/usr/lib/systemd/system/coda-update-watchdog.timer",
+                "/usr/lib/systemd/system.conf.d/60-coda-watchdog.conf",
+                "/etc/systemd/system/sysinit.target.wants/coda-update-watchdog.timer",
+                "/usr/local/bin/system-config",
+                "/usr/local/bin/system-configd",
+                "/usr/local/bin/system-config-report",
+                "/usr/local/bin/system-config-apply",
+                "/usr/local/bin/system-config-tui",
+                "/usr/local/lib/codalinux/system-config-apply-launch",
+                "/etc/iwd/main.conf",
+                "/etc/systemd/user/default.target.wants/system-configd.service",
+                "/etc/systemd/system/multi-user.target.wants/system-config-apply.service",
+                "/usr/share/polkit-1/actions/org.codalinux.system-config.policy",
+                "/usr/share/polkit-1/rules.d/49-codalinux-system-config.rules",
+            ]
+            desktop_paths = ["/usr/local/bin/system-config-gui", "/usr/local/lib/codalinux/system-config-gui", "/usr/local/bin/coda-hyprland"]
+            for path in core_paths + desktop_paths:
+                p = root / path.lstrip("/")
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("fixture")
+            packages, provides = mod.read_pacman_local(local)
+            result = mod.classify(root, ["base", "tmux", "iwd", "bubblewrap"], packages, provides)
+            for path in core_paths:
+                self.assertIn(path, result["core_files"])
+                self.assertNotIn(path, result["desktop_files"])
+            for path in desktop_paths:
+                self.assertIn(path, result["desktop_files"])
+                self.assertNotIn(path, result["core_files"])
+            for pkg in ["bash", "tmux", "iwd", "bubblewrap"]:
+                self.assertIn(pkg, result["core_packages"])
+            self.assertIn("hyprland", result["desktop_packages"])
+
     def test_home_var_boot_skipped(self):
         self.assertTrue(mod.should_skip("/var/lib/pacman/local"))
         self.assertTrue(mod.should_skip("/home/live"))

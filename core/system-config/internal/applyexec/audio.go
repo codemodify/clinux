@@ -3,7 +3,6 @@ package applyexec
 import (
 	"fmt"
 	"os"
-	"os/user"
 	"path/filepath"
 	"strings"
 
@@ -156,11 +155,7 @@ func (r *Runner) sessionHome() string {
 	if u := os.Getenv("HOME"); u != "" && os.Getuid() != 0 {
 		return u
 	}
-	if uid := os.Getenv("CODA_SYSTEM_CONFIG_UID"); uid != "" && uid != "0" {
-		if u, err := user.LookupId(uid); err == nil && u.HomeDir != "" {
-			return u.HomeDir
-		}
-	}
+
 	return ""
 }
 

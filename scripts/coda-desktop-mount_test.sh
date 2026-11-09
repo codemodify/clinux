@@ -1,90 +1,36 @@
 #!/usr/bin/env bash
-# Host-safe checks for coda-desktop-mount session start after merge.
+# Boot-selection fixtures: optional desktop, no runtime merge or global pointer.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=coda-desktop-mount
-. "${root}/scripts/coda-desktop-mount"
-
-fail=0
 work="$(mktemp -d)"
-trap 'rm -rf "${work}"' EXIT
-
-log_fail() { printf 'coda-desktop-mount_test: %s\n' "$*" >&2; fail=1; }
-
-mock_bin="${work}/bin"
-mkdir -p "${mock_bin}" "${work}/data" "${work}/greetd-ok"
-printf '#!/bin/sh\nexit 0\n' >"${work}/greetd-ok/greetd"
-chmod 0755 "${work}/greetd-ok/greetd"
-
-cat >"${mock_bin}/systemctl" <<'EOF'
-#!/bin/sh
-log="${CODA_SYSTEMCTL_LOG:?}"
-printf '%s\n' "$*" >>"${log}"
-cmd="$1"
-case "${cmd}" in
-  is-active) exit 1 ;;
-  cat)
-    if [ "${CODA_SYSTEMCTL_CAT_FAIL:-0}" = 1 ]; then
-      exit 1
-    fi
-    exit 0
-    ;;
-  daemon-reload) exit 0 ;;
-  start) exit 0 ;;
-  *) exit 0 ;;
-esac
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/data/desktop-generations/good/root/usr"
+cat >"$work/bin/cat" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == /proc/cmdline ]]; then printf '%s\n' "${CODA_TEST_CMDLINE:-}"; else exec /usr/bin/cat "$@"; fi
 EOF
-chmod 0755 "${mock_bin}/systemctl"
-
-export PATH="${mock_bin}:${PATH}"
-export CODA_DATA_DIR="${work}/data"
-export CODA_GREETD_BIN="${work}/greetd-ok/greetd"
-
-# After merge: always daemon-reload then start --no-block (late /usr unit).
-export CODA_SYSTEMCTL_LOG="${work}/start.log"
-: >"${CODA_SYSTEMCTL_LOG}"
-coda_start_merged_session
-if ! grep -qx 'daemon-reload' "${CODA_SYSTEMCTL_LOG}"; then
-  log_fail "expected systemctl daemon-reload after merge"
-  cat "${CODA_SYSTEMCTL_LOG}" >&2 || true
-fi
-if ! grep -qx 'start --no-block greetd.service' "${CODA_SYSTEMCTL_LOG}"; then
-  log_fail "expected systemctl start --no-block greetd.service"
-  cat "${CODA_SYSTEMCTL_LOG}" >&2 || true
-fi
-
-# Missing binary: do not start greetd (core continues).
-export CODA_GREETD_BIN="${work}/missing-greetd"
-export CODA_SYSTEMCTL_LOG="${work}/missing.log"
-: >"${CODA_SYSTEMCTL_LOG}"
-coda_start_merged_session
-if grep -q 'start --no-block' "${CODA_SYSTEMCTL_LOG}"; then
-  log_fail "must not start greetd when the binary is missing"
-fi
-
-# Skip flag.
-export CODA_SKIP_SESSION_START=1
-export CODA_GREETD_BIN="${work}/greetd-ok/greetd"
-export CODA_SYSTEMCTL_LOG="${work}/skip.log"
-: >"${CODA_SYSTEMCTL_LOG}"
-coda_start_merged_session
-if [[ -s "${CODA_SYSTEMCTL_LOG}" ]]; then
-  log_fail "CODA_SKIP_SESSION_START must not call systemctl"
-fi
-unset CODA_SKIP_SESSION_START
-
-# Live ISO / no coda-data: no-op.
-export CODA_DATA_DIR="${work}/no-such-data"
-export CODA_SYSTEMCTL_LOG="${work}/nodata.log"
-: >"${CODA_SYSTEMCTL_LOG}"
-coda_start_merged_session
-if [[ -s "${CODA_SYSTEMCTL_LOG}" ]]; then
-  log_fail "missing /coda/data must not start greetd"
-fi
-
-if [[ "${fail}" -ne 0 ]]; then
-  echo "coda-desktop-mount_test: FAILED" >&2
-  exit 1
-fi
-echo "coda-desktop-mount_test: OK"
-exit 0
+cat >"$work/bin/findmnt" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${CODA_TEST_MOUNT:-}"
+EOF
+cat >"$work/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CODA_TEST_LOG"
+EOF
+cat >"$work/bin/mount" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' 'late mount forbidden' >&2
+exit 98
+EOF
+chmod +x "$work/bin/"*
+export PATH="$work/bin:$PATH" CODA_DATA_DIR="$work/data" CODA_TEST_LOG="$work/calls"
+: >"$CODA_TEST_LOG"
+CODA_TEST_CMDLINE='' "$root/scripts/coda-desktop-mount"
+[[ ! -s "$CODA_TEST_LOG" ]]
+if CODA_TEST_CMDLINE='coda.desktop=../../escape' "$root/scripts/coda-desktop-mount"; then exit 1; fi
+CODA_TEST_CMDLINE='coda.desktop=missing' "$root/scripts/coda-desktop-mount"
+[[ ! -s "$CODA_TEST_LOG" ]]
+if CODA_TEST_CMDLINE='coda.desktop=good' CODA_TEST_MOUNT='lowerdir=/wrong' "$root/scripts/coda-desktop-mount"; then exit 1; fi
+CODA_TEST_CMDLINE='coda.desktop=good' CODA_TEST_MOUNT="lowerdir=$work/data/desktop-generations/good/root/usr:/usr" "$root/scripts/coda-desktop-mount"
+grep -qx 'start --no-block greetd.service' "$CODA_TEST_LOG"
+printf '%s\n' 'Desktop generation selection tests passed'

@@ -1,0 +1,6 @@
+// Limit this administrator definition to Coda's own machine-setting action.
+polkit.addAdminRule(function(action, subject) {
+    if (action.id == "org.codalinux.system-config.modify") {
+        return ["unix-group:wheel"];
+    }
+});

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 const (
@@ -36,7 +35,7 @@ func Apply() string {
 	if s := os.Getenv(EnvApply); s != "" {
 		return s
 	}
-	return filepath.Join(Dir(), "system-config-apply.sock")
+	return "/run/coda-system-config/apply.sock"
 }
 
 func Report() string {
@@ -51,32 +50,22 @@ func EnsureDir(socket string) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
-	return chownSeat(dir, 0o750)
-}
-
-// FixupSocket makes a listening Unix socket usable by the seat uid.
-// Root apply creates the inode as root:root; D (unprivileged) must be able
-// to connect. Mode 0660 + chown seat:seat when CODA_SYSTEM_CONFIG_UID is set.
-func FixupSocket(socket string) error {
-	return chownSeat(socket, 0o660)
-}
-
-func chownSeat(path string, mode os.FileMode) error {
-	if err := os.Chmod(path, mode); err != nil {
+	st, err := os.Lstat(dir)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("invalid user socket directory")
+	}
+	if err := checkOwner(dir); err != nil {
 		return err
 	}
-	uid := UID()
-	if os.Getuid() != 0 || uid <= 0 {
-		return nil
-	}
-	return os.Chown(path, uid, uid)
+	return os.Chmod(dir, 0o700)
+}
+
+// FixupSocket restricts a per-user socket to its creator. The privileged
+// executor uses a separate root-owned runtime directory and explicit policy.
+func FixupSocket(socket string) error {
+	return os.Chmod(socket, 0o600)
 }
 
 func UID() int {
-	if s := os.Getenv("CODA_SYSTEM_CONFIG_UID"); s != "" {
-		if n, err := strconv.Atoi(s); err == nil {
-			return n
-		}
-	}
 	return os.Getuid()
 }

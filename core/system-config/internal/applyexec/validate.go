@@ -61,7 +61,7 @@ func checkPSK(s string) error {
 		return fmt.Errorf("invalid psk length")
 	}
 	for _, r := range s {
-		if r == 0 || r == '\n' {
+		if r == 0 || r == '\n' || r == '\r' {
 			return fmt.Errorf("invalid psk")
 		}
 	}

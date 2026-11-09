@@ -2,6 +2,8 @@
 # Kernel, initramfs, firmware, microcode, core userland.
 
 base
+bash
+tmux
 linux
 linux-headers
 linux-firmware
@@ -19,6 +21,7 @@ parted
 
 # Conventional admin
 sudo
+polkit
 shadow
 util-linux
 coreutils
@@ -45,3 +48,14 @@ python
 # without a live chroot patch.
 openssh
 qemu-guest-agent
+
+# Device services and their terminal administration work without a desktop.
+bluez
+bluez-utils
+pipewire
+pipewire-audio
+pipewire-pulse
+wireplumber
+udisks2
+upower
+brightnessctl

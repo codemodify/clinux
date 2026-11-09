@@ -1,4 +1,4 @@
-// Command system-config-tui is the terminal Settings client. Talks to D only.
+// Command system-config-tui is the terminal Settings client.
 package main
 
 import (
@@ -13,8 +13,8 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, `Usage: system-config-tui [-dump] [-path PATH]
 
-Terminal Settings. Talks to system-configd only (never report or apply).
-Every KnownPath has a page: refresh / get / edit / per-section Apply.
+Terminal Settings. Machine changes require administrator authentication.
+Each section supports refresh / get / edit / Apply.
 
   -dump          print all paths (scripts / non-TTY)
   -path PATH     start on PATH (display, network, …)

@@ -1,98 +1,166 @@
-# CodaLinux installer
+# CodaLinux installation
 
-First install is a **Coda-owned** path (`coda-install` → `coda-install-ab.sh`), not Calamares and not archinstall/pacstrap.
+`coda-install` performs a fresh offline installation through the Coda generation
+engine. The ISO contains one coherent set of signed official Arch packages and
+builds a complete terminal and desktop system without network access. The live
+ISO also supplies the installer and authored Coda tools; its mutable root is not
+the installed system image.
 
-Install time is **offline**: the live ISO already contains the system. Nothing is downloaded. ISO **build** may still fetch official Arch packages.
+This path creates a new installation and erases the explicitly selected disk.
+It does not migrate legacy mutable Coda installations or their real data.
 
-## Target vs Current
+## Requirements and layout
 
-| | Target (required) | Current |
-| --- | --- | --- |
-| OS-A / OS-B | **Arch core only** (base + linux + firmware + mkinitcpio + microcode + systemd + boot) | Install **split**s the live airootfs: core → slot, desktop → `coda-data`. Later updates: `coda-update core` (Arch repos → inactive slot). |
-| Desktop | Hyprland + AGS + greetd chrome + the rest of the session on **`coda-data`** | `/coda/data/desktop`, merged at boot by `coda-desktop-mount.service`. Hyprland success still means a running session; the binary must come from **data**, not from the slot root payload. |
-| Live ISO | (unchanged) full desktop image for the live session | Still a full desktop airootfs. Do not rip Hyprland/AGS out of the ISO. |
-| ESP | ~1 GiB | 1 GiB (`ESP_MIB = 1024`) |
-| Slot floor | ~4 GiB once core-only | **4 GiB** (`SLOT_FLOOR_MIB`). The old 8 GiB floor was only because v1 copied the full live desktop into each slot. |
-| Data | remainder; holds `/home`, `/var`, and desktop | **8 GiB floor** so the desktop tree fits with home/var. Remainder of the disk. |
+Use an Intel/AMD x86-64 UEFI machine or a disposable QEMU guest. Local update
+verification requires KVM and OVMF; testing an update inside QEMU requires nested
+KVM as well. A Coda ISO must contain the current installer, generation engine
+and core payload. An older ISO needs a freshly staged payload for development
+tests, as the harness below does.
 
-Picture, boot merge, and failure modes: [architecture.md — Desktop on coda-data](../architecture.md#desktop-on-coda-data-required).
+The generation installer requires at least 34 GiB and creates:
 
-## Layout
+| Partition | Filesystem | Size | Role |
+| --- | --- | --- | --- |
+| `coda-esp` | FAT32 | 1 GiB | UEFI boot loader and generation boot assets. |
+| `coda-a` | ext4 | 12 GiB | Initial immutable complete system. |
+| `coda-b` | ext4 | 12 GiB | Inactive complete-system slot, initially unused. |
+| `coda-data` | ext4 | Remainder | Home, persistent state, sandboxes, package cache and update work. |
 
-Operator picks **one disk**. Locale/timezone/keymap stay Bozeman (`en_US.UTF-8`, `America/Denver`, `us`).
+The minimum is a layout floor, not a capacity estimate for applications and
+updates. The disposable integration harness defaults to a 64 GiB virtual disk.
+Shared data currently has no per-sandbox byte/inode quota; see
+[storage limits](../docs/system-storage-limits.md) before treating app isolation
+as protection against disk exhaustion.
 
-| Partition | PARTLABEL | FS | Size (required) | Mount |
-| --- | --- | --- | --- | --- |
-| ESP | `coda-esp` | FAT32 | 1 GiB | `/boot` |
-| OS-A | `coda-a` | ext4 | 4 GiB floor | `/` on first install (**core only**) |
-| OS-B | `coda-b` | ext4 | 4 GiB floor | inactive (empty until `coda-update core`) |
-| data | `coda-data` | ext4 | remainder (≥ 8 GiB) | `/coda/data` + bind `/home` + `/var` + **`/coda/data/desktop`** |
+System roots are read-only after construction. Machine configuration overrides
+live on data, above each generation's package defaults. Version-sensitive
+`/var`, including the package database, is private to a state generation. Home,
+iwd credentials, Bluetooth pairings, rfkill settings and logs are shared
+explicitly. See [generation state](../core/update/README.md#state-and-identity)
+for the directory layout.
 
-**Minimum disk ~17 GiB** (1+4+4+8 + GPT slack). Recommend **32 GiB** for QEMU. The planner refuses smaller disks with a clear error.
+## Interactive installation
 
-`~/.coda/sandbox` lives on data (`/home`) so it survives slot swaps. The desktop payload also lives on data so it survives slot swaps and is **not** duplicated into A and B.
-
-## Commands
-
-```bash
-# Interactive: list disks, confirm wipe
-coda-install
-
-# Silent (QEMU / e2e): first disk or an explicit path
-CODA_INSTALL_DISK=auto coda-install
-CODA_INSTALL_DISK=/dev/vda coda-install
-```
-
-Default login after reboot:
-
-```
-user: user
-password: 1
-```
-
-Root password is also `1`. Override with `CODA_INSTALL_USER` / `CODA_INSTALL_PASSWORD` / `CODA_INSTALL_ROOT_PASSWORD`.
-
-`coda-install-post.sh` still runs after the split (greetd → `user` on the **desktop** tree, networkd+sshd+QGA on the **slot**, live `/usr/local` session bits onto `/coda/data/desktop`).
-
-## Updates (inactive slot)
-
-Product CLI:
+Boot the live ISO in UEFI mode. Internet access is not required; the installer
+does not contact package mirrors. It uses the signed Arch transaction embedded
+in the ISO.
+Inspect the disks before choosing the disk to erase:
 
 ```bash
-coda-update status
-coda-update core                 # Arch repos → inactive slot; oneshot next reboot
-# reboot; if it looks good:
-coda-update core --promote       # only while running on the new slot
-coda-update desktop              # Arch repos → /coda/data/desktop; /home stays
+lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS
+sudo coda-install --user alice
 ```
 
-Do not `sudo pacman -Syu` on the running root.
+The installer lists writable, unmounted whole disks large enough for Coda and
+asks which one to erase. It displays the chosen disk again, asks for explicit
+erase confirmation, and securely prompts twice for the new account password.
+It never silently chooses the first disk. For automation, pass
+`--disk /dev/DEVICE --yes --password-stdin`; targets with mounted filesystems or
+swap are refused. After confirmation, the installer partitions and formats the
+chosen disk, copies the ISO's authenticated package snapshot to `coda-data`, and
+assembles the initial system directly in `coda-a`. The live ISO's RAM-backed
+writable layer is not used for the package tree.
 
-Offline / current QEMU e2e (no NIC):
+After installation, remove the installation medium and reboot. ReGreet presents
+a graphical login and launches the selected Coda Hyprland session after
+authentication. The supplied account uses Bash and is an administrator through
+`wheel`; root login remains locked. There is no installed autologin or shipped
+default password.
+
+The installation is the package snapshot carried by that ISO. Later
+`coda-update` runs resolve current signed packages from Arch's rolling
+repositories; rebuilding ISO releases does not gate installed-system updates.
+
+Every installed slot includes Foot, Bash, tmux and the current Hyprland/AGS
+desktop. In the graphical session, `Super+Return` opens Foot with the user's
+Bash shell.
+The retired `--terminal` and `--desktop` split is rejected. Authored native
+components must link against the resolved Arch packages or installation fails.
+Commander and worldR are not implemented yet.
+
+For controlled automation, `--yes --password-stdin` explicitly accepts erasing
+the selected disk and reads one password line from standard input. Arrange
+stdin through a protected secret source; do not place the password in arguments
+or environment variables. There is no `CODA_INSTALL_DISK=auto` path.
+
+## Terminal operation and updates
+
+The installed system includes Foot, Bash, tmux, `system-config`,
+`system-config-tui`, systemd-networkd, iwd, resolved and ordinary
+service/device administration tools.
+The configuration services run without a graphical session. For Wi-Fi,
+`system-config wifi connect INTERFACE 'SSID'` prompts for the secret and
+administrator authentication. See [system-config](../core/system-config/README.md)
+for supported settings and recovery tools.
 
 ```bash
-coda-update core --from-iso --disk /dev/vda
+sudo coda-update status
+sudo coda-update
 ```
 
-`coda-slot` remains the low-level helper (`install` / `boot-test` / `promote`). From a running installed system, `--disk` is optional. `coda-update core` refuses to write the running slot. Kernels live at `/boot/coda/a/` and `/boot/coda/b/` so A and B do not share one `vmlinuz-linux`.
+The update command rebuilds the inactive complete-system slot from official Arch
+packages. The desktop travels with that slot, eliminating a separate compatibility
+matrix. Local QEMU verification must pass before a trial is scheduled. A pending
+trial cannot be overwritten by a second update.
 
-Desktop is **not** A/B’d: a failed B oneshot leaves a new desktop (if you also ran `coda-update desktop`) with the previous default core (see architecture.md failure modes).
+Preparation leaves the running kernel and confirmed default unchanged. Reboot
+when ready; boot health assessment automatically confirms the trial or selects
+the protected fallback. There is no manual `--promote` step. `pacman -Syu` on the
+running host, `--from-iso`, and manual `coda-slot` mutation are not supported
+update paths. Read the [updater reference](../core/update/README.md) for the
+transaction and recovery behavior.
 
-## Automated e2e (abox)
+Applications are installed as a regular user through
+[`coda-sandbox`](../docs/sandbox.md). Their stores live in persistent home, and
+their package transactions do not modify the core.
 
-One host command, no guest TTY, **local ISO only** (never download GitHub Actions ISO artifacts):
+## Local QEMU integration
+
+The harness requires an explicit existing local ISO and a new output directory.
+It creates its own regular qcow2 disk, uses guest `/dev/vda`, and shares no host
+folders or block devices. It requires host KVM/nested KVM, OVMF, Go and the core
+payload build dependencies. Choose two available Arch Archive snapshots with
+different kernel versions so the test exercises an actual kernel transition.
 
 ```bash
-./scripts/qemu-install-e2e.sh
-# or: ./scripts/qemu-install-e2e.sh --phase install
+./scripts/qemu-install-e2e.sh \
+  --iso /absolute/path/to/codalinux.iso \
+  --out out/generation-e2e-new \
+  --baseline-date 2026-09-17 \
+  --update-date 2026-09-27
 ```
 
-Uses `out/codalinux-*.iso` (or `--build`). QEMU has **no NIC**. Guest disk is the first virtio disk (`/dev/vda`). Steps 1–8: pick disk → layout → offline **core** install A + desktop on data → reboot Hyprland `user`/`1` → `coda-update core --from-iso` into B (oneshot) → reboot B → `coda-update core --promote` → reboot B. Arch-repo pull is later (`CODA_E2E_CORE_FROM=repos` + a NIC); not claimed green here.
+The launcher runs `scripts/qemu-generation-e2e.py`. It stages the current core
+payload, downloads from the selected snapshots, installs a fresh complete
+system, and boots it. It then checks installed system/services, real terminal
+administrator authentication and two-user isolation before exercising
+`coda-update --yes` and normal reboot-based confirmation. It checks that
+preparation leaves the running kernel unchanged, a second pending update
+is refused, and account credentials, machine settings and data survive the
+transition. Another normal reboot checks that the confirmed default persists.
+The harness then prepares and locally verifies another candidate, deliberately
+damages only that disposable inactive slot, and proves that the failed one-shot
+boot returns to the confirmed deployment. It verifies that the pending state is
+cleared, the failed operation is recorded, credentials/data remain unchanged,
+and a further reboot still selects the confirmed default.
 
-Success signal: `/etc/coda/slot` matches, `/home` and `/var` bind `coda-data`, **`/coda/data/desktop` holds Hyprland**, `/usr` is merged from that tree, greetd autologin `user`, Hyprland instance under `/run/user/<uid>/hypr`.
+The output directory contains serial/command logs, verifier evidence, state
+snapshots and `result.json`. A generated guest password is saved only in the
+private output directory for fixture access. The VM is stopped on completion
+or failure unless `--keep` is explicit. `--dry-run` checks arguments and prints
+the plan without creating a VM or output directory; `--help` lists options.
 
-Physical laptop promote is **manual after QEMU is green**. Do not run this e2e as a system-config host test.
+A passing harness run establishes that specific fixture's complete-system installation,
+successful update transition and one initramfs-level automatic fallback. It does
+not establish physical device support, every desktop interaction, every interruption
+point, firmware failure mode or storage fault. Engine fault tests cover more
+transaction boundaries; retain actual logs when recording a test result.
 
-## Leftover archinstall files
+## Historical files
 
-`user_configuration.json`, `packages.txt`, and `profiles/codalinux.py` remain for reference. They are **not** the first-install driver. Keep `"additional-repositories": []`.
+`user_configuration.json`, `packages.txt` and `profiles/codalinux.py` are retained
+archinstall references. They are not the first-install driver or a source of
+current credential, locale, service or update policy. The active public entry
+point is [`scripts/coda-install`](../scripts/coda-install), which invokes the
+generation engine. [How Coda works](../how-it-works.md) describes the current
+core, terminal, desktop, app and persistent-state responsibilities.

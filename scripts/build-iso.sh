@@ -12,7 +12,7 @@
 #   ./scripts/build-iso.sh /path/to/work /path/to/out
 #
 # system-config binaries are compiled into the overlay (needs Go 1.22+).
-# In the Arch builder: pacman -S --noconfirm --needed go git
+# In the Arch builder: pacman -S --noconfirm --needed go git base-devel libseccomp
 #
 # Environment:
 #   CODA_ISO_INNER=1     already inside the Arch builder (do not re-enter Docker)
@@ -132,14 +132,13 @@ prepare_overlay() {
     "${overlay}/usr/local/lib/codalinux/coda-install-layout.py"
   install -m 0755 "${root}/scripts/coda-install-ab.sh" \
     "${overlay}/usr/local/lib/codalinux/coda-install-ab.sh"
-  install -m 0755 "${root}/scripts/coda-install-verify.sh" \
-    "${overlay}/usr/local/lib/codalinux/coda-install-verify.sh"
+  # Do not retain the retired shallow verifier in reused image staging trees.
+  rm -f "${overlay}/usr/local/lib/codalinux/coda-install-verify.sh"
   install -m 0755 "${root}/scripts/coda-install-split.py" \
     "${overlay}/usr/local/lib/codalinux/coda-install-split.py"
-  install -m 0755 "${root}/scripts/coda-desktop-mount" \
-    "${overlay}/usr/local/lib/codalinux/coda-desktop-mount"
-  install -m 0644 "${root}/scripts/coda-desktop-mount.service" \
-    "${overlay}/usr/local/lib/codalinux/coda-desktop-mount.service"
+  rm -f "${overlay}/usr/local/lib/codalinux/coda-desktop-mount" \
+    "${overlay}/usr/local/lib/codalinux/coda-desktop-mount.service" \
+    "${overlay}/etc/systemd/system/coda-desktop-mount.service"
   install -d "${overlay}/usr/local/share/codalinux/packages"
   install -m 0644 "${root}/packages/base.txt" \
     "${overlay}/usr/local/share/codalinux/packages/base.txt"
@@ -149,6 +148,8 @@ prepare_overlay() {
     install -m 0644 "${root}/packages/${_pkg}" \
       "${overlay}/usr/local/share/codalinux/packages/${_pkg}"
   done
+  install -m 0644 "${root}/install/system-packages.txt" \
+    "${overlay}/usr/local/share/codalinux/packages/system.txt"
   install -d "${overlay}/usr/local/share/codalinux"
   install -m 0644 "${root}/branding/os-release" \
     "${overlay}/usr/local/share/codalinux/os-release"
@@ -251,6 +252,8 @@ prepare_overlay() {
     fi
   done
   "${root}/scripts/install-system-config.sh" "${overlay}"
+  "${root}/scripts/install-sandbox.sh" "${overlay}"
+  "${root}/scripts/install-update.sh" "${overlay}"
   install -m 0755 "${root}/scripts/system-config-apply-launch" \
     "${overlay}/usr/local/lib/codalinux/system-config-apply-launch"
 
@@ -277,6 +280,9 @@ run_mkarchiso() {
   "${root}/scripts/vendor-ags.sh" "${profile}/airootfs"
   log "Vendoring hyprbars into airootfs /usr/local/lib/hyprland (official-repo build deps only)"
   "${root}/scripts/vendor-hyprbars.sh" "${profile}/airootfs"
+  log "Freezing signed Arch packages for offline installation"
+  "${root}/scripts/stage-offline-install-cache.sh" \
+    "${profile}/airootfs/usr/local/share/codalinux/offline-install"
   clean_build_dirs
   log "Running mkarchiso -v -w ${work} -o ${out} ${profile}"
   # mkarchiso drives pacstrap; lists pin providers so pacman stays noninteractive.
@@ -300,7 +306,7 @@ run_in_arch_container() {
       pacman-key --init
       pacman-key --populate archlinux
       pacman -Sy --noconfirm archlinux-keyring
-      pacman -Syu --noconfirm archiso python go git
+      pacman -Syu --noconfirm archiso python go git base-devel libseccomp
       # vendor-ags.sh installs the rest of packages/ags-build-deps.txt
       exec ./scripts/build-iso.sh $(printf '%q' "${work}") $(printf '%q' "${out}")
     "

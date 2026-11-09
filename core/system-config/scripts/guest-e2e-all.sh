@@ -5,15 +5,27 @@
 set -uo pipefail
 
 if [[ "${1:-}" != "--guest" ]]; then
-  echo "QEMU guest only. Usage: $0 --guest" >&2
+  echo "QEMU guest only. Usage: $0 --guest [--sandbox]" >&2
   echo "Do not run this on the host — it refuses." >&2
   exit 2
 fi
+shift
+sandbox_enabled=0
+while (($#)); do
+  case "$1" in
+    --sandbox) sandbox_enabled=1; shift ;;
+    *) echo "unsupported option: $1" >&2; exit 2 ;;
+  esac
+done
 
 if ! grep -q '^ID=codalinux' /etc/os-release 2>/dev/null; then
   echo "refusing: /etc/os-release is not ID=codalinux (never run on the host)" >&2
   exit 2
 fi
+case "$(systemd-detect-virt --vm 2>/dev/null || true)" in
+  qemu|kvm) ;;
+  *) echo "refusing: this check requires a disposable QEMU guest" >&2; exit 2 ;;
+esac
 
 need() {
   command -v "$1" >/dev/null 2>&1 || {
@@ -59,7 +71,6 @@ session_user="$(id -nu "${session_uid}")"
 runtime="/run/user/${session_uid}"
 # Never inherit a root runtime (/run/user/0). Clients always use the seat dir.
 export XDG_RUNTIME_DIR="${runtime}"
-export CODA_SYSTEM_CONFIG_UID="${session_uid}"
 if [[ "$(id -u)" -eq 0 ]]; then
   mkdir -p "${runtime}/coda"
   chown "${session_uid}:${session_uid}" "${runtime}/coda" 2>/dev/null || true
@@ -83,7 +94,6 @@ echo "session ${session_user} uid=${session_uid} XDG_RUNTIME_DIR=${runtime} HIS=
 as_session() {
   local -a envvars=(
     "XDG_RUNTIME_DIR=${runtime}"
-    "CODA_SYSTEM_CONFIG_UID=${session_uid}"
     "HOME=$(getent passwd "${session_user}" | cut -d: -f6 || echo /home/${session_user})"
   )
   if [[ -n "${his}" ]]; then
@@ -136,20 +146,17 @@ fi
 if [[ ! -S "${runtime}/coda/system-config-report.sock" ]]; then
   as_session system-config-report &
 fi
-if [[ ! -S "${runtime}/coda/system-config-apply.sock" ]]; then
-  if [[ "$(id -u)" -eq 0 ]]; then
-    env XDG_RUNTIME_DIR="${runtime}" CODA_SYSTEM_CONFIG_UID="${session_uid}" system-config-apply &
-  else
-    sudo -- env XDG_RUNTIME_DIR="${runtime}" CODA_SYSTEM_CONFIG_UID="${session_uid}" system-config-apply &
-  fi
+if [[ ! -S /run/coda-system-config/apply.sock ]]; then
+  echo "FAIL: installed system-config-apply.service is not running" >&2
+  exit 1
 fi
 if ! wait_sock "${runtime}/coda/system-configd.sock"; then
   echo "FAIL: system-configd.sock not ready under ${runtime}/coda" >&2
   exit 1
 fi
 wait_sock "${runtime}/coda/system-config-report.sock" || true
-if ! wait_dialable "${runtime}/coda/system-config-apply.sock"; then
-  echo "FAIL: apply socket not dialable as ${session_user} (${runtime}/coda/system-config-apply.sock)" >&2
+if ! wait_dialable "/run/coda-system-config/apply.sock"; then
+  echo "FAIL: apply socket not dialable as ${session_user} (/run/coda-system-config/apply.sock)" >&2
   ls -l "${runtime}/coda/" >&2 || true
   exit 1
 fi
@@ -618,53 +625,39 @@ fi
 # --- sandbox ---
 echo "=== coda-sandbox smoke ==="
 if ! command -v coda-sandbox >/dev/null 2>&1; then
-  record SKIP "coda-sandbox --help" "not on PATH"
+  if [[ "${sandbox_enabled}" -eq 1 ]]; then
+    record FAIL "coda-sandbox new/run/del" "enabled test requires coda-sandbox"
+  else
+    record SKIP "coda-sandbox --help" "not on PATH"
+  fi
 else
   if coda-sandbox --help >/dev/null 2>&1 || coda-sandbox help >/dev/null 2>&1; then
     record PASS "coda-sandbox --help"
   else
     record FAIL "coda-sandbox --help"
   fi
-  have_net=0
-  if command -v curl >/dev/null 2>&1 && curl -fsI --max-time 4 https://geo.mirror.pkgbuild.com/ >/dev/null 2>&1; then
-    have_net=1
-  elif command -v ping >/dev/null 2>&1 && ping -c 1 -W 2 geo.mirror.pkgbuild.com >/dev/null 2>&1; then
-    have_net=1
-  fi
-  env_name="e2e-sc"
-  if [[ "${have_net}" -ne 1 ]]; then
-    record SKIP "coda-sandbox create/exec/destroy" "no network"
+  if [[ "${sandbox_enabled}" -ne 1 ]]; then
+    record SKIP "coda-sandbox new/run/del" "enable explicitly with --sandbox; requires network and writable storage"
+  elif ! command -v timeout >/dev/null 2>&1; then
+    record FAIL "coda-sandbox new/run/del" "enabled test requires timeout"
   else
-    as_desktop_sb() {
-      if [[ "$(id -u)" == "${session_uid}" ]]; then
-        "$@"
+    # Never delete a preexisting named environment. Each run owns one fixture.
+    env_name="e2e-sc-${session_uid}-$$-${RANDOM}"
+    if as_session timeout --kill-after=10s 300 coda-sandbox --yes new "${env_name}"; then
+      record PASS "coda-sandbox new"
+      if as_session timeout --kill-after=10s 60 coda-sandbox --yes run "${env_name}" true; then
+        record PASS "coda-sandbox run"
       else
-        sudo -u "${session_user}" -- env HOME="$(getent passwd "${session_user}" | cut -d: -f6)" "$@"
+        record FAIL "coda-sandbox run"
       fi
-    }
-    as_desktop_sb coda-sandbox destroy "${env_name}" >/dev/null 2>&1 || true
-    create_ok=0
-    # timeout must wrap the binary, not the shell function (or PATH misses as_desktop_sb).
-    if command -v timeout >/dev/null 2>&1; then
-      if as_desktop_sb timeout 180 coda-sandbox create "${env_name}"; then
-        create_ok=1
-      fi
-    elif as_desktop_sb coda-sandbox create "${env_name}"; then
-      create_ok=1
-    fi
-    if [[ "${create_ok}" -eq 1 ]]; then
-      if as_desktop_sb coda-sandbox exec "${env_name}" true; then
-        record PASS "coda-sandbox create/exec"
+      if as_session timeout --kill-after=10s 60 coda-sandbox --yes del "${env_name}"; then
+        record PASS "coda-sandbox del"
       else
-        record FAIL "coda-sandbox exec"
-      fi
-      if as_desktop_sb coda-sandbox destroy "${env_name}"; then
-        record PASS "coda-sandbox destroy"
-      else
-        record FAIL "coda-sandbox destroy"
+        record FAIL "coda-sandbox del" "fixture may remain: ${env_name}"
       fi
     else
-      record SKIP "coda-sandbox create/exec/destroy" "create failed (keyring/network)"
+      record FAIL "coda-sandbox new" "enabled test failed; check keyring, network, storage and runtime"
+      as_session timeout --kill-after=10s 60 coda-sandbox --yes del "${env_name}" >/dev/null 2>&1 || true
     fi
   fi
 fi

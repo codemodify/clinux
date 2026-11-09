@@ -1,0 +1,15 @@
+[Unit]
+Description=Assess and confirm the selected Coda deployment
+After=systemd-networkd.service systemd-resolved.service getty@tty2.service greetd.service
+Wants=getty@tty2.service
+ConditionPathExists=/usr/lib/coda/core-id
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/coda-update internal-health
+TimeoutStartSec=6min
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

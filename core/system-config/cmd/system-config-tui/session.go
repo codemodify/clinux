@@ -585,7 +585,7 @@ func (s *session) applyPath(path string) error {
 }
 
 func (s *session) dump(w io.Writer) error {
-	fmt.Fprintln(w, "Coda system-config TUI — D only")
+	fmt.Fprintln(w, "Coda Settings")
 	fmt.Fprintln(w, "Pages: refresh / edit / per-section Apply (settable paths). Observe-only have no Apply.")
 	for _, p := range protocol.KnownPaths {
 		s.pull(p, false)

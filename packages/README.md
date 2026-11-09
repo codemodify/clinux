@@ -14,11 +14,11 @@ Compose default sets into ISO and installer consumers:
 | File | In default compose? | Purpose |
 | --- | --- | --- |
 | `base.txt` | yes | Kernel, firmware, microcode, filesystem tools, sudo, openssh, qemu-guest-agent |
-| `core-slot.txt` | no (install split + `coda-update core`) | Extra OS-A/B seeds on top of `base.txt` (`rsync`, `efibootmgr`). Not Hyprland/AGS. |
+| `core-slot.txt` | no (complete-system installer/updater input) | Boot/update tools added to every A/B system slot (`rsync`, `efibootmgr`). |
 | `hardware.txt` | yes | Mesa, PipeWire, BlueZ |
 | `network.txt` | yes | iwd + resolved-related tools (not NetworkManager) |
-| `desktop.txt` | yes | Hyprland, greetd, hypr*, portals, AGS runtime, system-config-gui Wayland/X11 libs |
-| `apps.txt` | yes | foot, Thunar, Firefox, mpv, imv, Zathura, settings apps |
+| `desktop.txt` | yes | Hyprland, Foot, graphical ReGreet/Cage login, hypr*, portals, AGS runtime, system-config-gui Wayland/X11 libs |
+| `apps.txt` | yes | Thunar, Firefox, mpv, imv, Zathura, settings apps used by the live image |
 | `sandbox.txt` | yes | `bubblewrap` — app isolation backbone (`coda-sandbox`) |
 | `live.txt` | ISO only | archiso-mandatory + live recovery tools (`openssh` / `qemu-guest-agent` also in `base.txt` so install keeps them). `archinstall` remains on the ISO but is not the first-install path. |
 | `ags-build-deps.txt` | no | Official-repo deps to *compile* AGS/Astal at ISO build time |

@@ -26,6 +26,7 @@ type field struct {
 	toggle func()
 	act    func()
 	hint   string
+	secret bool
 }
 
 type pageView struct {
@@ -119,7 +120,7 @@ func (s *session) networkPage() pageView {
 			boolField("Airplane", func() bool { return s.airplane }, func(v bool) { s.airplane = v }),
 			textField("Device", func() string { return s.wifiDev }, func(v string) { s.wifiDev = v }),
 			textField("SSID", func() string { return s.wifiSSID }, func(v string) { s.wifiSSID = v }),
-			textField("PSK", func() string { return s.wifiPSK }, func(v string) { s.wifiPSK = v }),
+			secretField("Passphrase", func() string { return s.wifiPSK }, func(v string) { s.wifiPSK = v }),
 			boolField("Hidden SSID", func() bool { return s.wifiHidden }, func(v bool) { s.wifiHidden = v }),
 			textField("Iface", func() string { return s.iface }, func(v string) { s.iface = v }),
 			textField("Method", func() string { return s.netMethod }, func(v string) { s.netMethod = v }),
@@ -185,7 +186,7 @@ func (s *session) bluetoothPage() pageView {
 			boolField("Power", func() bool { return s.btPower }, func(v bool) { s.btPower = v }),
 			boolField("Scan", func() bool { return s.btScan }, func(v bool) { s.btScan = v }),
 			textField("Device", func() string { return s.btAddr }, func(v string) { s.btAddr = v }),
-			textField("PIN", func() string { return s.btPIN }, func(v string) { s.btPIN = v }),
+			secretField("PIN", func() string { return s.btPIN }, func(v string) { s.btPIN = v }),
 			actionField("Stage pair", func() {
 				if s.btAddr != "" {
 					s.btPair = []string{s.btAddr}
@@ -391,6 +392,12 @@ func (s *session) dmiPage() pageView {
 
 func textField(label string, get func() string, set func(string)) field {
 	return field{label: label, kind: fieldText, get: get, set: set, hint: "Enter to edit"}
+}
+
+func secretField(label string, get func() string, set func(string)) field {
+	f := textField(label, get, set)
+	f.secret = true
+	return f
 }
 
 func boolField(label string, get func() bool, set func(bool)) field {

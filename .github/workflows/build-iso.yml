@@ -1,22 +1,15 @@
 name: Build live ISO
 
-# Best-effort privileged Arch container build. Artifacts expire with Actions
-# retention. Do not treat a red X here as a product blocker.
+# Build and validate the composed image in a disposable Arch container.
+# Local QEMU boot/recovery coverage is also required before release.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - "archiso/**"
       - "packages/**"
-      - "scripts/build-iso.sh"
-      - "scripts/install-system-config.sh"
-      - "scripts/system-config-apply-launch"
-      - "scripts/vendor-ags.sh"
-      - "scripts/vendor-hyprbars.sh"
-      - "scripts/compose-package-lists.sh"
-      - "scripts/coda-ags"
-      - "scripts/coda-hypr-ws"
-      - "core/system-config/**"
+      - "scripts/**"
+      - "core/**"
       - "branding/**"
       - "desktop/**"
       - "sessions/**"
@@ -40,11 +33,13 @@ jobs:
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Sy --noconfirm archlinux-keyring
-          pacman -Syu --noconfirm archiso python go git
+          pacman -Syu --noconfirm archiso python go git base-devel libseccomp
       - name: Build ISO
         env:
           CODA_ISO_INNER: "1"
         run: ./scripts/build-iso.sh "$GITHUB_WORKSPACE/work" "$GITHUB_WORKSPACE/out"
+      - name: Check core behavior
+        run: ./scripts/check-core.sh
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
