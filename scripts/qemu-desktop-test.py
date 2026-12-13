@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,7 +46,7 @@ class Desktop(base.Settings):
         return self.guest(f"""p=$(pgrep -n -x -u {base.USER} Hyprland) || exit 9
             r=/run/user/$(id -u {base.USER}); w=$(basename $(ls $r/wayland-?)); s=$(ls $r/hypr | head -1)
             exec runuser -u {base.USER} -- env HOME=/home/{base.USER} XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
-            HYPRLAND_INSTANCE_SIGNATURE=$s DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {json.dumps(script)}""").decode()
+            HYPRLAND_INSTANCE_SIGNATURE=$s DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {shlex.quote(script)}""").decode()
 
     def hypr(self, what):
         return json.loads(self.user("hyprctl -j " + what))
@@ -61,8 +62,12 @@ class Desktop(base.Settings):
         self.until("the login screen", lambda: self.guest("pgrep -x regreet"), 90)
         time.sleep(5)
         self.screen("login")
+        # The password field works once greetd has begun to check this person.
+        workers = lambda: len(self.guest("pgrep -x greetd").split())
+        before = workers()
         self.key("ret")
-        time.sleep(2)
+        self.until("the question for the password", lambda: workers() > before)
+        time.sleep(3)
         self.type(base.PASSWORD + "\n")
         self.until("the session", lambda: self.hypr("monitors"), 60)
         self.until("the panel", lambda: "coda-bar" in self.layers(), 60)

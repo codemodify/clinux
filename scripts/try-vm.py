@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Try CodaLinux by hand in a virtual machine with a window.
+
+  scripts/try-vm.py new DISK_FOLDER   start from the installed disk of a desktop test
+  scripts/try-vm.py install ISO       start on an empty disk, with the installer
+  scripts/try-vm.py start | stop      the machine keeps its disk in build/try
+  scripts/try-vm.py change            build our packages and put them in the running machine
+  scripts/try-vm.py shot FILE.png     a picture of its screen
+
+`change` lays the new files over /usr as a system extension, which survives restarts
+of the machine. The system below it stays as it was installed. BASELINE is the
+baselinelinux folder, by default next to this repository. With HIDDEN=1 the machine
+starts without its window.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+BASELINE = Path(os.environ.get("BASELINE", ROOT.parent / "baselinelinux"))
+OUT = ROOT / "build/try"
+spec = importlib.util.spec_from_file_location("baseline_qemu", BASELINE / "scripts/qemu-test.py")
+fixture = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fixture)
+
+WINDOW = {
+    # With the pointer in the window every key goes to the machine, the Super key too.
+    "display": "gtk,zoom-to-fit=on,grab-on-hover=on,show-menubar=off",
+    # Fixed slots: the disk must stay where the firmware found it.
+    "devices": ["-device", "virtio-tablet-pci,addr=0x10", "-audiodev", "pipewire,id=sound",
+                "-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"],
+}
+
+# Runs in the machine. $1 is the package's files.
+APPLY = r'''
+set -e
+tree=/var/lib/extensions/coda-try
+rm -rf $tree.new; mkdir -p $tree.new/usr/lib/extension-release.d
+tar -xf /run/coda-try.tar -C $tree.new usr; rm /run/coda-try.tar
+echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.coda-try
+rm -rf $tree; mv $tree.new $tree
+systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
+systemctl enable systemd-sysext.service 2>&1
+systemctl daemon-reload
+pkill -x gjs || true
+'''
+
+
+if os.environ.get("HIDDEN"):
+    WINDOW["display"] = "none"
+    WINDOW["devices"] = WINDOW["devices"][:2]
+
+
+def configure(vm, **more):
+    path = vm.out / "vm.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | WINDOW | more, indent=2) + "\n")
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "install", "start", "stop", "change", "shot"):
+        sys.exit(__doc__)
+    command, vm = sys.argv[1], fixture.VM(OUT)
+    if command in ("new", "install"):
+        if OUT.exists():
+            sys.exit(f"{OUT} exists: stop the machine and remove the folder first")
+        source = Path(sys.argv[2]).resolve(strict=True)
+    if command == "new":
+        OUT.mkdir(mode=0o700)
+        for name in ("disk.qcow2", "OVMF_VARS.fd"):
+            subprocess.run(["cp", "--reflink=auto", source / name, OUT / name], check=True)
+        runtime = tempfile.mkdtemp(prefix="coda-try-")
+        shutil.copyfile(source / "vm.json", OUT / "vm.json")
+        configure(vm, runtime=runtime, qga=runtime + "/qga.sock", qmp=runtime + "/qmp.sock", cpus=6)
+        vm.start()
+    elif command == "install":
+        # create() starts the machine, so give it the window first.
+        begin, vm.start = vm.start, lambda iso: (configure(vm), begin(iso=iso))
+        vm.create(str(source), "64G", "6G", 6)
+    elif command == "start":
+        Path(vm.config()["runtime"]).mkdir(mode=0o700, exist_ok=True)
+        configure(vm)
+        vm.start()
+    elif command == "stop":
+        vm.stop()
+    elif command == "shot":
+        vm.rpc(qmp=True).call("screendump", {"filename": str(Path(sys.argv[2]).resolve()), "format": "png"})
+    elif command == "change":
+        packages = OUT / "packages"
+        subprocess.run([ROOT / "scripts/build-packages.sh"], check=True, env=os.environ | {"CODA_PACKAGES": str(packages)})
+        subprocess.run([BASELINE / "scripts/build-packages.sh"], check=True)
+        files, tar = OUT / "files", OUT / "files.tar"
+        shutil.rmtree(files, ignore_errors=True)
+        files.mkdir()
+        ours = ("baseline-sandbox-", "baseline-update-", "system-config-")
+        for package in [*packages.glob("*.pkg.tar.zst"), *(BASELINE / "build/repository").glob("*.pkg.tar.zst")]:
+            if package.parent == packages or package.name.startswith(ours):
+                subprocess.run(["tar", "-xf", package, "-C", files, "usr"], check=True)
+        subprocess.run(["tar", "-cf", tar, "--owner=0", "--group=0", "-C", files, "usr"], check=True)
+        vm.upload(tar, "/run/coda-try.tar")
+        code, out, err = vm.execute(["/bin/bash", "-c", APPLY])
+        print((out + err).decode(errors="replace").strip())
+        if code:
+            sys.exit(code)
+        print("The new files are in. The panel has restarted; the rest shows after logging out and in.")
+
+
+if __name__ == "__main__":
+    main()

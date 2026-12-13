@@ -1,7 +1,18 @@
 #!/bin/sh
 # Start the panel, or show and hide one of its windows: coda-ags toggle launcher
 case "${1:-run}" in
-  run) cd / && exec /usr/lib/codalinux/coda-panel ;;
+  run)
+    # A panel that stops is started again, but not one that cannot start at all.
+    cd / || exit
+    failures=0
+    while [ "$failures" -lt 5 ]; do
+      began=$(date +%s)
+      /usr/lib/codalinux/coda-panel && exit
+      [ $(($(date +%s) - began)) -ge 10 ] && failures=0
+      failures=$((failures + 1))
+      sleep 1
+    done
+    echo "coda-ags: the panel keeps stopping" >&2; exit 1 ;;
   toggle) exec astal --instance coda --toggle-window "${2:?}" ;;
   *) echo "usage: coda-ags [run | toggle launcher|control-center|clipboard]" >&2; exit 2 ;;
 esac
