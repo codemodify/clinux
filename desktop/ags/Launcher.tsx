@@ -35,14 +35,10 @@ export default function Launcher() {
       win.visible = false
       return
     }
-    if (keyval === Gdk.KEY_Return) {
-      launch(list.get()[0])
-      return
-    }
     if (mod === Gdk.ModifierType.ALT_MASK) {
       for (const i of [1, 2, 3, 4, 5, 6, 7, 8, 9] as const) {
         if (keyval === Gdk[`KEY_${i}`]) {
-          launch(list.get()[i - 1])
+          launch(list.peek()[i - 1])
           return
         }
       }
@@ -92,6 +88,7 @@ export default function Launcher() {
           $={(self) => (searchentry = self)}
           placeholderText="Search applications"
           onNotifyText={({ text }) => search(text)}
+          onActivate={() => launch(list.peek()[0])}
         />
         <Gtk.Separator visible={list((l) => l.length > 0)} />
         <box orientation={Gtk.Orientation.VERTICAL} spacing={4}>

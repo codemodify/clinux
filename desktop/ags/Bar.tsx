@@ -25,7 +25,7 @@ type TaskItem = {
 const lastRegularWs = new Map<string, number>()
 
 function launchSystemConfig() {
-  execAsync(["system-config-gui"]).catch(console.error)
+  execAsync(["coda-settings"]).catch(console.error)
 }
 
 function toggle(name: string) {

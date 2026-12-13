@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "codalinux",
+  "name": "CodaLinux",
+  "packages": ["codalinux-desktop"],
+  "start": "graphical",
+  "disk": { "system_gib": 16 },
+  "defaults": { "hostname": "coda", "language": "en_US.UTF-8" }
+}

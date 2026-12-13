@@ -1,0 +1,14 @@
+# Arch's greetd.service takes the terminal on screen 1. This one uses screen 7, so the
+# terminals on screens 1 and 2 stay available when the desktop has a problem.
+[Unit]
+Description=CodaLinux login screen
+After=systemd-user-sessions.service getty.target dbus.socket
+
+[Service]
+ExecStart=/usr/bin/greetd --config /usr/lib/codalinux/greeter/greetd.toml
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+Restart=always
+RestartSec=1

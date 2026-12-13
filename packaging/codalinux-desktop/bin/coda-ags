@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start the panel, or show and hide one of its windows: coda-ags toggle launcher
+case "${1:-run}" in
+  run) cd / && exec /usr/lib/codalinux/coda-panel ;;
+  toggle) exec astal --instance coda --toggle-window "${2:?}" ;;
+  *) echo "usage: coda-ags [run | toggle launcher|control-center|clipboard]" >&2; exit 2 ;;
+esac

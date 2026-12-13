@@ -256,7 +256,7 @@ label.hint {
   font-size: 11px;
 }
 
-.volume-row slider {
+.volume-row scale {
   min-width: 180px;
 }
 

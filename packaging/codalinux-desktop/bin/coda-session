@@ -1,0 +1,8 @@
+#!/bin/sh
+# The CodaLinux session. A person's own ~/.config/hypr/hyprland.lua replaces the
+# supplied settings; it can begin with dofile("/usr/share/codalinux/hypr/hyprland.lua").
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
+systemd-detect-virt --quiet --vm && export CODA_VM=1
+config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+[ -f "$config" ] || config=/usr/share/codalinux/hypr/hyprland.lua
+exec systemd-cat --identifier=coda-session start-hyprland -- --config "$config"

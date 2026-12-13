@@ -1,0 +1,4 @@
+#!/bin/sh
+# swaybg needs no graphics acceleration, so it also works in a virtual machine.
+pkill -x -u "$(id -u)" swaybg
+exec swaybg --mode fill --image "${CODA_WALL:-/usr/share/backgrounds/codalinux/default.png}"

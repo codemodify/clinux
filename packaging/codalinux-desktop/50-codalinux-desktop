@@ -1,0 +1,24 @@
+#!/bin/sh
+# Baseline runs this on every new system before accepting it, see distro-format.md.
+fail() { echo "$1"; exit 1; }
+
+# Programs and the panel's libraries must still fit the other packages.
+for library in Astal AstalApps AstalBattery AstalBluetooth AstalHyprland AstalIO AstalNotifd AstalWp; do
+  version=0.1; [ "$library" = Astal ] && version=4.0
+  gjs -c "imports.gi.versions.$library = '$version'; imports.gi.$library.toString()" >/dev/null 2>&1 ||
+    fail "the panel's library $library does not load"
+done
+Hyprland --version >/dev/null 2>&1 || fail "Hyprland does not start"
+
+# The login screen must be up and stay up.
+steady=0
+for _ in $(seq 40); do
+  if systemctl is-active --quiet codalinux-login.service && { pgrep -x regreet || pgrep -x Hyprland; } >/dev/null; then
+    steady=$((steady + 1))
+    [ "$steady" -ge 5 ] && exit 0
+  else
+    steady=0
+  fi
+  sleep 1
+done
+fail "the login screen did not start"

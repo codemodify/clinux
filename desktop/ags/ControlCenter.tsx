@@ -38,8 +38,8 @@ type Page =
   | "about"
 
 function launchSystemConfig() {
-  execAsync(["system-config-gui"]).catch((err) =>
-    console.error("failed to launch system-config-gui", err),
+  execAsync(["coda-settings"]).catch((err) =>
+    console.error("failed to open settings", err),
   )
 }
 
@@ -125,11 +125,18 @@ function Volume() {
 function NetworkStatus() {
   const status = createPoll("Checking network…", 4000, () => {
     try {
-      const out = exec(["networkctl", "is-online"]).trim().toLowerCase()
-      if (out.includes("online")) return "Online — systemd-networkd + iwd"
-      return "Offline — open system-config to join a network"
+      const out = exec([
+        "busctl",
+        "get-property",
+        "org.freedesktop.network1",
+        "/org/freedesktop/network1",
+        "org.freedesktop.network1.Manager",
+        "OnlineState",
+      ])
+      if (/"(online|partial)"/.test(out)) return "Online"
+      return "Offline"
     } catch {
-      return "Offline — open system-config to join a network"
+      return "Offline"
     }
   })
 
@@ -207,7 +214,7 @@ function LaunchRow({
 
 function SystemConfigRow({
   label,
-  hint = "system-config-gui",
+  hint = "coda-settings",
   hide,
 }: {
   label: string
@@ -247,15 +254,6 @@ function ActionRow({
         <label class="hint" label={hint || ""} />
       </box>
     </button>
-  )
-}
-
-function SkipNote({ title, reason }: { title: string; reason: string }) {
-  return (
-    <box class="skip-row" spacing={8} hexpand>
-      <label class="skip-title" xalign={0} label={title} />
-      <label class="hint" hexpand wrap xalign={1} label={reason} />
-    </box>
   )
 }
 
@@ -309,7 +307,7 @@ function DisplayPanel({ hide }: { hide: () => void }) {
     <box class="page-body" orientation={Gtk.Orientation.VERTICAL} spacing={10} hexpand>
       <PageHeader
         title="Display and Monitor"
-        body="Hyprland preferred on QEMU virtio EDID picks 640×480@120 (listed first). Session default is 1920×1080@60. Night Color / KWin compositor are not on this stack."
+        body="Each screen starts at its own best size."
       />
       <label class="display-info" wrap xalign={0} label={info} />
       <label class="section" xalign={0} label="Resolution (focused output)" />
@@ -340,13 +338,9 @@ function DisplayPanel({ hide }: { hide: () => void }) {
           <label label="200%" />
         </button>
       </box>
-      <SkipNote
-        title="Night Color"
-        reason="No hyprsunset / wlsunset / Plasma Night Color"
-      />
       <SystemConfigRow
         label="Open system configuration (displays)"
-        hint="system-config-gui"
+        hint="coda-settings"
         hide={hide}
       />
     </box>
@@ -358,7 +352,7 @@ function AboutPanel() {
     <box class="page-body" orientation={Gtk.Orientation.VERTICAL} spacing={10} hexpand>
       <PageHeader
         title="System Information"
-        body="About this CodaLinux session. Plasma System Information extras are not shipped."
+        body="About this computer."
       />
       <PollInfo
         cmd={[
@@ -466,7 +460,7 @@ export default function ControlCenter() {
               class="control-sub"
               xalign={0}
               wrap
-              label="Settings is system-config-gui. Session chrome uses coda-wallpaper, coda-hypr-ws, nwg-look, thunar, hyprctl."
+              label="Settings opens system-config. Session chrome uses coda-wallpaper, coda-hypr-ws, nwg-look, thunar, hyprctl."
             />
             <NavItem id="overview" label="Overview" icon="preferences-system-symbolic" />
 
@@ -522,7 +516,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Overview"
-                body="Quick status. Categories on the left match Plasma System Settings where this stack has an equivalent."
+                body="Quick status."
               />
               <Volume />
               <NetworkStatus />
@@ -556,7 +550,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Theme and Style"
-                body="GTK application style, colors, fonts, icons, and cursors. Floating titlebars are hyprbars, not KWin decorations."
+                body="GTK application style, colors, fonts, icons, and cursors."
               />
               <LaunchRow
                 label="GTK theme, icons, fonts, cursors"
@@ -564,11 +558,6 @@ export default function ControlCenter() {
                 cmd={["nwg-look"]}
                 hide={hide}
               />
-              <label class="section" xalign={0} label="Plasma modules not on CodaLinux" />
-              <SkipNote title="Global Theme" reason="No Plasma look-and-feel packages" />
-              <SkipNote title="Plasma Style" reason="No Plasma desktop theme" />
-              <SkipNote title="Window Decorations" reason="hyprbars titlebars; edit hyprland.lua" />
-              <SkipNote title="Colors KCM" reason="Use nwg-look + Hyprland border colors" />
             </box>
 
             <box
@@ -579,7 +568,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Wallpaper"
-                body="Live wallpaper is the Plasma Horos still. coda-wallpaper tries hyprpaper, then swaybg. Do not overwrite default.png with gen-wallpaper.py."
+                body="The picture behind the windows."
               />
               <PollInfo
                 cmd={[
@@ -610,7 +599,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Virtual Desktops"
-                body="Hyprland workspaces. Super+N / Super+= add an empty workspace; Super+- removes an empty one. No Plasma Activities."
+                body="Hyprland workspaces. Super+N / Super+= add an empty workspace; Super+- removes an empty one."
               />
               <PollInfo cmd={["coda-hypr-ws", "mode"]} />
               <box spacing={8}>
@@ -621,7 +610,6 @@ export default function ControlCenter() {
                   <label label="Remove empty" />
                 </button>
               </box>
-              <SkipNote title="Activities" reason="KDE Activities are not used" />
             </box>
 
             <box
@@ -646,7 +634,6 @@ export default function ControlCenter() {
                 xalign={0}
                 label={"Resize: grab borders/corners, Super+RMB, or Alt+RMB.\nTitlebar (float): close / maximize / minimize; scroll to shade."}
               />
-              <SkipNote title="KWin Scripts / Rules KCM" reason="Edit desktop/hypr/hyprland.lua" />
             </box>
 
             <box
@@ -657,7 +644,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Desktop Effects"
-                body="Hyprland animations and gaps. Blur stays off on the live VM pixman path. No KWin effect pack."
+                body="Hyprland animations and gaps."
               />
               <PollInfo
                 cmd={[
@@ -697,7 +684,6 @@ export default function ControlCenter() {
                   <label label="Border −" />
                 </button>
               </box>
-              <SkipNote title="Screen edges" reason="No Plasma screen-edge KCM" />
             </box>
 
             <box
@@ -708,7 +694,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Screen Locking"
-                body="Super+L runs coda-hyprlock. Live hypridle does not lock or DPMS-off on idle — hyprlock dies under VirtualBox/pixman."
+                body="Super+L locks. The desktop does not lock by itself when idle."
               />
               <LaunchRow
                 label="Lock now"
@@ -720,12 +706,6 @@ export default function ControlCenter() {
                 label="Open system configuration (session lock)"
                 hide={hide}
               />
-              <label
-                class="display-info"
-                wrap
-                xalign={0}
-                label={"Recover a crashed lockscreen:\nhyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'\nkillall -9 hyprlock"}
-              />
             </box>
 
             <box
@@ -736,7 +716,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Shortcuts"
-                body="Bindings are in hyprland.lua. Super is the modifier. This is not the Plasma Shortcuts KCM."
+                body="Bindings are in hyprland.lua. Super is the modifier."
               />
               <label
                 class="display-info"
@@ -746,8 +726,8 @@ export default function ControlCenter() {
               />
               <LaunchRow
                 label="Open system configuration (keyboard / touchpad)"
-                hint="system-config-gui"
-                cmd={["system-config-gui"]}
+                hint="coda-settings"
+                cmd={["coda-settings"]}
                 hide={hide}
               />
             </box>
@@ -760,16 +740,14 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Startup and Shutdown"
-                body="greetd starts the session. Not SDDM. No Plasma Autostart / session restore KCM."
+                body="The login screen starts the session."
               />
               <label
                 class="display-info"
                 wrap
                 xalign={0}
-                label={"Login: greetd → /usr/local/bin/coda-hyprland → start-hyprland\nNot SDDM. Edit ~/.config/hypr/hyprland.lua for session startup."}
+                label={"Your own ~/.config/hypr/hyprland.lua replaces the supplied settings."}
               />
-              <SkipNote title="SDDM" reason="Login is greetd + coda-hyprland" />
-              <SkipNote title="Autostart" reason="Add hl.exec_cmd in hyprland.lua" />
             </box>
 
             <box
@@ -780,7 +758,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Search"
-                body="Application search is the AGS launcher (Super+Space / Super+D). No KRunner, Baloo, or Plasma Search KCM."
+                body="Application search is the AGS launcher (Super+Space / Super+D)."
               />
               <button
                 hexpand
@@ -802,7 +780,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Notifications"
-                body="AGS Astal notifd draws the popups. This is not Plasma Notifications."
+                body="AGS Astal notifd draws the popups."
               />
               <box class="status-row" spacing={10} hexpand>
                 <label
@@ -831,7 +809,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Regional Settings"
-                body="Timezone, locale, and keymap via system-config (timedatectl / localectl). Bozeman defaults until you apply a change."
+                body="Timezone, locale, and keymap via system-config (timedatectl / localectl)."
               />
               <PollInfo
                 cmd={["bash", "-lc", "timedatectl status 2>/dev/null; echo; localectl status 2>/dev/null"]}
@@ -851,14 +829,10 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Users"
-                body="Local accounts are observed by system-config. Live ISO autologins user live. No Plasma Users KCM."
+                body="Local accounts are observed by system-config."
               />
               <SystemConfigRow label="Open system configuration (users)" hide={hide} />
               <PollInfo cmd={["id"]} interval={15000} />
-              <SkipNote
-                title="KDE Wallet / Online Accounts / Feedback"
-                reason="No wallet, accounts, or telemetry modules"
-              />
             </box>
 
             <box
@@ -877,7 +851,6 @@ export default function ControlCenter() {
                 xalign={0}
                 label={"Keyboard layout: us\nTouchpad: natural scroll on, tap to click on\nModifier: Super"}
               />
-              <SkipNote title="Orca / KMag" reason="Not packaged on the v1 live ISO" />
             </box>
 
             <box
@@ -888,7 +861,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Default Applications"
-                body="xdg-mime / Thunar file associations. No Plasma Applications KCM."
+                body="xdg-mime / Thunar file associations."
               />
               <PollInfo
                 cmd={[
@@ -914,7 +887,7 @@ export default function ControlCenter() {
             >
               <PageHeader
                 title="Connections"
-                body="systemd-networkd + iwd via system-config. There is no NetworkManager or plasma-nm."
+                body="systemd-networkd + iwd via system-config."
               />
               <NetworkStatus />
               <SystemConfigRow

@@ -1,7 +1,7 @@
 CodaLinux pointer and keyboard defaults
 ======================================
 
-Keyboard layout: us (Bozeman / US default — not prompted at install)
+Keyboard layout: the one set for the machine (us unless changed)
 Modifier: Super (Windows key)
 
   Super+Return     Terminal (foot)
@@ -10,7 +10,7 @@ Modifier: Super (Windows key)
   Super+,          Settings (AGS System Settings hub)
   Super+V          Clipboard history (AGS)
   Super+E          Files (Thunar)
-  Super+F          Firefox
+  Super+F          Firefox, when installed
   Super+L          Lock (coda-hyprlock)
   Super+Q          Close window
   Super+1..0       Workspaces
@@ -22,11 +22,8 @@ Modifier: Super (Windows key)
   Titlebar scroll  shade / unshade (roll-up) on floating windows
   Volume / media   wpctl + playerctl
 
-If the lockscreen app dies (VirtualBox / pixman) Hyprland shows
-“Oopsie daisy… lockscreen app died”. Recover with:
-  hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'
-  killall -9 hyprlock
-The live image does not lock on idle, so this should not appear by itself.
+If the lock screen program crashes, the screen stays locked and a new one starts.
+The desktop does not lock by itself when idle.
 
 Touchpad (laptops):
   natural scroll   on

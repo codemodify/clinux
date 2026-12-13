@@ -3,6 +3,9 @@
 /work-*/
 /out/
 /out-*/
+
+# Packages built by scripts/build-packages.sh
+/build/
 *.iso
 *.img
 
