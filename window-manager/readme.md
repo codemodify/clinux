@@ -3,7 +3,7 @@
 Our own, from scratch, straight to the graphics card. What it will do and in which order:
 [docs/window-manager.md](../docs/window-manager.md).
 
-Done: steps 1 to 3. Two programs:
+Done: steps 1 to 4. Two programs:
 
 - `coda-display` starts on a bare console, has the screens, the keyboard and the mouse,
   and draws everything, title bars included. It lets other consoles come to the front
@@ -13,8 +13,8 @@ Done: steps 1 to 3. Two programs:
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
 
-Step 4 is nearly done: sandboxed and X11 apps, clipboard, several screens with a scale
-each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
+Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
+with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
 machine only, never on a real graphics card yet.
 
 Known, and not solved:
@@ -26,6 +26,9 @@ Known, and not solved:
   when sandboxed apps can ask the portal.
 - Pictures for sharing are copied by the processor.
 - One graphics card is used, even where there are two.
+- Touchpad gestures and drawing tablets do not reach apps yet, and the pointer is drawn
+  into the picture instead of by the screen's own hardware.
+- Japanese is not proven; Chinese, Korean and Russian are.
 
 ## Using it
 
