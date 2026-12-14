@@ -83,7 +83,12 @@ func (d *Desk) lookArea() image.Rectangle {
 	return image.Rect(at.X-14, at.Y-14, at.X+19, at.Y+27)
 }
 
-func (d *Desk) damagePointer() { d.damage(d.lookArea()) }
+func (d *Desk) damagePointer() {
+	d.damage(d.lookArea())
+	if d.carry != nil {
+		d.damage(d.carry.iconArea())
+	}
+}
 
 // Pointer is where the pointer is.
 func (d *Desk) Pointer() (x, y float64) { return d.point.x, d.point.y }
@@ -109,6 +114,10 @@ func (d *Desk) Point(time uint32, x, y float64) {
 // locate tells apps when the pointer comes over them or leaves.
 func (d *Desk) locate(time uint32) {
 	p := &d.point
+	if d.carry != nil {
+		d.carry.move(time)
+		return
+	}
 	s := p.over
 	if p.held == 0 || s == nil {
 		at := spot{}
@@ -189,6 +198,14 @@ func (d *Desk) tell(s *Surface, fn func(o *wire.Object)) {
 // Button presses or releases a button of the mouse.
 func (d *Desk) Button(time, code uint32, pressed bool) {
 	p := &d.point
+	if d.carry != nil {
+		if pressed {
+			p.held++
+		} else if p.held = max(p.held-1, 0); p.held == 0 {
+			d.carry.drop()
+		}
+		return
+	}
 	if !pressed {
 		p.held = max(p.held-1, 0)
 	} else if p.held++; p.held == 1 {
@@ -228,7 +245,7 @@ func (d *Desk) Button(time, code uint32, pressed bool) {
 // Scroll turns the wheel, or moves two fingers.
 func (d *Desk) Scroll(e input.Event) {
 	s := d.point.over
-	if s == nil {
+	if s == nil || d.carry != nil {
 		return
 	}
 	source := []uint32{wayland.WlPointerAxisSourceWheel, wayland.WlPointerAxisSourceFinger, wayland.WlPointerAxisSourceContinuous}[e.Source]

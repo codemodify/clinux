@@ -117,7 +117,8 @@ func (d *Desk) focusKeys(s *Surface) {
 	from := k.focus
 	k.focus, k.entered = s, d.Server.Serial()
 	if s != nil && (from == nil || from.object.Client != s.object.Client) {
-		d.offerFocused()
+		d.offerFocused(&d.copies)
+		d.offerFocused(&d.marks)
 	}
 	k.tell(k.enter)
 }
@@ -130,6 +131,18 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 	}
 	if d.shortcut(code, pressed) {
 		return
+	}
+	const escape = 1
+	if d.carry != nil && code == escape && pressed {
+		d.carry.stop()
+		return
+	}
+	if d.carry != nil {
+		defer func() {
+			if d.carry != nil {
+				d.carry.choose() // Ctrl copies, Shift moves
+			}
+		}()
 	}
 	changed, n := k.press(code, pressed), d.Server.Serial()
 	state := uint32(wayland.WlKeyboardKeyStateReleased)
@@ -154,6 +167,9 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 
 // Away lets go of all keys and buttons: another console is in front.
 func (d *Desk) Away() {
+	if d.carry != nil {
+		d.carry.stop()
+	}
 	focus := d.keys.focus
 	d.focusKeys(nil)
 	for _, code := range slices.Clone(d.keys.down) {

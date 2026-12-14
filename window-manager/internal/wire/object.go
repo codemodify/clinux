@@ -3,6 +3,7 @@ package wire
 import (
 	"fmt"
 	"log"
+	"slices"
 	"syscall"
 
 	wayland "goframework.io/system-wayland"
@@ -54,6 +55,12 @@ func (o *Object) Send(event string, args ...any) {
 					values[i] = wayland.NewID{ID: id, Interface: a.Interface.Name, Version: a.Version}
 				} else {
 					values[i] = wayland.ObjectID(id)
+				}
+			case string:
+				values[i] = a
+				if a == "" && m.Args[i].Nullable { // no text, which EncodeArgs cannot say (R800)
+					m.Args = slices.Clone(m.Args)
+					m.Args[i].Type, values[i] = wayland.ArgUint, uint32(0)
 				}
 			default:
 				values[i] = a

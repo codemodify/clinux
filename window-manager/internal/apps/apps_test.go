@@ -310,11 +310,10 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 	random := rand.New(rand.NewSource(seed))
 	memory := must(os.CreateTemp(t.TempDir(), ""))
 	memory.Truncate(1 << 16)
-	globals := []string{}
-	for _, g := range []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"} {
-		globals = append(globals, g)
-	}
-	versions := []uint32{6, 1, 1, 4, 8, 5, 3, 1, 1, 1}
+	r.do(func() { r.Share(&fakeCard{map[uint64]bool{}}) })
+	// The numbers further down count on these ten. The others come later.
+	globals := []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"}
+	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1"}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
 		c := r.dial(t)
@@ -333,11 +332,18 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 			return err == nil
 		}
 		send(1, 1, wayland.InterfaceNamed("wl_display").Requests[1], []wayland.Value{wayland.NewID{ID: 2, Interface: "wl_registry"}})
-		for i, g := range globals {
-			send(2, 0, wayland.InterfaceNamed("wl_registry").Requests[0], []wayland.Value{uint32(i + 1), wayland.NewID{ID: next, Interface: g, Version: versions[i]}})
-			objects[next] = g
-			next++
+		bind := func(names []string) {
+			for _, g := range names {
+				number, version := r.Server.Find(g)
+				if number == 0 {
+					t.Fatalf("there is no %s", g)
+				}
+				send(2, 0, wayland.InterfaceNamed("wl_registry").Requests[0], []wayland.Value{number, wayland.NewID{ID: next, Interface: g, Version: version}})
+				objects[next] = g
+				next++
+			}
 		}
+		bind(globals)
 		// Most begin with a window on the screen, and a second surface with a role or not.
 		ask := func(id uint32, code int, values ...wayland.Value) {
 			m := wayland.InterfaceNamed(objects[id]).Requests[code]
@@ -390,6 +396,7 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 			}
 			deep += shown
 		}
+		bind(others)
 		go func() { // hear what the display says
 			b := make([]byte, 4096)
 			for {

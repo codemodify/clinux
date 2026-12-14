@@ -60,15 +60,18 @@ type Desk struct {
 	formatsAll  []byte
 	pictures    uint64 // a number for each
 
-	keys      *keyboard
-	point     pointer
-	grabs     []*Menu
-	clipboard clipboard
+	keys   *keyboard
+	point  pointer
+	grabs  []*Menu
+	copies board
+	marks  board
+	carry  *carry // what is being dragged with the mouse
 }
 
 // New lets apps connect, through a place in folder.
 func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	d := &Desk{Size: size, refresh: refresh, screen: screen, surfaces: map[*Surface]bool{}, face: newFace()}
+	d.copies.offers, d.marks.offers = "wl_data_offer", "zwp_primary_selection_offer_v1"
 	var err error
 	if d.keys, err = newKeyboard(); err != nil {
 		return nil, err
@@ -84,6 +87,7 @@ func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	s.Add("wl_seat", 8, d.bindSeat)
 	s.Add("xdg_wm_base", 5, d.bindShell)
 	s.Add("wl_data_device_manager", 3, d.bindClipboard)
+	s.Add("zwp_primary_selection_device_manager_v1", 1, d.bindMarks)
 	s.Add("zxdg_decoration_manager_v1", 1, d.bindBars)
 	s.Add("ext_background_effect_manager_v1", 1, d.bindBehind)
 	s.Add("wp_viewporter", 1, d.bindViewporter)
@@ -190,13 +194,15 @@ func (d *Desk) damageSurface(s *Surface, r image.Rectangle) {
 		d.damage(r.Add(at))
 	} else if s == d.point.look {
 		d.damage(r.Add(d.lookArea().Min))
+	} else if d.carry != nil && s == d.carry.icon {
+		d.damage(r.Add(d.carry.iconArea().Min))
 	}
 }
 
 func (d *Desk) damageTree(s *Surface) {
 	if at, ok := d.position(s); ok {
 		s.each(at, func(s *Surface, at image.Point) { d.damage(image.Rectangle{Min: at, Max: at.Add(s.size)}) })
-	} else if s == d.point.look {
+	} else if s == d.point.look || d.carry != nil && s == d.carry.icon {
 		d.damagePointer()
 	}
 }
@@ -292,6 +298,18 @@ func (d *Desk) forget(s *Surface) {
 	}
 	if d.point.over == s {
 		d.point.over = nil
+	}
+	if k := d.carry; k != nil {
+		if k.icon == s {
+			d.damagePointer()
+			k.icon = nil
+		}
+		if k.over == s {
+			k.leave()
+		}
+		if k.origin == s {
+			k.stop()
+		}
 	}
 	if d.keys.focus == s {
 		d.keys.focus = nil

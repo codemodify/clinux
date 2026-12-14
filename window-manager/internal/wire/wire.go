@@ -87,6 +87,16 @@ func (s *Server) Add(name string, version uint32, bind func(o *Object)) {
 	s.globals = append(s.globals, &Global{name, version, bind})
 }
 
+// Find is the number and the version of a global, 0 if there is none.
+func (s *Server) Find(name string) (number, version uint32) {
+	for i, g := range s.globals {
+		if g.Interface == name {
+			return uint32(i + 1), g.Version
+		}
+	}
+	return 0, 0
+}
+
 // Serial numbers events, so that an app can say which one it answers.
 func (s *Server) Serial() uint32 {
 	s.serial++

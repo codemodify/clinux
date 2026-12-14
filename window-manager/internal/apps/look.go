@@ -11,6 +11,9 @@ import (
 // DrawPointer draws the pointer: as the app under it wants, or our own.
 func (d *Desk) DrawPointer(c *paint2d.Context) {
 	p := &d.point
+	if k := d.carry; k != nil && k.icon != nil && k.icon.drawn() {
+		d.drawSurface(c, k.icon, k.iconArea().Min, image.Rectangle{Max: d.Size})
+	}
 	if s := p.look; s != nil {
 		if s.drawn() {
 			d.drawSurface(c, s, d.lookArea().Min, image.Rectangle{Max: d.Size})
