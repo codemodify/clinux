@@ -123,34 +123,35 @@ func (s *screen) flipped() {
 }
 
 // paint draws what changed, unless the last picture is still on its way.
-func (s *screen) paint(draw func(*paint2d.Context, paint2d.Rect)) error {
+// It says whether there is a new picture.
+func (s *screen) paint(draw func(c *paint2d.Context, area, whole paint2d.Rect)) (bool, error) {
 	if s.waiting || len(s.damage) == 0 {
-		return nil
+		return false, nil
 	}
 	whole := paint2d.XYWH(0, 0, float32(s.w), float32(s.h))
 	if err := s.device.BeginFrame(); err != nil {
-		return err
+		return false, err
 	}
 	for _, r := range s.damage {
 		s.context.Save()
 		s.context.ClipDeviceRect(r)
-		draw(s.context, whole)
+		draw(s.context, r, whole)
 		s.context.Restore()
 	}
 	if err := s.device.EndFrame(); err != nil {
-		return err
+		return false, err
 	}
 	s.device.SetPresentDamage(s.damage)
 	err := s.device.Present()
 	if errors.Is(err, paint2d.ErrFrameBusy) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	s.damage = s.damage[:0]
 	s.frames++
-	return nil
+	return true, nil
 }
 
 func (s *screen) close() {

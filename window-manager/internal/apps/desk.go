@@ -1,0 +1,318 @@
+// Package apps is what apps see of the display: surfaces to draw on, windows and menus,
+// the screen, the keyboard and the pointer. It knows where every window is and draws
+// them. All of it runs in the display's one loop.
+package apps
+
+import (
+	"image"
+	"math"
+
+	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	paint2d "goframework.io/graphics-paint2d"
+	wayland "goframework.io/system-wayland"
+)
+
+// Desk is all that apps have put on the screen.
+type Desk struct {
+	Server *wire.Server
+	Size   image.Point
+	// Damage is what must be painted again. The display takes it.
+	Damage []image.Rectangle
+
+	refresh  int // thousandths of a hertz
+	screen   string
+	windows  []*Window // bottom to top
+	surfaces map[*Surface]bool
+	outputs  []*wire.Object
+	waiting  bool           // apps want to know when the next picture is shown
+	told     []*wire.Object // those that are in the picture on its way
+
+	keys      *keyboard
+	point     pointer
+	grabs     []*Menu
+	clipboard clipboard
+}
+
+// New lets apps connect, through a place in folder.
+func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
+	d := &Desk{Size: size, refresh: refresh, screen: screen, surfaces: map[*Surface]bool{}}
+	var err error
+	if d.keys, err = newKeyboard(); err != nil {
+		return nil, err
+	}
+	if d.Server, err = wire.Listen(folder); err != nil {
+		return nil, err
+	}
+	s := d.Server
+	s.Add("wl_compositor", 6, d.bindCompositor)
+	s.Add("wl_subcompositor", 1, d.bindSubcompositor)
+	s.Add("wl_shm", 1, bindShm)
+	s.Add("wl_output", 4, d.bindOutput)
+	s.Add("wl_seat", 8, d.bindSeat)
+	s.Add("xdg_wm_base", 5, d.bindShell)
+	s.Add("wl_data_device_manager", 3, d.bindClipboard)
+	s.Add("wp_viewporter", 1, d.bindViewporter)
+	return d, nil
+}
+
+func (d *Desk) bindCompositor(o *wire.Object) {
+	o.Handle = func(r *wire.Request) {
+		switch r.Name {
+		case "create_surface":
+			d.newSurface(r.Made(0))
+			d.surfaces[surfaceOf(r.Made(0))] = true
+		case "create_region":
+			newRegion(r.Made(0))
+		}
+	}
+}
+
+func (d *Desk) bindOutput(o *wire.Object) {
+	d.outputs = append(d.outputs, o)
+	o.Gone = func() {
+		for i, other := range d.outputs {
+			if other == o {
+				d.outputs = append(d.outputs[:i], d.outputs[i+1:]...)
+				return
+			}
+		}
+	}
+	o.Send("geometry", int32(0), int32(0), int32(0), int32(0), int32(wayland.WlOutputSubpixelUnknown), "CodaLinux", d.screen, int32(wayland.WlOutputTransformNormal))
+	o.Send("mode", uint32(wayland.WlOutputModeCurrent), int32(d.Size.X), int32(d.Size.Y), int32(d.refresh))
+	o.Send("scale", int32(1))
+	o.Send("name", d.screen)
+	o.Send("description", d.screen)
+	o.Send("done")
+}
+
+// What wp_viewporter's and wp_viewport's error events can say.
+const (
+	viewExists    = 0
+	viewBadValue  = 0
+	viewNoSurface = 3
+)
+
+func (d *Desk) bindViewporter(o *wire.Object) {
+	views := map[*Surface]bool{}
+	o.Handle = func(r *wire.Request) {
+		if r.Name != "get_viewport" {
+			return
+		}
+		s, made := surfaceOf(r.Other(1)), r.Made(0)
+		if views[s] {
+			o.Error(viewExists, "the surface has a viewport")
+			return
+		}
+		views[s] = true
+		made.Gone = func() {
+			delete(views, s)
+			s.next.source, s.next.size = &paint2d.Rect{}, &image.Point{}
+		}
+		made.Handle = func(r *wire.Request) {
+			if !s.object.Alive() && r.Name != "destroy" {
+				made.Error(viewNoSurface, "the surface is gone")
+				return
+			}
+			switch r.Name {
+			case "set_source":
+				x, y, w, h := r.Fixed(0), r.Fixed(1), r.Fixed(2), r.Fixed(3)
+				if x == -1 && y == -1 && w == -1 && h == -1 {
+					s.next.source = &paint2d.Rect{}
+				} else if x < 0 || y < 0 || w <= 0 || h <= 0 {
+					made.Error(viewBadValue, "a source of %v,%v %vx%v", x, y, w, h)
+				} else {
+					area := paint2d.XYWH(float32(x), float32(y), float32(w), float32(h))
+					s.next.source = &area
+				}
+			case "set_destination":
+				size := image.Pt(r.Int(0), r.Int(1))
+				if size == image.Pt(-1, -1) {
+					size = image.Point{}
+				} else if size.X <= 0 || size.Y <= 0 {
+					made.Error(viewBadValue, "a size of %dx%d", size.X, size.Y)
+					return
+				}
+				s.next.size = &size
+			}
+		}
+	}
+}
+
+// position is where a surface is on the screen, if it is shown.
+func (d *Desk) position(s *Surface) (image.Point, bool) {
+	top, at := s.top()
+	if sh, ok := top.role.(*shell); ok && sh.shown() {
+		return sh.origin().Add(at), true
+	}
+	return image.Point{}, false
+}
+
+func (d *Desk) damageSurface(s *Surface, r image.Rectangle) {
+	if r.Empty() {
+		return
+	}
+	if at, ok := d.position(s); ok {
+		d.damage(r.Add(at))
+	} else if s == d.point.look {
+		d.damage(r.Add(d.lookArea().Min))
+	}
+}
+
+func (d *Desk) damageTree(s *Surface) {
+	if at, ok := d.position(s); ok {
+		s.each(at, func(s *Surface, at image.Point) { d.damage(image.Rectangle{Min: at, Max: at.Add(s.size)}) })
+	} else if s == d.point.look {
+		d.damagePointer()
+	}
+}
+
+func (d *Desk) damageShell(s *shell) {
+	if s.surface != nil && s.shown() {
+		s.each(func(s *Surface, at image.Point) { d.damage(image.Rectangle{Min: at, Max: at.Add(s.size)}) })
+	}
+}
+
+func (d *Desk) damage(r image.Rectangle) {
+	if r = r.Intersect(image.Rectangle{Max: d.Size}); r.Empty() {
+		return
+	}
+	for i, other := range d.Damage {
+		if r.In(other) {
+			return
+		}
+		if other.In(r) {
+			d.Damage[i] = r
+			return
+		}
+	}
+	d.Damage = append(d.Damage, r)
+	if len(d.Damage) > 16 {
+		all := image.Rectangle{}
+		for _, r := range d.Damage {
+			all = all.Union(r)
+		}
+		d.Damage = append(d.Damage[:0], all)
+	}
+}
+
+// Draw paints what of the windows is in area.
+func (d *Desk) Draw(c *paint2d.Context, area image.Rectangle) {
+	for _, w := range d.windows {
+		w.each(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
+	}
+}
+
+func (d *Desk) drawSurface(c *paint2d.Context, s *Surface, at image.Point, area image.Rectangle) {
+	if !area.Overlaps(image.Rectangle{Min: at, Max: at.Add(s.size)}) {
+		return
+	}
+	c.DrawImageRect(s.image, s.part(), paint2d.XYWH(float32(at.X), float32(at.Y), float32(s.size.X), float32(s.size.Y)))
+}
+
+// Waiting says that an app wants to know when a picture is shown, though none is needed.
+func (d *Desk) Waiting() bool { return d.waiting }
+
+// Painted says that a picture with all changes so far is on its way to the screen.
+func (d *Desk) Painted() {
+	for s := range d.surfaces {
+		d.told = append(d.told, s.frames...)
+		s.frames = nil
+	}
+	d.waiting = false
+}
+
+// Shown says that the picture is on the screen, at a time in milliseconds.
+func (d *Desk) Shown(at uint32) {
+	for _, o := range d.told {
+		o.Send("done", at)
+		o.Destroy()
+	}
+	d.told = d.told[:0]
+}
+
+// forget drops a surface that is gone.
+func (d *Desk) forget(s *Surface) {
+	delete(d.surfaces, s)
+	if d.point.look == s {
+		d.damagePointer()
+		d.point.look = nil
+		d.damagePointer()
+	}
+	if d.point.over == s {
+		d.point.over = nil
+	}
+	if d.keys.focus == s {
+		d.keys.focus = nil
+	}
+}
+
+// Activate brings a window to the front and gives it the keyboard. nil takes the keyboard
+// from all.
+func (d *Desk) Activate(w *Window) {
+	for _, o := range d.windows {
+		o.activate(o == w)
+	}
+	if w != nil {
+		raise(d, w)
+	}
+	d.settle()
+}
+
+func raise(d *Desk, w *Window) {
+	for i, o := range d.windows {
+		if o == w {
+			if i != len(d.windows)-1 {
+				d.windows = append(append(d.windows[:i:i], d.windows[i+1:]...), w)
+				d.damageShell(w.shell)
+			}
+			break
+		}
+	}
+	for _, o := range d.windows { // dialogs stay above their window
+		if o.parent == w && o != w {
+			raise(d, o)
+			break
+		}
+	}
+}
+
+// Active is the window with the keyboard.
+func (d *Desk) Active() *Window {
+	for _, w := range d.windows {
+		if w.active {
+			return w
+		}
+	}
+	return nil
+}
+
+// closed gives the keyboard to another window when the active one is gone.
+func (d *Desk) closed(w *Window) {
+	if w.active {
+		w.active = false
+		next := w.parent
+		if n := len(d.windows); (next == nil || !next.shown) && n > 0 {
+			next = d.windows[n-1]
+		}
+		if next != nil && next.shown {
+			d.Activate(next)
+		}
+	}
+}
+
+// settle gives the keyboard and the pointer to what should have them now.
+func (d *Desk) settle() {
+	var to *Surface
+	if w := d.Active(); w != nil {
+		to = w.surface
+	}
+	for _, m := range d.grabs {
+		if m.shown {
+			to = m.surface
+		}
+	}
+	d.focusKeys(to)
+	d.locate(d.point.time)
+}
+
+func round(x, y float64) image.Point { return image.Pt(int(math.Floor(x)), int(math.Floor(y))) }

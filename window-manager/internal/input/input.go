@@ -34,8 +34,16 @@ type Event struct {
 	Code    uint32
 	Pressed bool
 	X, Y    float64
-	Wheel   bool // Scroll in the steps of a wheel, 120 for each
+	Source  int  // of Scroll: one of the three below
+	Across  bool // Scroll sideways was told, even if it is 0: fingers came to rest
+	Along   bool // the same for up and down
 }
+
+const (
+	Wheel  = iota // X and Y count 120 for each step
+	Finger        // ends with a 0
+	Other
+)
 
 // Input is the devices of a seat.
 type Input struct {
@@ -276,15 +284,18 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		held := uint32(in.call("libinput_event_pointer_get_seat_button_count", p))
 		return ev, ev.Pressed && held == 1 || !ev.Pressed && held == 0
 	case 404, 405, 406:
-		ev.Kind, ev.Wheel = Scroll, kind == 404
+		ev.Kind, ev.Source = Scroll, int(kind-404)
 		value := "libinput_event_pointer_get_scroll_value"
-		if ev.Wheel {
+		if ev.Source == Wheel {
 			value = "libinput_event_pointer_get_scroll_value_v120"
 		}
-		for axis, to := range []*float64{&ev.Y, &ev.X} {
-			if int32(in.call("libinput_event_pointer_has_axis", p, uintptr(axis))) != 0 {
-				*to = in.number(value, p, uintptr(axis))
-			}
+		ev.Along = int32(in.call("libinput_event_pointer_has_axis", p, 0)) != 0
+		ev.Across = int32(in.call("libinput_event_pointer_has_axis", p, 1)) != 0
+		if ev.Along {
+			ev.Y = in.number(value, p, 0)
+		}
+		if ev.Across {
+			ev.X = in.number(value, p, 1)
 		}
 	default:
 		return ev, false // the older form of scrolling, sent beside the new one

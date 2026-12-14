@@ -1,5 +1,6 @@
 // Command coda-display is the part of CodaLinux's window manager that has the screens,
-// the keyboard and the mouse. It is started on a console, as the program of a session.
+// the keyboard and the mouse, and shows the windows of apps. It is started on a console,
+// as the program of a session. What follows its options is the first app to start.
 package main
 
 import (
@@ -12,11 +13,15 @@ import (
 	_ "image/png"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
+	"unsafe"
 
+	"github.com/codemodify/codalinux/window-manager/internal/apps"
 	"github.com/codemodify/codalinux/window-manager/internal/input"
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
@@ -32,9 +37,9 @@ type display struct {
 	screens []*screen
 	active  bool
 
+	desk      *apps.Desk
 	wallpaper *paint2d.Image
-	x, y      float64 // the pointer
-	held      map[uint32]bool
+	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
 }
 
@@ -44,12 +49,12 @@ func main() {
 	flag.Parse()
 	// The graphics driver belongs to the thread that started it.
 	runtime.LockOSThread()
-	if err := run(*wallpaper); err != nil {
+	if err := run(*wallpaper, flag.Args()); err != nil {
 		log.Fatalf("coda-display: %v", err)
 	}
 }
 
-func run(wallpaper string) error {
+func run(wallpaper string, first []string) error {
 	d := &display{held: map[uint32]bool{}}
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
@@ -67,6 +72,13 @@ func run(wallpaper string) error {
 			s.close()
 		}
 	}()
+	main := d.screens[0]
+	d.desk, err = apps.New(os.Getenv("XDG_RUNTIME_DIR"), main.Name, image.Pt(main.w, main.h), main.Mode.Refresh())
+	if err != nil {
+		return err
+	}
+	defer d.desk.Server.Close()
+	d.desk.Point(0, float64(main.w)/2, float64(main.h)/2)
 	if d.input, err = input.Open(d.seat); err != nil {
 		return err
 	}
@@ -86,11 +98,23 @@ func run(wallpaper string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 
-	d.x, d.y = float64(d.screens[0].w)/2, float64(d.screens[0].h)/2
+	if len(first) > 0 {
+		d.start(first)
+	}
+	// Apps that only want to know when the next picture is shown are told at the pace of
+	// the screen, without one.
+	pace := time.NewTimer(time.Hour)
 	for !d.quit {
 		if d.active {
-			for _, s := range d.screens {
-				err := s.paint(d.draw)
+			for _, r := range d.desk.Damage {
+				main.damage = append(main.damage, paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())))
+			}
+			d.desk.Damage = d.desk.Damage[:0]
+			for i, s := range d.screens {
+				drawn, err := s.paint(func(c *paint2d.Context, area, whole paint2d.Rect) { d.draw(c, area, whole, i == 0) })
+				if drawn && i == 0 {
+					d.desk.Painted()
+				}
 				if errors.Is(err, syscall.EACCES) {
 					// Another console is in front already; the seat says so next, and
 					// again when this one is back.
@@ -102,7 +126,18 @@ func run(wallpaper string) error {
 				}
 			}
 		}
+		if d.active && d.desk.Waiting() && !main.waiting {
+			d.desk.Painted()
+			pace.Reset(time.Second * 1000 / time.Duration(max(main.Mode.Refresh(), 1000)))
+		}
+		d.desk.Server.Flush()
 		select {
+		case p := <-d.desk.Server.Packets:
+			p.Handle()
+		case <-pace.C:
+			if !main.waiting {
+				d.desk.Shown(now())
+			}
 		case e := <-d.input.Events:
 			d.event(e)
 			for more := true; more; { // all there is, before the next picture
@@ -118,6 +153,9 @@ func run(wallpaper string) error {
 				for _, s := range d.screens {
 					if f.Is(s.Screen) {
 						s.flipped()
+						if s == main {
+							d.desk.Shown(uint32(f.Micros / 1000))
+						}
 					}
 				}
 			}
@@ -217,6 +255,7 @@ func (d *display) lent(e seat.Event) {
 		d.input.Resume()
 	} else {
 		clear(d.held)
+		d.desk.Away()
 		d.input.Suspend()
 	}
 }
@@ -232,63 +271,72 @@ const (
 )
 
 func (d *display) event(e input.Event) {
-	s := d.screens[0]
+	x, y := d.desk.Pointer()
 	switch e.Kind {
 	case input.Motion:
-		d.point(d.x+e.X, d.y+e.Y)
+		d.desk.Point(e.Time, x+e.X, y+e.Y)
 	case input.Place:
-		d.point(e.X*float64(s.w), e.Y*float64(s.h))
+		d.desk.Point(e.Time, e.X*float64(d.desk.Size.X), e.Y*float64(d.desk.Size.Y))
+	case input.Button:
+		d.desk.Button(e.Time, e.Code, e.Pressed)
+	case input.Scroll:
+		d.desk.Scroll(e)
 	case input.Key:
-		if !e.Pressed {
-			delete(d.held, e.Code)
-			return
-		}
-		d.held[e.Code] = true
-		if !d.held[keyLeftCtrl] || !d.held[keyLeftAlt] {
-			return
-		}
-		console := uint32(0)
-		switch {
-		case e.Code >= keyF1 && e.Code <= keyF10:
-			console = e.Code - keyF1 + 1
-		case e.Code == keyF11 || e.Code == keyF12:
-			console = e.Code - keyF11 + 11
-		case e.Code == keyBackspace:
-			d.quit = true
-		}
-		if console != 0 {
-			if err := d.seat.Switch(console); err != nil {
-				log.Printf("switch to console %d: %v", console, err)
-			}
+		if !d.shortcut(e) {
+			d.desk.Key(e.Time, e.Code, e.Pressed)
 		}
 	}
 }
 
-// point moves the pointer, and has the places it left and reached painted again.
-func (d *display) point(x, y float64) {
-	s := d.screens[0]
-	x, y = min(max(x, 0), float64(s.w-1)), min(max(y, 0), float64(s.h-1))
-	if x == d.x && y == d.y {
+// shortcut carries out the display's own shortcuts, which apps do not see.
+func (d *display) shortcut(e input.Event) bool {
+	if !e.Pressed {
+		delete(d.held, e.Code)
+		return false
+	}
+	d.held[e.Code] = true
+	if !d.held[keyLeftCtrl] || !d.held[keyLeftAlt] {
+		return false
+	}
+	console := uint32(0)
+	switch {
+	case e.Code >= keyF1 && e.Code <= keyF10:
+		console = e.Code - keyF1 + 1
+	case e.Code == keyF11 || e.Code == keyF12:
+		console = e.Code - keyF11 + 11
+	case e.Code == keyBackspace:
+		d.quit = true
+		return true
+	default:
+		return false
+	}
+	if err := d.seat.Switch(console); err != nil {
+		log.Printf("switch to console %d: %v", console, err)
+	}
+	return true
+}
+
+// start runs a program that shows its windows here.
+func (d *display) start(command []string) {
+	c := exec.Command(command[0], command[1:]...)
+	c.Env = append(os.Environ(), "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland")
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := c.Start(); err != nil {
+		log.Print(err)
 		return
 	}
-	s.damage = append(s.damage, arrowArea(d.x, d.y), arrowArea(x, y))
-	if len(s.damage) > 16 {
-		all := s.damage[0]
-		for _, r := range s.damage[1:] {
-			all.Min.X, all.Min.Y = min(all.Min.X, r.Min.X), min(all.Min.Y, r.Min.Y)
-			all.Max.X, all.Max.Y = max(all.Max.X, r.Max.X), max(all.Max.Y, r.Max.Y)
-		}
-		s.damage = append(s.damage[:0], all)
-	}
-	d.x, d.y = x, y
+	go c.Wait()
 }
 
-func arrowArea(x, y float64) paint2d.Rect {
-	// The outline reaches 4 past the tip.
-	return paint2d.XYWH(float32(int(x))-5, float32(int(y))-5, 24, 32)
+// now is the time events are told in: milliseconds of the machine's steady clock.
+func now() uint32 {
+	var t syscall.Timespec
+	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, 1, uintptr(unsafe.Pointer(&t)), 0)
+	return uint32(t.Nano() / 1e6)
 }
 
-func (d *display) draw(c *paint2d.Context, whole paint2d.Rect) {
+func (d *display) draw(c *paint2d.Context, area, whole paint2d.Rect, main bool) {
 	w, h := whole.Max.X, whole.Max.Y
 	if img := d.wallpaper; img != nil {
 		iw, ih := float32(img.Width), float32(img.Height)
@@ -297,7 +345,15 @@ func (d *display) draw(c *paint2d.Context, whole paint2d.Rect) {
 	} else {
 		c.DrawRect(whole, paint2d.Fill(paint2d.RGB(.03, .08, .10)))
 	}
-	x, y := float32(int(d.x)), float32(int(d.y))
+	if !main {
+		return
+	}
+	d.desk.Draw(c, image.Rect(int(area.Min.X), int(area.Min.Y), int(area.Max.X), int(area.Max.Y)))
+	if d.desk.DrawPointer(c) {
+		return
+	}
+	px, py := d.desk.Pointer()
+	x, y := float32(int(px)), float32(int(py))
 	p := paint2d.NewPath()
 	for i, at := range [][2]float32{{0, 0}, {0, 17}, {4, 13}, {7, 20}, {10, 18.6}, {7, 12}, {12.5, 12}} {
 		if i == 0 {
