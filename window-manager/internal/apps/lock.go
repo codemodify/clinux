@@ -238,7 +238,7 @@ func (x *lockSurface) surfaceGone() {
 // on is the surface for a screen, or nil.
 func (l *lock) on(s *Screen) *lockSurface {
 	for x := range l.surfaces {
-		if x.surface.drawn() && x.screen() == s {
+		if on := x.screen(); x.surface.drawn() && on != nil && on.Name == s.Name {
 			return x
 		}
 	}

@@ -70,6 +70,13 @@ type Desk struct {
 	languages []Language
 	language  int // the one in use
 
+	films []*film
+	lists []*list // programs that want to know which windows there are
+	// Canvas makes something to paint a film of this size with.
+	Canvas func(size image.Point) (Canvas, error)
+	// Back draws what is behind all windows, for films.
+	Back func(c *paint2d.Context, on *Screen)
+
 	// Speak is called when another language is in use from now on.
 	Speak func(Language)
 
@@ -114,6 +121,10 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("zwp_text_input_manager_v3", 1, d.bindFields)
 	s.Add("zwp_input_method_v1", 1, d.bindMethod).Trust()
 	s.Add("zwp_input_panel_v1", 1, d.bindPanels).Trust()
+	s.Add("ext_foreign_toplevel_list_v1", 1, d.bindList).Trust()
+	s.Add("ext_output_image_capture_source_manager_v1", 1, d.bindScreenFilms).Trust()
+	s.Add("ext_foreign_toplevel_image_capture_source_manager_v1", 1, d.bindWindowFilms).Trust()
+	s.Add("ext_image_copy_capture_manager_v1", 1, d.bindFilms).Trust()
 	s.Add("wp_presentation", 2, d.bindMoments)
 	s.Add("zwp_idle_inhibit_manager_v1", 1, d.bindKeeps)
 	s.Add("ext_idle_notifier_v1", 2, d.bindRest)
@@ -233,6 +244,7 @@ func (d *Desk) damageTree(s *Surface) {
 }
 
 func (d *Desk) damageShell(s *shell) {
+	d.hurtFilm(s)
 	if d.method.talk != nil { // its panel goes where the window goes
 		d.damagePanels()
 	}

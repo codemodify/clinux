@@ -2,13 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"syscall"
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/apps"
@@ -29,8 +25,6 @@ type typing struct {
 	wantMethod chan string
 	methodEnd  func()        // stops it
 	methodDone chan struct{} // closed when it has ended
-	// methodSockets asks the loop for a connection.
-	methodSockets chan chan *os.File
 }
 
 // applyLanguages gives the keyboard the machine's layouts and those that the owner has
@@ -109,55 +103,9 @@ func (d *display) keepMethod(ctx context.Context, methods []string, want <-chan 
 		return
 	}
 	go tellMethod(ctx, methods, want)
-	for failures := 0; ctx.Err() == nil; {
-		begun := time.Now()
-		err := d.method(ctx, home)
-		if ctx.Err() != nil {
-			return
-		}
-		log.Printf("the input method has ended: %v", err)
-		if errors.Is(err, exec.ErrNotFound) {
-			return
-		}
-		if failures++; time.Since(begun) > healthy {
-			failures = 0
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(min(time.Duration(failures)*time.Second, 30*time.Second)):
-		}
-	}
-}
-
-// method runs Fcitx once. Through its own connection it may read the keys, as no other
-// app can.
-func (d *display) method(ctx context.Context, home string) error {
-	program, err := exec.LookPath(methodProgram)
-	if err != nil {
-		return err
-	}
-	answer := make(chan *os.File, 1)
-	select {
-	case d.methodSockets <- answer:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	socket := <-answer
-	if socket == nil {
-		return errors.New("it cannot be connected")
-	}
-	defer socket.Close()
-	c := exec.CommandContext(ctx, program, "--replace", "--disable=cloudpinyin", "--verbose=*=2") // which would send what is typed to others
-	c.Cancel = func() error { return c.Process.Signal(syscall.SIGINT) }                           // it complains about others
-	c.WaitDelay = 3 * time.Second
-	c.Env = append(os.Environ(), "WAYLAND_DISPLAY="+d.desk.Server.Name, "WAYLAND_SOCKET=3", "XDG_SESSION_TYPE=wayland", "FCITX_CONFIG_HOME="+filepath.Join(home, methodProgram))
-	if d.x11 != nil {
-		c.Env = append(c.Env, "DISPLAY="+d.x11.name)
-	}
-	c.ExtraFiles = []*os.File{socket}
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return c.Run()
+	// Cloudpinyin would send what is typed to others.
+	d.helpers.keep(ctx, "the input method", []string{methodProgram, "--replace", "--disable=cloudpinyin", "--verbose=*=2"},
+		"FCITX_CONFIG_HOME="+filepath.Join(home, methodProgram))
 }
 
 // tellMethod passes on which method is in use, also when Fcitx has been started again.

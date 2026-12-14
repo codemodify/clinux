@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"image"
@@ -49,6 +50,7 @@ type display struct {
 	lastX, lastY float64 // of a tablet
 	locking
 	typing
+	helpers helpers
 
 	desk      *apps.Desk
 	logic     *logic
@@ -74,7 +76,7 @@ func main() {
 
 func run(wallpaper, locker string, first []string) error {
 	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
-	d.methodSockets = make(chan chan *os.File)
+	d.helpers.sockets = make(chan chan *os.File)
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
 		log.Printf("no wallpaper: %v", err)
@@ -107,6 +109,7 @@ func run(wallpaper, locker string, first []string) error {
 		return err
 	}
 	defer d.desk.Server.Close()
+	d.desk.Canvas, d.desk.Back = d.canvas, d.background
 	if err := d.share(); err != nil {
 		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
 	}
@@ -147,8 +150,15 @@ func run(wallpaper, locker string, first []string) error {
 	} else {
 		defer d.x11.close()
 	}
-	d.applyInput() // X11 is there, for the input method
+	d.helpers.env = []string{"WAYLAND_DISPLAY=" + d.desk.Server.Name, "WAYLAND_SOCKET=3", "XDG_SESSION_TYPE=wayland"}
+	if d.x11 != nil {
+		d.helpers.env = append(d.helpers.env, "DISPLAY="+d.x11.name)
+	}
+	d.applyInput()
 	defer d.runMethod(nil)
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	go d.helpers.keep(ctx, "sharing the screen", portalProgram)
 	d.logic = newLogic()
 	defer d.logic.stop()
 	d.logic.start(d.desk)
@@ -163,7 +173,11 @@ func run(wallpaper, locker string, first []string) error {
 		d.paint()
 		d.logic.tick(d.desk)
 		d.readyToSleep()
-		if next := d.desk.Rest(time.Now()); next > 0 {
+		next, film := d.desk.Rest(time.Now()), d.desk.Film(now())
+		if next == 0 || film > 0 && film < next {
+			next = film
+		}
+		if next > 0 {
 			rest.Reset(next)
 		} else {
 			rest.Stop()
@@ -184,7 +198,7 @@ func run(wallpaper, locker string, first []string) error {
 		case <-rest.C:
 		case a := <-d.seat.Asks:
 			d.wanted(a)
-		case answer := <-d.methodSockets:
+		case answer := <-d.helpers.sockets:
 			f, err := d.desk.Server.Open()
 			if err != nil {
 				log.Print(err)

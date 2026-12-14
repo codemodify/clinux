@@ -415,7 +415,7 @@ func (d *Desk) draws(s *Surface, on *Screen) bool {
 		if _, ok := top.role.(*lockSurface); d.lock != nil && !ok {
 			return false
 		}
-		if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() {
+		if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() && !d.filming(sh.window) {
 			return false
 		}
 	}

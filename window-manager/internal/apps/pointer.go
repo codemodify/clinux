@@ -86,6 +86,7 @@ func (d *Desk) lookArea() image.Rectangle {
 }
 
 func (d *Desk) damagePointer() {
+	d.hurtPointer()
 	d.damage(d.lookArea())
 	if d.carry != nil {
 		d.damage(d.carry.iconArea())

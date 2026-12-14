@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -77,11 +78,15 @@ func (a *rawApp) ask(id uint32, name string, args ...any) uint32 {
 				values[i] = v
 			}
 		}
-		body, _, err := wayland.EncodeArgs(m, values)
+		body, fds, err := wayland.EncodeArgs(m, values)
 		if err != nil {
 			a.t.Fatal(name, err)
 		}
-		if _, err := a.conn.Write(wayland.AppendMessage(nil, id, uint16(code), body)); err != nil {
+		var oob []byte
+		if len(fds) > 0 {
+			oob = syscall.UnixRights(fds...)
+		}
+		if _, _, err := a.conn.WriteMsgUnix(wayland.AppendMessage(nil, id, uint16(code), body), oob, nil); err != nil {
 			a.t.Log(err)
 		}
 		return made

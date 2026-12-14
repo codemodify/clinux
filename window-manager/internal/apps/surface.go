@@ -329,6 +329,13 @@ func (s *Surface) apply(c change) {
 	if s.role != nil {
 		s.role.after(&c)
 	}
+	if len(d.films) > 0 {
+		if top, _ := s.top(); top.role != nil {
+			if sh, ok := top.role.(*shell); ok {
+				d.hurtFilm(sh)
+			}
+		}
+	}
 }
 
 // take copies the new picture, and gives the app its memory back.

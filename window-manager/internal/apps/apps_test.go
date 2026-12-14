@@ -39,6 +39,8 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 	r := &running{Desk: d, folder: folder, orders: make(chan func())}
 	end := make(chan struct{})
 	var reports []link.Report
+	micros := int64(0)
+	d.Canvas = func(size image.Point) (Canvas, error) { return &sheet{paint2d.NewImage(size.X, size.Y)}, nil }
 	if logic != nil {
 		d.Attach(func(r link.Report) { reports = append(reports, r) })
 	}
@@ -67,12 +69,30 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 					d.Shown(s, 1000, true)
 				}
 			}
+			micros += filmPace
+			d.Film(micros)
 			d.Server.Flush()
 		}
 	}()
 	t.Cleanup(func() { end <- struct{}{}; <-end })
 	return r
 }
+
+// sheet is a canvas in ordinary memory.
+type sheet struct{ img *paint2d.Image }
+
+func (s *sheet) Paint(areas []image.Rectangle, draw func(*paint2d.Context, image.Rectangle)) (*paint2d.Image, error) {
+	c := paint2d.NewContext(s.img)
+	for _, a := range areas {
+		c.Save()
+		c.ClipRect(box(a))
+		draw(c, a)
+		c.Restore()
+	}
+	return s.img, nil
+}
+
+func (s *sheet) Close() {}
 
 func (r *running) do(fn func()) {
 	done := make(chan struct{})
@@ -326,7 +346,8 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 		if random.Intn(3) == 0 { // an input method
 			c.Close()
 			c = r.open(t)
-			others = append(others[:len(others):len(others)], "zwp_input_method_v1", "zwp_input_panel_v1")
+			others = append(others[:len(others):len(others)], "zwp_input_method_v1", "zwp_input_panel_v1",
+				"ext_foreign_toplevel_list_v1", "ext_output_image_capture_source_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1", "ext_image_copy_capture_manager_v1")
 		}
 		c.SetDeadline(time.Now().Add(10 * time.Second))
 		objects, next := map[uint32]string{1: "wl_display", 2: "wl_registry"}, uint32(3)

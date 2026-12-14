@@ -296,3 +296,54 @@ func (d *display) share() error {
 	}
 	return d.desk.Share(card)
 }
+
+// canvas paints films, with the graphics card where there is one.
+type canvas struct {
+	device  *gles.Device
+	context *paint2d.Context
+	picture *paint2d.Image
+}
+
+func (c *canvas) PresentBuffer(*paint2d.FrameBuffer, []paint2d.Rect, int) error {
+	return errors.New("a film is copied")
+}
+
+func (c *canvas) PresentImage(img *paint2d.Image, _ []paint2d.Rect) error {
+	c.picture = img
+	return nil
+}
+
+func (d *display) canvas(size image.Point) (apps.Canvas, error) {
+	c := &canvas{}
+	var err error
+	if c.device, err = gles.NewDeviceFrames(paint2d.FramesOptions{Width: size.X, Height: size.Y, DeviceFD: d.card.FD(), Presenter: c}); err != nil {
+		return nil, err
+	}
+	c.context = paint2d.NewContextDevice(c.device)
+	return c, nil
+}
+
+func (c *canvas) Paint(areas []image.Rectangle, draw func(*paint2d.Context, image.Rectangle)) (*paint2d.Image, error) {
+	if err := c.device.BeginFrame(); err != nil {
+		return nil, err
+	}
+	var rects []paint2d.Rect
+	for _, a := range areas {
+		r := paint2d.XYWH(float32(a.Min.X), float32(a.Min.Y), float32(a.Dx()), float32(a.Dy()))
+		rects = append(rects, r)
+		c.context.Save()
+		c.context.ClipDeviceRect(r)
+		draw(c.context, a)
+		c.context.Restore()
+	}
+	if err := c.device.EndFrame(); err != nil {
+		return nil, err
+	}
+	c.device.SetPresentDamage(rects)
+	if err := c.device.Present(); err != nil {
+		return nil, err
+	}
+	return c.picture, nil
+}
+
+func (c *canvas) Close() { c.device.Close() }

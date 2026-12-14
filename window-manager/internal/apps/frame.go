@@ -172,6 +172,7 @@ func (d *Desk) release() {
 
 func (d *Desk) damageBar(w *Window) {
 	if w != nil && w.visible && w.surface != nil && w.bar() > 0 {
+		d.hurtFilm(w.shell)
 		f := w.frame()
 		d.damage(image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight))
 	}
@@ -253,6 +254,7 @@ func (d *Desk) TakeDamage() []image.Rectangle {
 			}
 		}
 	}
+	d.hurtFilms(out)
 	return out
 }
 
@@ -285,6 +287,10 @@ func (d *Desk) lowest(area image.Rectangle) int {
 // Draw paints part of a screen, given in its pixels. back draws the background where it
 // can be seen, in the measure of windows.
 func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back func(*paint2d.Context)) {
+	d.draw(c, on, pixels, back, true)
+}
+
+func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back func(*paint2d.Context), pointer bool) {
 	area := on.fromPixels(pixels)
 	d.painting = on
 	defer func() { d.painting = nil }()
@@ -293,7 +299,9 @@ func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	c.Transform(on.matrix())
 	if d.lock != nil {
 		d.drawLock(c, on, area)
-		d.DrawPointer(c)
+		if pointer {
+			d.DrawPointer(c)
+		}
 		return
 	}
 	if d.lowest(area) < 0 {
@@ -301,7 +309,9 @@ func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	}
 	d.drawWindows(c, area)
 	d.eachPanel(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
-	d.DrawPointer(c)
+	if pointer {
+		d.DrawPointer(c)
+	}
 }
 
 func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {

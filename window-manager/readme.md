@@ -13,9 +13,19 @@ Done: steps 1 to 3. Two programs:
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
 
-Step 4 has begun: apps can leave pictures in the graphics card's memory, where there is a
-card (not tried on a real one yet). Not there yet: dragging between apps, scaling and more
-than one screen for windows.
+Step 4 is nearly done: sandboxed and X11 apps, clipboard, several screens with a scale
+each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
+machine only, never on a real graphics card yet.
+
+Known, and not solved:
+
+- **Sharing** goes through `xdg-desktop-portal-wlr`. With GStreamer as the one that
+  watches, about one start in three stops after the first picture: that program and
+  GStreamer lose one of the two buffers they share when GStreamer pauses right after it
+  has begun. Our pictures are delivered. To be looked at again with a browser in a call,
+  when sandboxed apps can ask the portal.
+- Pictures for sharing are copied by the processor.
+- One graphics card is used, even where there are two.
 
 ## Using it
 
@@ -29,6 +39,7 @@ than one screen for windows.
 | Next window | Alt+Tab, Super+Tab (with Shift: back) |
 | Workspace 1 to 10 | Super+1 to 0; with Shift the window goes along |
 | Neighbouring workspace, first empty one, away from an empty one | Super+Page Up or Down, Super+N, Super+minus |
+| Next language, previous one | Super+Space, with Shift back |
 | Terminal, files, browser, settings | Super+Enter, Super+E, Super+F, Super+comma |
 
 ## Folders
@@ -41,6 +52,7 @@ than one screen for windows.
 | `internal/layout` | the decisions themselves, without any screen, so they are tested on their own |
 | `internal/wire` | the connection to each app: reads what it asks, sends what happened |
 | `internal/apps` | surfaces, windows, title bars, menus, keyboard, pointer and clipboard, as apps see them |
+| `internal/language` | the languages there are to type in |
 | `internal/shared` | reads pictures that apps left in the graphics card's memory |
 | `internal/seat` | borrows devices from systemd-logind, so it needs no special rights |
 | `internal/input` | keyboard, mouse and touchpad, through libinput |
