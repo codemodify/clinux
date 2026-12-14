@@ -3,7 +3,7 @@ package protocols
 
 import wayland "goframework.io/system-wayland"
 
-//go:generate go run ./gen generated.go /usr/share/wayland-protocols stable/presentation-time/presentation-time.xml unstable/idle-inhibit/idle-inhibit-unstable-v1.xml unstable/relative-pointer/relative-pointer-unstable-v1.xml unstable/pointer-constraints/pointer-constraints-unstable-v1.xml staging/ext-idle-notify/ext-idle-notify-v1.xml staging/single-pixel-buffer/single-pixel-buffer-v1.xml staging/ext-session-lock/ext-session-lock-v1.xml staging/security-context/security-context-v1.xml staging/xwayland-shell/xwayland-shell-v1.xml staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml staging/ext-image-capture-source/ext-image-capture-source-v1.xml staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml
+//go:generate go run ./gen generated.go /usr/share/wayland-protocols stable/presentation-time/presentation-time.xml unstable/idle-inhibit/idle-inhibit-unstable-v1.xml unstable/relative-pointer/relative-pointer-unstable-v1.xml unstable/pointer-constraints/pointer-constraints-unstable-v1.xml staging/ext-idle-notify/ext-idle-notify-v1.xml staging/single-pixel-buffer/single-pixel-buffer-v1.xml staging/ext-session-lock/ext-session-lock-v1.xml staging/security-context/security-context-v1.xml staging/xwayland-shell/xwayland-shell-v1.xml staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml staging/ext-image-capture-source/ext-image-capture-source-v1.xml staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml unstable/input-method/input-method-unstable-v1.xml
 
 var ours = map[string]*wayland.Interface{}
 

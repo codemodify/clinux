@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
+	"github.com/codemodify/codalinux/window-manager/internal/language"
 	"github.com/codemodify/codalinux/window-manager/internal/setup"
 )
 
@@ -35,6 +36,8 @@ type answer struct {
 	Input    *setup.Input `json:"input,omitempty"`
 	Touchpad bool         `json:"touchpad,omitempty"`
 	Idle     *setup.Idle  `json:"idle,omitempty"` // also says that this desktop can lock
+	// Languages are those that can be typed in, for input.languages.
+	Languages []language.Language `json:"languages,omitempty"`
 }
 
 // shown is a connected screen as it is now.
@@ -96,8 +99,8 @@ func serve(c net.Conn, requests chan<- request) {
 	}
 }
 
-// settingsFile is where they are kept.
-func settingsFile() (string, error) {
+// stateFolder is where the display keeps what it needs the next time.
+func stateFolder() (string, error) {
 	folder := os.Getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(folder) {
 		home, err := os.UserHomeDir()
@@ -106,7 +109,13 @@ func settingsFile() (string, error) {
 		}
 		folder = filepath.Join(home, ".local/state")
 	}
-	return filepath.Join(folder, "coda-display", "settings.json"), nil
+	return filepath.Join(folder, "coda-display"), nil
+}
+
+// settingsFile is where they are kept.
+func settingsFile() (string, error) {
+	folder, err := stateFolder()
+	return filepath.Join(folder, "settings.json"), err
 }
 
 func loadSettings() (setup.Wanted, error) {
@@ -173,7 +182,7 @@ func (d *display) asked(r request) (a answer) {
 	}
 	if r.Ask {
 		i := d.inputSettings()
-		a.Input, a.Touchpad = &i, d.input.Touchpad()
+		a.Input, a.Touchpad, a.Languages = &i, d.input.Touchpad(), language.All()
 		idle := d.idleSettings()
 		a.Idle = &idle
 		for _, s := range d.connected {
@@ -196,6 +205,7 @@ func (d *display) inputSettings() setup.Input {
 func (d *display) applyInput() {
 	i := d.inputSettings()
 	d.input.Set(i)
+	d.applyLanguages()
 	d.desk.SetKeys(i.RepeatRate, i.RepeatDelay, i.NumLock)
 	d.light()
 }

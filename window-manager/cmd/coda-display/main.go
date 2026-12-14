@@ -48,6 +48,7 @@ type display struct {
 
 	lastX, lastY float64 // of a tablet
 	locking
+	typing
 
 	desk      *apps.Desk
 	logic     *logic
@@ -73,6 +74,7 @@ func main() {
 
 func run(wallpaper, locker string, first []string) error {
 	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
+	d.methodSockets = make(chan chan *os.File)
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
 		log.Printf("no wallpaper: %v", err)
@@ -114,7 +116,6 @@ func run(wallpaper, locker string, first []string) error {
 		return err
 	}
 	defer d.input.Close()
-	d.applyInput()
 	d.prepareLock(locker)
 	requests := make(chan request)
 	if l, err := listen(folder, requests); err != nil {
@@ -146,6 +147,8 @@ func run(wallpaper, locker string, first []string) error {
 	} else {
 		defer d.x11.close()
 	}
+	d.applyInput() // X11 is there, for the input method
+	defer d.runMethod(nil)
 	d.logic = newLogic()
 	defer d.logic.stop()
 	d.logic.start(d.desk)
@@ -181,6 +184,12 @@ func run(wallpaper, locker string, first []string) error {
 		case <-rest.C:
 		case a := <-d.seat.Asks:
 			d.wanted(a)
+		case answer := <-d.methodSockets:
+			f, err := d.desk.Server.Open()
+			if err != nil {
+				log.Print(err)
+			}
+			answer <- f
 		case <-d.lockerEnded:
 			d.lockerOver()
 		case <-d.lockTimer.C:

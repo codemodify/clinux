@@ -65,6 +65,14 @@ type Desk struct {
 	passes []pass
 	carry  *carry // what is being dragged with the mouse
 
+	fields    []*field // where apps let people write
+	method    method
+	languages []Language
+	language  int // the one in use
+
+	// Speak is called when another language is in use from now on.
+	Speak func(Language)
+
 	aims    []*wire.Object // to hear how far the mouse moves
 	holds   map[*Surface]*hold
 	holding bool
@@ -103,6 +111,9 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("wp_cursor_shape_manager_v1", 2, d.bindShapes)
 	s.Add("xdg_activation_v1", 1, d.bindActivation)
 	s.Add("ext_session_lock_manager_v1", 1, d.bindLock).Trust()
+	s.Add("zwp_text_input_manager_v3", 1, d.bindFields)
+	s.Add("zwp_input_method_v1", 1, d.bindMethod).Trust()
+	s.Add("zwp_input_panel_v1", 1, d.bindPanels).Trust()
 	s.Add("wp_presentation", 2, d.bindMoments)
 	s.Add("zwp_idle_inhibit_manager_v1", 1, d.bindKeeps)
 	s.Add("ext_idle_notifier_v1", 2, d.bindRest)
@@ -193,6 +204,10 @@ func (d *Desk) position(s *Surface) (image.Point, bool) {
 	if sh, ok := top.role.(*shell); ok && sh.visible() {
 		return sh.origin().Add(at), true
 	}
+	if p, ok := top.role.(*panel); ok {
+		to, shown := p.place()
+		return to.Add(at), shown
+	}
 	return image.Point{}, false
 }
 
@@ -218,6 +233,9 @@ func (d *Desk) damageTree(s *Surface) {
 }
 
 func (d *Desk) damageShell(s *shell) {
+	if d.method.talk != nil { // its panel goes where the window goes
+		d.damagePanels()
+	}
 	if s.surface != nil && s.visible() {
 		if w := s.window; w != nil && w.ours {
 			d.damage(w.frame().Inset(-shadowSize - shadowDrop))
@@ -304,6 +322,7 @@ func (d *Desk) forget(s *Surface) {
 		}
 	}
 	if d.keys.focus == s {
+		d.leaveFields()
 		d.keys.focus = nil
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
@@ -16,6 +17,7 @@ import (
 // keyboard knows the layout and which keys are down. The layouts come from libxkbcommon.
 type keyboard struct {
 	lib     dl.Library
+	context uintptr
 	layout  uintptr
 	state   uintptr
 	ours    []uint32 // keys held for a shortcut, which apps do not see
@@ -23,6 +25,7 @@ type keyboard struct {
 	size    uint32
 	mods    [4]uint32 // held, latched, locked, and the layout in use
 	down    []uint32
+	told    []uint32 // keys that are down as the app knows
 	objects []*wire.Object
 	focus   *Surface
 	entered uint32
@@ -35,25 +38,57 @@ func newKeyboard() (*keyboard, error) {
 		return nil, err
 	}
 	k := &keyboard{lib: lib, rate: [2]int32{25, 600}}
-	context := k.call("xkb_context_new", 0)
-	if context == 0 {
+	if k.context = k.call("xkb_context_new", 0); k.context == 0 {
 		return nil, fmt.Errorf("libxkbcommon did not start")
 	}
-	layout := k.call("xkb_keymap_new_from_names", context, 0, 0) // from XKB_DEFAULT_LAYOUT and the like
-	if layout == 0 {
-		return nil, fmt.Errorf("there is no such keyboard layout")
+	return k, k.load(Keymap{})
+}
+
+// Keymap says which layouts the keyboard has. Of those that are not given, the usual
+// ones are taken, from XKB_DEFAULT_LAYOUT and the like if they are there.
+type Keymap struct {
+	Model, Options string
+	Layouts        []string // at most four: "us", or "us:dvorak" for a variant
+}
+
+// load puts another keymap in place of the one before, or leaves all as it was.
+func (k *keyboard) load(m Keymap) error {
+	var layouts, variants []string
+	for _, l := range m.Layouts {
+		layout, variant, _ := strings.Cut(l, ":")
+		layouts, variants = append(layouts, layout), append(variants, variant)
 	}
-	k.layout = layout
-	k.state = k.call("xkb_state_new", layout)
+	var names [5]uintptr // rules, model, layout, variant, options
+	var keep [][]byte
+	for i, text := range []string{"", m.Model, strings.Join(layouts, ","), strings.Join(variants, ","), m.Options} {
+		if text != "" && len(layouts) > 0 {
+			keep = append(keep, append([]byte(text), 0))
+			names[i] = uintptr(unsafe.Pointer(&keep[len(keep)-1][0]))
+		}
+	}
+	layout := k.call("xkb_keymap_new_from_names", k.context, uintptr(unsafe.Pointer(&names)), 0)
+	runtime.KeepAlive(keep)
+	if layout == 0 {
+		return fmt.Errorf("there is no such keyboard layout: %v", m)
+	}
+	state := k.call("xkb_state_new", layout)
 	const textV1 = 1
 	text := k.call("xkb_keymap_get_as_string", layout, textV1)
-	if k.state == 0 || text == 0 {
-		return nil, fmt.Errorf("the keyboard layout cannot be used")
+	if state == 0 || text == 0 {
+		return fmt.Errorf("the keyboard layout cannot be used")
 	}
 	data := []byte(dl.GoString(text) + "\x00")
-	k.size = uint32(len(data))
-	k.file, err = sealed("keyboard", data)
-	return k, err
+	file, err := sealed("keyboard", data)
+	if err != nil {
+		return err
+	}
+	if k.file != nil {
+		k.file.Close()
+		k.call("xkb_state_unref", k.state)
+		k.call("xkb_keymap_unref", k.layout)
+	}
+	k.layout, k.state, k.file, k.size = layout, state, file, uint32(len(data))
+	return nil
 }
 
 func (k *keyboard) call(name string, args ...uintptr) uintptr {
@@ -74,6 +109,11 @@ func (k *keyboard) press(code uint32, pressed bool) bool {
 		k.down = slices.DeleteFunc(k.down, func(c uint32) bool { return c == code })
 	}
 	k.call("xkb_state_update_key", k.state, uintptr(code+8), way)
+	return k.look()
+}
+
+// look takes note of Shift, the layout and the like, and says whether they are different.
+func (k *keyboard) look() bool {
 	before := k.mods
 	for i, part := range []uintptr{1, 2, 4} {
 		k.mods[i] = uint32(k.call("xkb_state_serialize_mods", k.state, part))
@@ -95,8 +135,7 @@ func (d *Desk) SetKeys(rate, delay int, numLock bool) {
 	if on := d.Lights()&1 != 0; on != numLock {
 		k.press(numLockKey, true)
 		k.press(numLockKey, false)
-		n := d.Server.Serial()
-		k.tell(func(o *wire.Object) { o.Send("modifiers", n, k.mods[0], k.mods[1], k.mods[2], k.mods[3]) })
+		d.sendMods()
 	}
 }
 
@@ -118,15 +157,20 @@ func (d *Desk) newKeys(o *wire.Object) {
 	k := d.keys
 	k.objects = append(k.objects, o)
 	o.Gone = func() { k.objects = without(k.objects, o) }
-	o.Send("keymap", uint32(wayland.WlKeyboardKeymapFormatXkbV1), wayland.FD(int(k.file.Fd())), k.size)
-	o.Send("repeat_info", k.rate[0], k.rate[1])
+	k.describe(o)
 	if k.focus != nil && k.focus.object.Client == o.Client {
 		k.enter(o)
 	}
 }
 
+// describe tells an app about the layout.
+func (k *keyboard) describe(o *wire.Object) {
+	o.Send("keymap", uint32(wayland.WlKeyboardKeymapFormatXkbV1), wayland.FD(int(k.file.Fd())), k.size)
+	o.Send("repeat_info", k.rate[0], k.rate[1])
+}
+
 func (k *keyboard) enter(o *wire.Object) {
-	o.Send("enter", k.entered, k.focus.object, numbers(k.down...))
+	o.Send("enter", k.entered, k.focus.object, numbers(k.told...))
 	o.Send("modifiers", k.entered, k.mods[0], k.mods[1], k.mods[2], k.mods[3])
 }
 
@@ -148,24 +192,61 @@ func (d *Desk) focusKeys(s *Surface) {
 		return
 	}
 	defer d.hold()
+	d.leaveFields()
 	n := d.Server.Serial()
 	k.tell(func(o *wire.Object) { o.Send("leave", n, k.focus.object) })
 	from := k.focus
-	k.focus, k.entered = s, d.Server.Serial()
+	k.focus, k.entered, k.told = s, d.Server.Serial(), slices.Clone(k.down)
 	if s != nil && (from == nil || from.object.Client != s.object.Client) {
 		d.offerFocused(&d.copies)
 		d.offerFocused(&d.marks)
 	}
 	k.tell(k.enter)
+	d.enterFields(s)
+}
+
+// sendMods tells who gets the keys which of Shift, Ctrl and the like are held.
+func (d *Desk) sendMods() {
+	k, n := d.keys, d.Server.Serial()
+	say := func(o *wire.Object) { o.Send("modifiers", n, k.mods[0], k.mods[1], k.mods[2], k.mods[3]) }
+	if to := d.grabbed(); len(to) > 0 {
+		for _, o := range to {
+			say(o)
+		}
+		return
+	}
+	k.tell(say)
+}
+
+// sendKey gives a key to the app, unless it knows already.
+func (d *Desk) sendKey(time, code uint32, pressed bool) {
+	k := d.keys
+	i, state := slices.Index(k.told, code), uint32(wayland.WlKeyboardKeyStateReleased)
+	if pressed == (i >= 0) {
+		return
+	}
+	if pressed {
+		state, k.told = wayland.WlKeyboardKeyStatePressed, append(k.told, code)
+	} else {
+		k.told = slices.Delete(k.told, i, i+1)
+	}
+	n := d.Server.Serial()
+	k.tell(func(o *wire.Object) { o.Send("key", n, time, code, state) })
 }
 
 // Key presses or releases a key.
 func (d *Desk) Key(time, code uint32, pressed bool) {
 	k := d.keys
+	if i := slices.Index(k.ours, code); i >= 0 { // it was held for a shortcut
+		if !pressed {
+			k.ours = slices.Delete(k.ours, i, i+1)
+		}
+		return
+	}
 	if pressed == slices.Contains(k.down, code) {
 		return
 	}
-	if d.shortcut(code, pressed) {
+	if pressed && (d.switches(code) || d.shortcut(code)) {
 		return
 	}
 	const escape = 1
@@ -180,11 +261,7 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 			}
 		}()
 	}
-	changed, n := k.press(code, pressed), d.Server.Serial()
-	state := uint32(wayland.WlKeyboardKeyStateReleased)
-	if pressed {
-		state = wayland.WlKeyboardKeyStatePressed
-	}
+	changed := k.press(code, pressed)
 	defer func() {
 		if d.armed && !pressed && !k.holds(modCtrl|modAlt|modSuper) {
 			d.armed = false
@@ -193,12 +270,20 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 			}
 		}
 	}()
-	k.tell(func(o *wire.Object) {
+	to := d.grabbed()
+	if len(to) == 0 || !pressed { // a key that went down for the app goes up for it too
+		d.sendKey(time, code, pressed)
+	}
+	n, state := d.Server.Serial(), uint32(wayland.WlKeyboardKeyStateReleased)
+	if pressed {
+		state = wayland.WlKeyboardKeyStatePressed
+	}
+	for _, o := range to {
 		o.Send("key", n, time, code, state)
-		if changed {
-			o.Send("modifiers", n, k.mods[0], k.mods[1], k.mods[2], k.mods[3])
-		}
-	})
+	}
+	if changed {
+		d.sendMods()
+	}
 }
 
 // Away lets go of all keys and buttons: another console is in front.

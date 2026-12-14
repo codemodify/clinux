@@ -645,3 +645,78 @@ const (
 const (
 	ExtImageCopyCaptureCursorSessionV1ErrorDuplicateSession = 1
 )
+
+// input_method_unstable_v1, whose notice is:
+//
+//	Copyright © 2012, 2013 Intel Corporation
+//
+//	Permission is hereby granted, free of charge, to any person obtaining a
+//	copy of this software and associated documentation files (the "Software"),
+//	to deal in the Software without restriction, including without limitation
+//	the rights to use, copy, modify, merge, publish, distribute, sublicense,
+//	and/or sell copies of the Software, and to permit persons to whom the
+//	Software is furnished to do so, subject to the following conditions:
+//
+//	The above copyright notice and this permission notice (including the next
+//	paragraph) shall be included in all copies or substantial portions of the
+//	Software.
+//
+//	THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//	IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//	FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+//	THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//	LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//	FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+//	DEALINGS IN THE SOFTWARE.
+func init() {
+	add(&wayland.Interface{Name: "zwp_input_method_context_v1", Version: 1,
+		Requests: []wayland.Message{
+			{Name: "destroy", Since: 1, Destructor: true, Args: []wayland.Arg{}},
+			{Name: "commit_string", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "text", Type: wayland.ArgString, Interface: "", Nullable: false}}},
+			{Name: "preedit_string", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "text", Type: wayland.ArgString, Interface: "", Nullable: false}, {Name: "commit", Type: wayland.ArgString, Interface: "", Nullable: false}}},
+			{Name: "preedit_styling", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "index", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "length", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "style", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "preedit_cursor", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "index", Type: wayland.ArgInt, Interface: "", Nullable: false}}},
+			{Name: "delete_surrounding_text", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "index", Type: wayland.ArgInt, Interface: "", Nullable: false}, {Name: "length", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "cursor_position", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "index", Type: wayland.ArgInt, Interface: "", Nullable: false}, {Name: "anchor", Type: wayland.ArgInt, Interface: "", Nullable: false}}},
+			{Name: "modifiers_map", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "map", Type: wayland.ArgArray, Interface: "", Nullable: false}}},
+			{Name: "keysym", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "time", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "sym", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "state", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "modifiers", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "grab_keyboard", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "keyboard", Type: wayland.ArgNewID, Interface: "wl_keyboard", Nullable: false}}},
+			{Name: "key", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "time", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "key", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "state", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "modifiers", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "mods_depressed", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "mods_latched", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "mods_locked", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "group", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "language", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "language", Type: wayland.ArgString, Interface: "", Nullable: false}}},
+			{Name: "text_direction", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "direction", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+		},
+		Events: []wayland.Message{
+			{Name: "surrounding_text", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "text", Type: wayland.ArgString, Interface: "", Nullable: false}, {Name: "cursor", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "anchor", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "reset", Since: 1, Destructor: false, Args: []wayland.Arg{}},
+			{Name: "content_type", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "hint", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "purpose", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "invoke_action", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "button", Type: wayland.ArgUint, Interface: "", Nullable: false}, {Name: "index", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "commit_state", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "serial", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "preferred_language", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "language", Type: wayland.ArgString, Interface: "", Nullable: false}}},
+		},
+	})
+	add(&wayland.Interface{Name: "zwp_input_method_v1", Version: 1,
+		Requests: []wayland.Message{},
+		Events: []wayland.Message{
+			{Name: "activate", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "id", Type: wayland.ArgNewID, Interface: "zwp_input_method_context_v1", Nullable: false}}},
+			{Name: "deactivate", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "context", Type: wayland.ArgObject, Interface: "zwp_input_method_context_v1", Nullable: false}}},
+		},
+	})
+	add(&wayland.Interface{Name: "zwp_input_panel_v1", Version: 1,
+		Requests: []wayland.Message{
+			{Name: "get_input_panel_surface", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "id", Type: wayland.ArgNewID, Interface: "zwp_input_panel_surface_v1", Nullable: false}, {Name: "surface", Type: wayland.ArgObject, Interface: "wl_surface", Nullable: false}}},
+		},
+		Events: []wayland.Message{},
+	})
+	add(&wayland.Interface{Name: "zwp_input_panel_surface_v1", Version: 1,
+		Requests: []wayland.Message{
+			{Name: "set_toplevel", Since: 1, Destructor: false, Args: []wayland.Arg{{Name: "output", Type: wayland.ArgObject, Interface: "wl_output", Nullable: false}, {Name: "position", Type: wayland.ArgUint, Interface: "", Nullable: false}}},
+			{Name: "set_overlay_panel", Since: 1, Destructor: false, Args: []wayland.Arg{}},
+		},
+		Events: []wayland.Message{},
+	})
+}
+
+const (
+	ZwpInputPanelSurfaceV1PositionCenterBottom = 0
+)

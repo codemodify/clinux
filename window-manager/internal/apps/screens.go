@@ -237,6 +237,12 @@ func (d *Desk) home(s *Surface) *Screen {
 			return on
 		}
 	}
+	if _, ok := top.role.(*panel); ok {
+		if at, shown := d.anchor(); shown {
+			_, _, on := d.nearest(float64(at.Min.X), float64(at.Min.Y))
+			return on
+		}
+	}
 	if sh, ok := top.role.(*shell); ok {
 		for sh.menu != nil {
 			sh = sh.menu.parent
@@ -296,6 +302,12 @@ func (d *Desk) rescreen() {
 				}
 			} else if x, ok := top.role.(*lockSurface); ok && x.screen() != nil {
 				on = append(on, x.screen())
+			} else if _, ok := top.role.(*panel); ok {
+				if at, shown := d.position(s); shown {
+					if o := d.screenWith(image.Rectangle{Min: at, Max: at.Add(s.size)}); o != nil {
+						on = append(on, o)
+					}
+				}
 			}
 		}
 		if slices.Equal(on, s.on) {

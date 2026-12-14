@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/codemodify/codalinux/window-manager/internal/language"
 )
 
 // Screen is how a screen is set up, in the form that system-config has too.
@@ -32,6 +34,8 @@ type Input struct {
 	RepeatRate  int     `json:"repeat_rate"`
 	RepeatDelay int     `json:"repeat_delay"`
 	NumLock     bool    `json:"num_lock"`
+	// Languages can be typed in besides those of the machine's keyboard.
+	Languages []string `json:"languages,omitempty"`
 }
 
 // Usual is how they behave until something else is wanted.
@@ -73,6 +77,14 @@ func (w Wanted) Check() error {
 		}
 		if i.RepeatRate < 0 || i.RepeatRate > 1000 || i.RepeatDelay < 0 || i.RepeatDelay > 60000 {
 			return fmt.Errorf("keys repeating %d times a second after %d ms", i.RepeatRate, i.RepeatDelay)
+		}
+		if len(i.Languages) > 100 {
+			return fmt.Errorf("%d languages", len(i.Languages))
+		}
+		for _, l := range i.Languages {
+			if !language.Valid(l) {
+				return fmt.Errorf("%q is no language", l)
+			}
 		}
 	}
 	if i := w.Idle; i != nil && (i.Lock < 0 || i.Dark < 0 || i.Lock > 1e6 || i.Dark > 1e6) {

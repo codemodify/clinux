@@ -20,6 +20,7 @@ type rawApp struct {
 	conn  *net.UnixConn
 	faces map[uint32]*wayland.Interface
 	next  uint32
+	made  uint32   // the last object that the display has made
 	said  []string // the events, as "interface.event values"
 	at    map[string][2]uint32
 	rest  []byte
@@ -28,11 +29,13 @@ type rawApp struct {
 func (r *running) raw(t testing.TB) *rawApp { return r.rawOn(t, r.dial(t)) }
 
 // trusted is a program that the display has started itself.
-func (r *running) trusted(t testing.TB) *rawApp {
+func (r *running) trusted(t testing.TB) *rawApp { return r.rawOn(t, r.open(t)) }
+
+func (r *running) open(t testing.TB) *net.UnixConn {
 	var f *os.File
 	r.do(func() { f = must(r.Server.Open()) })
 	defer f.Close()
-	return r.rawOn(t, must(net.FileConn(f)).(*net.UnixConn))
+	return must(net.FileConn(f)).(*net.UnixConn)
 }
 
 func (r *running) rawOn(t testing.TB, conn *net.UnixConn) *rawApp {
@@ -147,6 +150,10 @@ func (a *rawApp) event(id uint32, code int, body []byte) {
 	var words []string
 	var numbers []uint32
 	for _, arg := range m.Args {
+		if arg.Type == wayland.ArgNewID {
+			a.made = binary.LittleEndian.Uint32(body)
+			a.faces[a.made] = protocols.Named(arg.Interface)
+		}
 		switch arg.Type {
 		case wayland.ArgFD:
 		case wayland.ArgString, wayland.ArgArray:

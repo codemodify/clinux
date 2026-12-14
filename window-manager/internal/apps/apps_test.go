@@ -319,10 +319,15 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 	globals := []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"}
 	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1", "wp_fractional_scale_manager_v1", "zxdg_output_manager_v1",
 		"wp_presentation", "zwp_idle_inhibit_manager_v1", "ext_idle_notifier_v1", "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1",
-		"wp_single_pixel_buffer_manager_v1", "org_kde_kwin_server_decoration_manager"}
+		"wp_single_pixel_buffer_manager_v1", "org_kde_kwin_server_decoration_manager", "zwp_text_input_manager_v3"}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
-		c := r.dial(t)
+		c, others := r.dial(t), others
+		if random.Intn(3) == 0 { // an input method
+			c.Close()
+			c = r.open(t)
+			others = append(others[:len(others):len(others)], "zwp_input_method_v1", "zwp_input_panel_v1")
+		}
 		c.SetDeadline(time.Now().Add(10 * time.Second))
 		objects, next := map[uint32]string{1: "wl_display", 2: "wl_registry"}, uint32(3)
 		send := func(id uint32, code int, m wayland.Message, values []wayland.Value) bool {

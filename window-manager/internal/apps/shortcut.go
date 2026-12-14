@@ -44,15 +44,8 @@ func (k *keyboard) names(code uint32) []string {
 }
 
 // shortcut carries out a key that is one, and keeps it from the app.
-func (d *Desk) shortcut(code uint32, pressed bool) bool {
+func (d *Desk) shortcut(code uint32) bool {
 	k := d.keys
-	if !pressed {
-		i := slices.Index(k.ours, code)
-		if i >= 0 {
-			k.ours = slices.Delete(k.ours, i, i+1)
-		}
-		return i >= 0
-	}
 	if d.Report == nil || len(d.shortcuts) == 0 || d.lock != nil {
 		return false
 	}

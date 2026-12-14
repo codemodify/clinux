@@ -51,6 +51,13 @@ func (d *Desk) find(p image.Point) spot {
 	if d.lock != nil {
 		return spot{surface: d.lockAt(p)}
 	}
+	for _, x := range d.method.panels {
+		if at, ok := x.place(); ok {
+			if s, _ := x.surface.at(p.Sub(at)); s != nil {
+				return spot{surface: s}
+			}
+		}
+	}
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		w := d.windows[i]
 		if !w.visible {
@@ -190,6 +197,11 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 	if d.lock != nil {
 		return
 	}
+	part := func(s *Surface, at image.Point) {
+		if s.behind != nil {
+			fn(s.behind.bounds().Add(at).Intersect(image.Rectangle{Min: at, Max: at.Add(s.size)}))
+		}
+	}
 	for _, w := range d.windows {
 		if !w.visible {
 			continue
@@ -201,12 +213,9 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 			}
 			fn(f)
 		}
-		w.each(func(s *Surface, at image.Point) {
-			if s.behind != nil {
-				fn(s.behind.bounds().Add(at).Intersect(image.Rectangle{Min: at, Max: at.Add(s.size)}))
-			}
-		})
+		w.each(part)
 	}
+	d.eachPanel(part)
 	if d.choice != nil {
 		fn(d.choice.area)
 	}
@@ -291,6 +300,7 @@ func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 		back(c)
 	}
 	d.drawWindows(c, area)
+	d.eachPanel(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	d.DrawPointer(c)
 }
 

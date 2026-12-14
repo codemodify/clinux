@@ -26,13 +26,14 @@ type Event struct {
 	File         *os.File
 }
 
-// Ask is something logind wants of the session.
+// Ask is something logind wants of the session, or has changed.
 type Ask int
 
 const (
 	Lock  Ask = iota
 	Sleep     // the machine is about to sleep, and waits while the file of Delay is open
 	Wake
+	Layout // is not of logind: the machine has another keyboard layout now
 )
 
 type Seat struct {
@@ -94,6 +95,15 @@ func (s *Seat) open(ctx context.Context) error {
 			s.Asks <- map[bool]Ask{true: Sleep, false: Wake}[sleep]
 		}
 	}, dbus.Match{Sender: login, Interface: login + ".Manager", Path: "/org/freedesktop/login1"})
+	if err != nil {
+		return err
+	}
+	const locale = "org.freedesktop.locale1"
+	_, err = s.conn.SubscribeFunc(ctx, func(m *dbus.Message) {
+		if m.Member == "PropertiesChanged" {
+			s.Asks <- Layout
+		}
+	}, dbus.Match{Sender: locale, Interface: "org.freedesktop.DBus.Properties", Path: "/org/freedesktop/locale1"})
 	if err != nil {
 		return err
 	}

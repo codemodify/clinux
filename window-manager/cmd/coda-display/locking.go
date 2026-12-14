@@ -158,6 +158,8 @@ func (d *display) wanted(a seat.Ask) {
 	switch a {
 	case seat.Lock:
 		d.lock()
+	case seat.Layout:
+		d.applyLanguages()
 	case seat.Sleep:
 		d.lock()
 		d.sleeping = true
