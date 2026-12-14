@@ -26,12 +26,23 @@ type Event struct {
 	File         *os.File
 }
 
+// Ask is something logind wants of the session.
+type Ask int
+
+const (
+	Lock  Ask = iota
+	Sleep     // the machine is about to sleep, and waits while the file of Delay is open
+	Wake
+)
+
 type Seat struct {
 	conn    *dbus.Conn
 	session dbus.Object
 	seat    dbus.Object
 	// Events are devices coming and going after Open.
 	Events chan Event
+	// Asks are what logind wants of the session.
+	Asks chan Ask
 
 	mu    sync.Mutex
 	taken map[[2]uint32]bool
@@ -51,7 +62,7 @@ func Open() (*Seat, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Seat{conn: conn, Events: make(chan Event, 64), taken: map[[2]uint32]bool{}}
+	s := &Seat{conn: conn, Events: make(chan Event, 64), Asks: make(chan Ask, 16), taken: map[[2]uint32]bool{}}
 	if err := s.open(ctx); err != nil {
 		conn.Close()
 		return nil, err
@@ -77,6 +88,15 @@ func (s *Seat) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	_, err = s.conn.SubscribeFunc(ctx, func(m *dbus.Message) {
+		sleep := false
+		if m.Member == "PrepareForSleep" && m.Store(&sleep) == nil {
+			s.Asks <- map[bool]Ask{true: Sleep, false: Wake}[sleep]
+		}
+	}, dbus.Match{Sender: login, Interface: login + ".Manager", Path: "/org/freedesktop/login1"})
+	if err != nil {
+		return err
+	}
 	if err := call(s.session, session+"TakeControl", false).Err; err != nil {
 		return fmt.Errorf("take control of the session: %w", err)
 	}
@@ -89,6 +109,8 @@ func (s *Seat) open(ctx context.Context) error {
 func (s *Seat) signal(m *dbus.Message) {
 	var major, minor uint32
 	switch m.Member {
+	case "Lock":
+		s.Asks <- Lock
 	case "PauseDevice":
 		var kind string
 		if m.Store(&major, &minor, &kind) != nil {
@@ -145,6 +167,16 @@ func (s *Seat) Return(major, minor uint32) error {
 	}
 	return call(s.session, session+"ReleaseDevice", major, minor).Err
 }
+
+// Delay makes the machine wait a little before it sleeps, until the file is closed.
+func (s *Seat) Delay(why string) (*os.File, error) {
+	var file *os.File
+	err := call(s.conn.Object(login, "/org/freedesktop/login1"), login+".Manager.Inhibit", "sleep", "CodaLinux", why, "delay").Store(&file)
+	return file, err
+}
+
+// Locked tells logind, and those who ask it, whether the screens are locked.
+func (s *Seat) Locked(yes bool) error { return call(s.session, session+"SetLockedHint", yes).Err }
 
 // Switch brings another console to the front.
 func (s *Seat) Switch(console uint32) error {

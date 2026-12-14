@@ -10,12 +10,13 @@ import (
 type rest struct {
 	touched time.Time // the last key, click or movement
 	kept    time.Time // the last moment an app kept the screen on
-	waits   map[*wire.Object]*wait
+	waits   map[*wait]bool
 	keeps   map[*wire.Object]*Surface // what keeps the screen on while it is seen
 }
 
 // wait is a program's wish to hear when nobody was there for a while.
 type wait struct {
+	say    func(idle bool)
 	after  time.Duration
 	always bool // a film that plays is no reason to wait longer
 	told   bool
@@ -27,9 +28,20 @@ func (d *Desk) bindRest(o *wire.Object) {
 			return
 		}
 		made := r.Made(0)
-		d.rest.waits[made] = &wait{after: max(time.Duration(r.Uint(1))*time.Millisecond, time.Millisecond), always: r.Name == "get_input_idle_notification"}
-		made.Gone = func() { delete(d.rest.waits, made) }
+		made.Gone = d.wait(&wait{after: max(time.Duration(r.Uint(1))*time.Millisecond, time.Millisecond), always: r.Name == "get_input_idle_notification",
+			say: func(idle bool) { made.Send(map[bool]string{true: "idled", false: "resumed"}[idle]) }})
 	}
+}
+
+func (d *Desk) wait(w *wait) (end func()) {
+	d.rest.waits[w] = true
+	return func() { delete(d.rest.waits, w) }
+}
+
+// WhenIdle calls say when nobody was there for a while, and again when somebody is. A
+// film that plays counts as somebody. end ends that.
+func (d *Desk) WhenIdle(after time.Duration, say func(idle bool)) (end func()) {
+	return d.wait(&wait{after: after, say: say})
 }
 
 func (d *Desk) bindKeeps(o *wire.Object) {
@@ -56,10 +68,10 @@ func (d *Desk) Kept() bool {
 // Touched says that somebody used the keyboard or the mouse.
 func (d *Desk) Touched(now time.Time) {
 	d.rest.touched = now
-	for o, w := range d.rest.waits {
+	for w := range d.rest.waits {
 		if w.told {
 			w.told = false
-			o.Send("resumed")
+			w.say(false)
 		}
 	}
 }
@@ -71,7 +83,7 @@ func (d *Desk) Rest(now time.Time) time.Duration {
 		d.rest.kept = now
 	}
 	var next time.Duration
-	for o, w := range d.rest.waits {
+	for w := range d.rest.waits {
 		if w.told {
 			continue
 		}
@@ -82,7 +94,7 @@ func (d *Desk) Rest(now time.Time) time.Duration {
 		left := w.after - now.Sub(since)
 		if left <= 0 {
 			w.told = true
-			o.Send("idled")
+			w.say(true)
 		} else if next == 0 || left < next {
 			next = left
 		}

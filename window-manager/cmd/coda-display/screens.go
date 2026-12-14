@@ -63,7 +63,7 @@ func (d *display) openCard() error {
 
 // setup looks which screens are connected, and sets them up as their owner wants.
 func (d *display) setup() {
-	if !d.active {
+	if !d.active || d.dark {
 		d.stale = true // once the screens are ours again
 		return
 	}
@@ -189,7 +189,7 @@ func (d *display) refuse(s *kms.Screen) {
 
 // paint shows on every screen what has changed there.
 func (d *display) paint() {
-	if !d.active {
+	if !d.active || d.dark {
 		return
 	}
 	for _, r := range d.desk.TakeDamage() {
@@ -221,7 +221,7 @@ func (d *display) paint() {
 			return
 		case drawn:
 			d.desk.Painted(s.is)
-		case !s.waiting && !s.pacing && d.desk.Waiting(s.is):
+		case !s.waiting && !s.pacing && len(s.damage) == 0 && d.desk.Waiting(s.is):
 			// Apps that only want to know when the next picture is shown are told at
 			// the pace of the screen, without one.
 			d.desk.Painted(s.is)

@@ -23,6 +23,7 @@ type running struct {
 	*Desk
 	folder string
 	orders chan func()
+	still  bool // nothing is painted
 }
 
 func start(t testing.TB) *running { return startWith(t, nil) }
@@ -35,7 +36,7 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 	if err != nil {
 		t.Skip(err) // no libxkbcommon here
 	}
-	r := &running{d, folder, make(chan func())}
+	r := &running{Desk: d, folder: folder, orders: make(chan func())}
 	end := make(chan struct{})
 	var reports []link.Report
 	if logic != nil {
@@ -59,9 +60,9 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 				d.Apply(logic.Handle(report))
 			}
 			d.TellDrag()
-			d.TakeDamage()
+			changed := len(d.TakeDamage()) > 0
 			for _, s := range d.screens {
-				if d.Waiting(s) {
+				if !r.still && (changed || d.Waiting(s)) {
 					d.Painted(s)
 					d.Shown(s, 1000, true)
 				}
@@ -484,6 +485,13 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 					r.Move(1, random.Float64()*400-200, random.Float64()*400-200, 1, 1)
 					if random.Intn(3) == 0 {
 						r.Touched(time.Now())
+					}
+					if random.Intn(20) == 0 {
+						if r.Lock(); random.Intn(2) == 0 {
+							r.unlock()
+						}
+					} else if r.lock != nil && random.Intn(3) == 0 {
+						r.unlock()
 					}
 					r.Rest(time.Now().Add(time.Duration(random.Intn(5000)) * time.Second))
 					r.Button(1, 272, random.Intn(2) == 0)

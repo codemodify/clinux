@@ -288,8 +288,16 @@ func (s *Surface) apply(c change) {
 	d.rescale(s)
 	s.size = s.measure()
 	s.solid = s.drawn() && (s.plain || s.opaque != nil && s.opaque.full(image.Rectangle{Max: s.size}))
-	if s.size != before {
+	if now := s.size; now != before {
 		defer d.rescreen()
+		if top, _ := s.top(); top.role != nil { // the frame around it changes too
+			if sh, ok := top.role.(*shell); ok {
+				s.size = before
+				d.damageShell(sh)
+				s.size = now
+				d.damageShell(sh)
+			}
+		}
 	}
 	if s.size != before || c.scale != 0 || c.source != nil {
 		c.damage = []image.Rectangle{{Max: image.Pt(max(before.X, s.size.X), max(before.Y, s.size.Y))}}

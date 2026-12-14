@@ -33,8 +33,14 @@ type Global struct {
 	Version   uint32
 	Bind      func(o *Object)
 
-	gone bool
+	gone    bool
+	trusted bool
 }
+
+// Trust keeps the global from all but programs started with Open.
+func (g *Global) Trust() { g.trusted = true }
+
+func (g *Global) there(c *Client) bool { return !g.gone && (c.trusted || !g.trusted) }
 
 type Server struct {
 	// Name is what apps find in WAYLAND_DISPLAY.
@@ -145,14 +151,41 @@ func (s *Server) accept() {
 			log.Printf("apps: %v", err)
 			continue
 		}
-		c := &Client{Server: s, conn: conn, objects: map[uint32]*Object{}, nextID: firstServerID, read: make(chan struct{})}
-		c.wake = sync.NewCond(&c.mu)
-		display := &Object{Client: c, ID: 1, Interface: protocols.Named("wl_display"), Version: 1, Handle: c.display}
-		c.objects[1] = display
+		c := s.client(conn)
 		s.Packets <- Packet{client: c, new: true}
 		go c.receive()
 		go c.transmit()
 	}
+}
+
+func (s *Server) client(conn *net.UnixConn) *Client {
+	c := &Client{Server: s, conn: conn, objects: map[uint32]*Object{}, nextID: firstServerID, read: make(chan struct{})}
+	c.wake = sync.NewCond(&c.mu)
+	c.objects[1] = &Object{Client: c, ID: 1, Interface: protocols.Named("wl_display"), Version: 1, Handle: c.display}
+	return c
+}
+
+// Open connects one program that may use what others do not get, such as the one that
+// locks the screen. It finds its end in WAYLAND_SOCKET. The caller closes the file once
+// the program has it. Open is called from the loop.
+func (s *Server) Open() (*os.File, error) {
+	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	ours, theirs := os.NewFile(uintptr(pair[0]), "app"), os.NewFile(uintptr(pair[1]), "display")
+	conn, err := net.FileConn(ours)
+	ours.Close()
+	if err != nil {
+		theirs.Close()
+		return nil, err
+	}
+	c := s.client(conn.(*net.UnixConn))
+	c.trusted = true
+	s.clients[c] = true
+	go c.receive()
+	go c.transmit()
+	return theirs, nil
 }
 
 // Packet is what an app sent in one go.
@@ -177,6 +210,7 @@ type Client struct {
 	registries []*Object
 	read       chan struct{} // the reader may use its buffer again
 	ended      bool
+	trusted    bool
 
 	out    []byte // since the last Flush
 	outFDs []int
@@ -430,7 +464,7 @@ func (c *Client) display(r *Request) {
 		registry.Handle = c.bind
 		c.registries = append(c.registries, registry)
 		for i, g := range c.Server.globals {
-			if g.gone {
+			if !g.there(c) {
 				continue
 			}
 			registry.Send("global", uint32(i+1), g.Interface, g.Version)
@@ -445,7 +479,9 @@ func (c *Client) bind(r *Request) {
 		c.objects[1].Error(invalidObject, "there is no global %d of kind %s version %d", n+1, o.Interface.Name, o.Version)
 		return
 	}
-	if g := c.Server.globals[n]; !g.gone { // else the app has not heard yet
+	if g := c.Server.globals[n]; g.trusted && !c.trusted {
+		c.objects[1].Error(invalidObject, "there is no global %d for this app", n+1)
+	} else if !g.gone { // else the app has not heard yet
 		g.Bind(o)
 	}
 }

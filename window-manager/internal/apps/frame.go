@@ -48,6 +48,9 @@ type spot struct {
 
 // find says what is at a place of the screen.
 func (d *Desk) find(p image.Point) spot {
+	if d.lock != nil {
+		return spot{surface: d.lockAt(p)}
+	}
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		w := d.windows[i]
 		if !w.visible {
@@ -184,6 +187,9 @@ func (w *Window) seen() bool { return w.ours && !w.surface.solid }
 
 // blurred are the parts of the screen that are drawn blurred, from bottom to top.
 func (d *Desk) blurred(fn func(image.Rectangle)) {
+	if d.lock != nil {
+		return
+	}
 	for _, w := range d.windows {
 		if !w.visible {
 			continue
@@ -276,6 +282,11 @@ func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	c.Save()
 	defer c.Restore()
 	c.Transform(on.matrix())
+	if d.lock != nil {
+		d.drawLock(c, on, area)
+		d.DrawPointer(c)
+		return
+	}
 	if d.lowest(area) < 0 {
 		back(c)
 	}

@@ -37,11 +37,21 @@ type Input struct {
 // Usual is how they behave until something else is wanted.
 var Usual = Input{PadTap: true, PadNatural: true, PadQuiet: true, RepeatRate: 25, RepeatDelay: 600}
 
+// Idle is what happens when nobody touches the machine, in minutes; 0 is never.
+type Idle struct {
+	Lock int `json:"lock"`
+	Dark int `json:"dark"`
+}
+
+// UsualIdle holds until something else is wanted.
+var UsualIdle = Idle{Lock: 10, Dark: 15}
+
 // Wanted is what the owner has set. Screens are named by "desc:" and their model, or by
 // their socket.
 type Wanted struct {
 	Screens map[string]Screen `json:"screens,omitempty"`
 	Input   *Input            `json:"input,omitempty"`
+	Idle    *Idle             `json:"idle,omitempty"`
 }
 
 // Check says what cannot be meant.
@@ -64,6 +74,9 @@ func (w Wanted) Check() error {
 		if i.RepeatRate < 0 || i.RepeatRate > 1000 || i.RepeatDelay < 0 || i.RepeatDelay > 60000 {
 			return fmt.Errorf("keys repeating %d times a second after %d ms", i.RepeatRate, i.RepeatDelay)
 		}
+	}
+	if i := w.Idle; i != nil && (i.Lock < 0 || i.Dark < 0 || i.Lock > 1e6 || i.Dark > 1e6) {
+		return fmt.Errorf("locking after %d minutes, dark after %d", i.Lock, i.Dark)
 	}
 	return nil
 }

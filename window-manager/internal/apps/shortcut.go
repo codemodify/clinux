@@ -53,7 +53,7 @@ func (d *Desk) shortcut(code uint32, pressed bool) bool {
 		}
 		return i >= 0
 	}
-	if d.Report == nil || len(d.shortcuts) == 0 {
+	if d.Report == nil || len(d.shortcuts) == 0 || d.lock != nil {
 		return false
 	}
 	held, prefix := k.mods[0]|k.mods[1], ""

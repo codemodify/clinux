@@ -47,6 +47,7 @@ type display struct {
 	lights    int
 
 	lastX, lastY float64 // of a tablet
+	locking
 
 	desk      *apps.Desk
 	logic     *logic
@@ -59,17 +60,18 @@ type display struct {
 func main() {
 	log.SetFlags(0)
 	wallpaper := flag.String("wallpaper", "/usr/share/backgrounds/codalinux/default.png", "picture `file` behind everything")
+	locker := flag.String("lock", "coda-hyprlock", "`program` that asks for the password when the screens are locked")
 	flag.Parse()
 	// The graphics driver belongs to the thread that started it.
 	runtime.LockOSThread()
 	// Each pixel painted once, not four times: what we draw ourselves is smooth anyway.
 	os.Setenv(paint2d.EnvPaintMSAA, "0")
-	if err := run(*wallpaper, flag.Args()); err != nil {
+	if err := run(*wallpaper, *locker, flag.Args()); err != nil {
 		log.Fatalf("coda-display: %v", err)
 	}
 }
 
-func run(wallpaper string, first []string) error {
+func run(wallpaper, locker string, first []string) error {
 	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
@@ -113,6 +115,7 @@ func run(wallpaper string, first []string) error {
 	}
 	defer d.input.Close()
 	d.applyInput()
+	d.prepareLock(locker)
 	requests := make(chan request)
 	if l, err := listen(folder, requests); err != nil {
 		log.Printf("settings cannot be changed: %v", err)
@@ -151,11 +154,12 @@ func run(wallpaper string, first []string) error {
 	}
 	rest := time.NewTimer(time.Hour)
 	for !d.quit {
-		if d.active && d.stale {
+		if d.active && d.stale && !d.dark {
 			d.setup()
 		}
 		d.paint()
 		d.logic.tick(d.desk)
+		d.readyToSleep()
 		if next := d.desk.Rest(time.Now()); next > 0 {
 			rest.Reset(next)
 		} else {
@@ -175,6 +179,12 @@ func run(wallpaper string, first []string) error {
 		case <-d.logic.timer.C:
 			d.logic.late(d.desk)
 		case <-rest.C:
+		case a := <-d.seat.Asks:
+			d.wanted(a)
+		case <-d.lockerEnded:
+			d.lockerOver()
+		case <-d.lockTimer.C:
+			d.lockLater()
 		case s := <-d.paces:
 			s.pacing = false
 			if !s.waiting {

@@ -217,7 +217,9 @@ func (d *Desk) Away() {
 	}
 	d.armed, d.pressed = false, spot{}
 	d.endDrag()
-	d.focusKeys(focus)
+	if focus != nil && focus.object.Alive() {
+		d.focusKeys(focus)
+	}
 	d.point.held, d.point.lost = 0, false
 	d.locate(d.point.time)
 }

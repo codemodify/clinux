@@ -156,6 +156,13 @@ func (d *Desk) SetScreens(list []*Screen) {
 	for _, x := range d.placed {
 		x.tell()
 	}
+	if d.lock != nil {
+		clear(d.lock.painted)
+		clear(d.lock.seen)
+		for x := range d.lock.surfaces {
+			x.configure()
+		}
+	}
 	if d.Report != nil {
 		d.Report(link.Report{Screens: d.about()})
 	} else {
@@ -225,6 +232,11 @@ func (d *Desk) used() *Screen {
 // home is the screen a surface is drawn for.
 func (d *Desk) home(s *Surface) *Screen {
 	top, _ := s.top()
+	if x, ok := top.role.(*lockSurface); ok {
+		if on := x.screen(); on != nil {
+			return on
+		}
+	}
 	if sh, ok := top.role.(*shell); ok {
 		for sh.menu != nil {
 			sh = sh.menu.parent
@@ -282,6 +294,8 @@ func (d *Desk) rescreen() {
 						on = append(on, o)
 					}
 				}
+			} else if x, ok := top.role.(*lockSurface); ok && x.screen() != nil {
+				on = append(on, x.screen())
 			}
 		}
 		if slices.Equal(on, s.on) {
@@ -386,6 +400,9 @@ func (d *Desk) Waiting(on *Screen) bool {
 // not draw.
 func (d *Desk) draws(s *Surface, on *Screen) bool {
 	if top, _ := s.top(); top.role != nil {
+		if _, ok := top.role.(*lockSurface); d.lock != nil && !ok {
+			return false
+		}
 		if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() {
 			return false
 		}
@@ -395,6 +412,9 @@ func (d *Desk) draws(s *Surface, on *Screen) bool {
 
 // Painted says that a picture with all changes so far is on its way to a screen.
 func (d *Desk) Painted(on *Screen) {
+	if d.lock != nil {
+		d.lock.painted[on.Name] = true
+	}
 	for s := range d.surfaces {
 		if len(s.frames)+len(s.moments) > 0 && d.draws(s, on) {
 			on.told, on.moments = append(on.told, s.frames...), append(on.moments, s.moments...)
@@ -407,6 +427,10 @@ func (d *Desk) Painted(on *Screen) {
 // is false if there was no new one, only its time.
 func (d *Desk) Shown(on *Screen, micros int64, beat bool) {
 	at := uint32(micros / 1000)
+	if d.lock != nil && d.lock.painted[on.Name] {
+		d.lock.seen[on.Name] = true
+		d.tellLocked()
+	}
 	for _, o := range on.told {
 		o.Send("done", at)
 		o.Destroy()

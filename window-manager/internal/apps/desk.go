@@ -69,12 +69,16 @@ type Desk struct {
 	holds   map[*Surface]*hold
 	holding bool
 	rest    rest
+	lock    *lock // nil unless the screens are locked
+
+	// Unlocked is called when the screens have been unlocked.
+	Unlocked func()
 }
 
 // New lets apps connect, through a place in folder.
 func New(folder string, screens []*Screen) (*Desk, error) {
 	d := &Desk{surfaces: map[*Surface]bool{}, holds: map[*Surface]*hold{}}
-	d.rest = rest{touched: time.Now(), waits: map[*wire.Object]*wait{}, keeps: map[*wire.Object]*Surface{}}
+	d.rest = rest{touched: time.Now(), waits: map[*wait]bool{}, keeps: map[*wire.Object]*Surface{}}
 	d.copies.offers, d.marks.offers = "wl_data_offer", "zwp_primary_selection_offer_v1"
 	var err error
 	if d.keys, err = newKeyboard(); err != nil {
@@ -98,6 +102,7 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("wp_viewporter", 1, d.bindViewporter)
 	s.Add("wp_cursor_shape_manager_v1", 2, d.bindShapes)
 	s.Add("xdg_activation_v1", 1, d.bindActivation)
+	s.Add("ext_session_lock_manager_v1", 1, d.bindLock).Trust()
 	s.Add("wp_presentation", 2, d.bindMoments)
 	s.Add("zwp_idle_inhibit_manager_v1", 1, d.bindKeeps)
 	s.Add("ext_idle_notifier_v1", 2, d.bindRest)
@@ -177,6 +182,14 @@ func (d *Desk) bindViewporter(o *wire.Object) {
 // position is where a surface is on the screen, if it is shown.
 func (d *Desk) position(s *Surface) (image.Point, bool) {
 	top, at := s.top()
+	if d.lock != nil {
+		if x, ok := top.role.(*lockSurface); ok {
+			if on := x.screen(); on != nil {
+				return on.area.Min.Add(at), true
+			}
+		}
+		return image.Point{}, false
+	}
 	if sh, ok := top.role.(*shell); ok && sh.visible() {
 		return sh.origin().Add(at), true
 	}
@@ -376,6 +389,9 @@ func (d *Desk) settle() {
 		if m.shown {
 			to = m.surface
 		}
+	}
+	if d.lock != nil {
+		to = d.lockKeys()
 	}
 	d.focusKeys(to)
 	d.locate(d.point.time)

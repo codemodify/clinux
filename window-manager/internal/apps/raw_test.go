@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -24,8 +25,18 @@ type rawApp struct {
 	rest  []byte
 }
 
-func (r *running) raw(t testing.TB) *rawApp {
-	a := &rawApp{t: t, conn: r.dial(t), faces: map[uint32]*wayland.Interface{1: protocols.Named("wl_display")}, next: 2, at: map[string][2]uint32{}}
+func (r *running) raw(t testing.TB) *rawApp { return r.rawOn(t, r.dial(t)) }
+
+// trusted is a program that the display has started itself.
+func (r *running) trusted(t testing.TB) *rawApp {
+	var f *os.File
+	r.do(func() { f = must(r.Server.Open()) })
+	defer f.Close()
+	return r.rawOn(t, must(net.FileConn(f)).(*net.UnixConn))
+}
+
+func (r *running) rawOn(t testing.TB, conn *net.UnixConn) *rawApp {
+	a := &rawApp{t: t, conn: conn, faces: map[uint32]*wayland.Interface{1: protocols.Named("wl_display")}, next: 2, at: map[string][2]uint32{}}
 	t.Cleanup(func() { a.conn.Close() })
 	a.ask(1, "get_registry", nil)
 	a.trip()

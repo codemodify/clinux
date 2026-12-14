@@ -34,6 +34,7 @@ type answer struct {
 	Screens  []shown      `json:"screens,omitempty"`
 	Input    *setup.Input `json:"input,omitempty"`
 	Touchpad bool         `json:"touchpad,omitempty"`
+	Idle     *setup.Idle  `json:"idle,omitempty"` // also says that this desktop can lock
 }
 
 // shown is a connected screen as it is now.
@@ -166,12 +167,15 @@ func (d *display) asked(r request) (a answer) {
 			a.Error = bad.Error()
 		}
 		d.applyInput()
+		d.applyIdle()
 		d.refused = map[*kms.Screen]map[string]bool{}
 		d.setup()
 	}
 	if r.Ask {
 		i := d.inputSettings()
 		a.Input, a.Touchpad = &i, d.input.Touchpad()
+		idle := d.idleSettings()
+		a.Idle = &idle
 		for _, s := range d.connected {
 			m := d.monitor(s)
 			if c, ok := d.chosen[s]; ok {
