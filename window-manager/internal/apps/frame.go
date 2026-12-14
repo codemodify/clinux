@@ -243,7 +243,7 @@ func (d *Desk) TakeDamage() []image.Rectangle {
 
 // covers says whether the window hides all that is behind it in area.
 func (w *Window) covers(area image.Rectangle) bool {
-	if !w.visible || w.surface.image == nil || !w.surface.solid {
+	if !w.visible || !w.surface.drawn() || !w.surface.solid {
 		return false
 	}
 	at := w.origin()
@@ -547,7 +547,7 @@ func (d *Desk) drawChoice(c *paint2d.Context, area image.Rectangle) {
 			back.A = .35
 			c.DrawRoundRect(box(cell), 10, 10, paint2d.Fill(back))
 		}
-		if w.surface == nil || w.surface.image == nil {
+		if w.surface == nil || !w.surface.drawn() {
 			continue
 		}
 		size := w.geometry.Size()
@@ -560,7 +560,7 @@ func (d *Desk) drawChoice(c *paint2d.Context, area image.Rectangle) {
 		c.Scale(k, k)
 		c.ClipRect(paint2d.XYWH(0, 0, float32(size.X), float32(size.Y)))
 		w.surface.each(image.Point{}.Sub(w.geometry.Min), func(s *Surface, at image.Point) {
-			c.DrawImageRect(s.image, s.part(), box(image.Rectangle{Min: at, Max: at.Add(s.size)}))
+			s.draw(c, box(image.Rectangle{Min: at, Max: at.Add(s.size)}))
 		})
 		c.Restore()
 		if d.face != nil {

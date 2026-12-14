@@ -70,8 +70,8 @@ type change struct {
 // add puts a later change on top.
 func (c *change) add(n change) {
 	if n.attached {
-		if c.attached && c.buffer != nil && c.buffer != n.buffer {
-			c.buffer.object.Send("release")
+		if c.attached && c.buffer != nil && c.buffer != n.buffer && c.buffer.uses < 2 {
+			c.buffer.object.Send("release") // no surface shows it, nor will
 		}
 		c.attached, c.buffer = true, n.buffer
 	}
@@ -130,7 +130,8 @@ type Surface struct {
 	next   change // until the app commits
 	held   change // committed, waiting for the parent
 
-	image    *paint2d.Image
+	image    *paint2d.Image // a copy of what the app drew
+	shared   *buffer        // or what it drew, in the card's memory
 	scale    int
 	source   paint2d.Rect
 	want     image.Point
@@ -278,7 +279,7 @@ func (s *Surface) apply(c change) {
 		}
 	}
 	s.size = s.measure()
-	s.solid = s.image != nil && (s.plain || s.opaque != nil && s.opaque.full(image.Rectangle{Max: s.size}))
+	s.solid = s.drawn() && (s.plain || s.opaque != nil && s.opaque.full(image.Rectangle{Max: s.size}))
 	if s.size != before || c.scale != 0 || c.source != nil {
 		c.damage = []image.Rectangle{{Max: image.Pt(max(before.X, s.size.X), max(before.Y, s.size.Y))}}
 	} else {
@@ -316,11 +317,18 @@ func (s *Surface) take(c *change) bool {
 	b := c.buffer
 	if b == nil {
 		s.image = nil
+		s.show(nil)
 		return true
 	}
 	if !b.object.Alive() {
 		return true // the app has thrown it away already; the old picture stays
 	}
+	if b.shared != nil {
+		s.show(b)
+		s.plain = b.opaque
+		return true
+	}
+	s.show(nil)
 	areas := slices.Clone(c.pictureDamage)
 	for _, r := range c.damage {
 		areas = append(areas, s.toPicture(r))
@@ -341,20 +349,20 @@ func (s *Surface) take(c *change) bool {
 // measure is the size the surface is shown at.
 func (s *Surface) measure() image.Point {
 	switch {
-	case s.image == nil:
+	case !s.drawn():
 		return image.Point{}
 	case s.want != image.Point{}:
 		return s.want
 	case !s.source.Empty():
 		return image.Pt(int(s.source.Max.X-s.source.Min.X), int(s.source.Max.Y-s.source.Min.Y))
 	}
-	return image.Pt(s.image.Width/s.scale, s.image.Height/s.scale)
+	return s.pixels().Div(s.scale)
 }
 
 // part is the part of the picture that is shown.
 func (s *Surface) part() paint2d.Rect {
 	if s.source.Empty() {
-		return paint2d.XYWH(0, 0, float32(s.image.Width), float32(s.image.Height))
+		return paint2d.XYWH(0, 0, float32(s.pixels().X), float32(s.pixels().Y))
 	}
 	k := float32(s.scale)
 	return paint2d.Rect{Min: paint2d.Pt(s.source.Min.X*k, s.source.Min.Y*k), Max: paint2d.Pt(s.source.Max.X*k, s.source.Max.Y*k)}
@@ -362,7 +370,7 @@ func (s *Surface) part() paint2d.Rect {
 
 // toPicture gives the pixels under an area of the surface, rounded outwards.
 func (s *Surface) toPicture(r image.Rectangle) image.Rectangle {
-	if s.image == nil || s.size.X == 0 || s.size.Y == 0 || !s.source.Empty() || s.want != (image.Point{}) {
+	if !s.drawn() || s.size.X == 0 || s.size.Y == 0 || !s.source.Empty() || s.want != (image.Point{}) {
 		return endless
 	}
 	r = r.Intersect(image.Rectangle{Max: s.size})
@@ -380,12 +388,12 @@ func (s *Surface) fromPicture(r image.Rectangle) image.Rectangle {
 
 // takes says whether the surface wants the pointer at p, its own measure.
 func (s *Surface) takes(p image.Point) bool {
-	return s.image != nil && p.In(image.Rectangle{Max: s.size}) && (s.input == nil || s.input.has(p))
+	return s.drawn() && p.In(image.Rectangle{Max: s.size}) && (s.input == nil || s.input.has(p))
 }
 
 // at finds the part of s under p, and where in it.
 func (s *Surface) at(p image.Point) (*Surface, image.Point) {
-	if s.image == nil {
+	if !s.drawn() {
 		return nil, p // a surface without a picture hides its parts
 	}
 	for _, part := range slices.Backward(s.children) {
@@ -402,7 +410,7 @@ func (s *Surface) at(p image.Point) (*Surface, image.Point) {
 
 // each calls fn for s and its parts, bottom to top, with their places.
 func (s *Surface) each(at image.Point, fn func(*Surface, image.Point)) {
-	if s.image == nil {
+	if !s.drawn() {
 		return
 	}
 	for _, part := range s.children {
@@ -427,6 +435,7 @@ func (s *Surface) gone() {
 	s.desk.damageTree(s)
 	s.desk.forget(s)
 	s.image = nil
+	s.show(nil)
 	if s.parent != nil {
 		s.parent.children = slices.DeleteFunc(s.parent.children, func(p *Surface) bool { return p == s })
 		s.parent = nil

@@ -12,7 +12,7 @@ import (
 func (d *Desk) DrawPointer(c *paint2d.Context) {
 	p := &d.point
 	if s := p.look; s != nil {
-		if s.image != nil {
+		if s.drawn() {
 			d.drawSurface(c, s, d.lookArea().Min, image.Rectangle{Max: d.Size})
 		}
 		return

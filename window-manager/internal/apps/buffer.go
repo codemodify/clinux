@@ -31,6 +31,9 @@ type buffer struct {
 	offset, width, height int
 	stride                int
 	opaque                bool
+
+	shared *paint2d.FrameBuffer // in the card's memory instead of a pool
+	uses   int                  // of it: the object, and surfaces that show it
 }
 
 // What wl_shm's error event can say.

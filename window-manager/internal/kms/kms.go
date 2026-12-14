@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -50,6 +51,24 @@ func Open(file *os.File) (*Card, error) {
 
 // FD is the card's descriptor.
 func (c *Card) FD() int { return c.fd }
+
+// Node is the number of the device file that apps draw with: the one for drawing only, if
+// the card has it.
+func (c *Card) Node() (uint64, error) {
+	var s syscall.Stat_t
+	if err := syscall.Fstat(c.fd, &s); err != nil {
+		return 0, err
+	}
+	major, minor := s.Rdev>>8&0xfff, s.Rdev&0xff|s.Rdev>>12&0xfff00
+	found, _ := filepath.Glob(fmt.Sprintf("/sys/dev/char/%d:%d/device/drm/renderD*", major, minor))
+	for _, path := range found {
+		var r syscall.Stat_t
+		if syscall.Stat("/dev/dri/"+filepath.Base(path), &r) == nil {
+			return r.Rdev, nil
+		}
+	}
+	return s.Rdev, nil
+}
 
 var connectorKinds = []string{"Unknown", "VGA", "DVI-I", "DVI-D", "DVI-A", "Composite", "SVIDEO", "LVDS", "Component",
 	"DIN", "DP", "HDMI-A", "HDMI-B", "TV", "eDP", "Virtual", "DSI", "DPI", "Writeback", "SPI", "USB"}

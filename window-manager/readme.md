@@ -13,8 +13,9 @@ Done: steps 1 to 3. Two programs:
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
 
-Not there yet: pictures an app leaves in the graphics card's memory, dragging between apps,
-scaling and more than one screen for windows (step 4).
+Step 4 has begun: apps can leave pictures in the graphics card's memory, where there is a
+card (not tried on a real one yet). Not there yet: dragging between apps, scaling and more
+than one screen for windows.
 
 ## Using it
 
@@ -40,6 +41,7 @@ scaling and more than one screen for windows (step 4).
 | `internal/layout` | the decisions themselves, without any screen, so they are tested on their own |
 | `internal/wire` | the connection to each app: reads what it asks, sends what happened |
 | `internal/apps` | surfaces, windows, title bars, menus, keyboard, pointer and clipboard, as apps see them |
+| `internal/shared` | reads pictures that apps left in the graphics card's memory |
 | `internal/seat` | borrows devices from systemd-logind, so it needs no special rights |
 | `internal/input` | keyboard, mouse and touchpad, through libinput |
 | `internal/kms` | puts pictures on the screens, through the kernel |

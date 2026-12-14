@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"syscall"
-	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
@@ -49,25 +47,10 @@ func newKeyboard() (*keyboard, error) {
 	if k.state == 0 || text == 0 {
 		return nil, fmt.Errorf("the keyboard layout cannot be used")
 	}
-	return k, k.share(dl.GoString(text) + "\x00")
-}
-
-// share puts the layout in memory that apps can read and nobody can change.
-func (k *keyboard) share(text string) error {
-	name := dl.CString("keyboard")
-	const closeOnExec, allowSealing, addSeals, allSeals = 1, 2, 1033, 1 | 2 | 4 | 8
-	fd, _, e := syscall.Syscall(memfdCreate, uintptr(unsafe.Pointer(name)), closeOnExec|allowSealing, 0)
-	if e != 0 {
-		return e
-	}
-	k.file, k.size = os.NewFile(fd, "keyboard"), uint32(len(text))
-	if _, err := k.file.WriteString(text); err != nil {
-		return err
-	}
-	if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, fd, addSeals, allSeals); e != 0 {
-		return e
-	}
-	return nil
+	data := []byte(dl.GoString(text) + "\x00")
+	k.size = uint32(len(data))
+	k.file, err = sealed("keyboard", data)
+	return k, err
 }
 
 func (k *keyboard) call(name string, args ...uintptr) uintptr {

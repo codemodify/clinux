@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"image"
 	"math"
+	"os"
 	"slices"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
@@ -52,6 +53,12 @@ type Desk struct {
 	face   *glyphs.Face
 	shadow *paint2d.Image
 	stamps map[any]*paint2d.Image
+
+	card        Card // nil if apps cannot share its memory
+	formats     *os.File
+	formatsSize uint32
+	formatsAll  []byte
+	pictures    uint64 // a number for each
 
 	keys      *keyboard
 	point     pointer
@@ -246,7 +253,7 @@ func (d *Desk) drawSurface(c *paint2d.Context, s *Surface, at image.Point, area 
 		c.BackdropBlur(box(s.behind.bounds().Add(at)), blur)
 		c.Restore()
 	}
-	c.DrawImageRect(s.image, s.part(), paint2d.XYWH(float32(at.X), float32(at.Y), float32(s.size.X), float32(s.size.Y)))
+	s.draw(c, paint2d.XYWH(float32(at.X), float32(at.Y), float32(s.size.X), float32(s.size.Y)))
 }
 
 // Waiting says that an app wants to know when a picture is shown, though none is needed.

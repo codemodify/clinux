@@ -55,7 +55,7 @@ func (d *Desk) bindShell(o *wire.Object) {
 				o.Error(shellRole, "the surface has another use")
 				return
 			}
-			if s.image != nil {
+			if s.drawn() {
 				r.Made(0).Error(shellNotAsked, "the surface has a picture already")
 				return
 			}
@@ -150,16 +150,16 @@ func (s *shell) after(c *change) {
 		}
 	}
 	switch {
-	case s.surface.image == nil && shown:
+	case !s.surface.drawn() && shown:
 		s.hide()
-	case s.surface.image == nil && !s.asked:
+	case !s.surface.drawn() && !s.asked:
 		s.asked = true
 		if s.window != nil {
 			s.window.first()
 		} else {
 			s.menu.configure()
 		}
-	case s.surface.image != nil && !shown:
+	case s.surface.drawn() && !shown:
 		if s.window != nil {
 			s.window.show()
 		} else {

@@ -27,6 +27,7 @@ import (
 	"github.com/codemodify/codalinux/window-manager/internal/input"
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
+	"github.com/codemodify/codalinux/window-manager/internal/shared"
 	paint2d "goframework.io/graphics-paint2d"
 )
 
@@ -83,6 +84,9 @@ func run(wallpaper string, first []string) error {
 		return err
 	}
 	defer d.desk.Server.Close()
+	if err := d.share(main); err != nil {
+		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
+	}
 	d.desk.Point(0, float64(main.w)/2, float64(main.h)/2)
 	if d.input, err = input.Open(d.seat); err != nil {
 		return err
@@ -188,6 +192,23 @@ func run(wallpaper string, first []string) error {
 		log.Printf("%s: %d pictures", s.Name, s.frames)
 	}
 	return nil
+}
+
+// share lets apps leave pictures in the card's memory. Where the processor paints there is
+// no such memory, and apps do better without.
+func (d *display) share(main *screen) error {
+	if main.device.Software() {
+		return nil
+	}
+	node, err := d.card.Node()
+	if err != nil {
+		return err
+	}
+	card, err := shared.New(main.device, node)
+	if err != nil {
+		return err
+	}
+	return d.desk.Share(card)
 }
 
 func picture(path string) (*paint2d.Image, error) {
