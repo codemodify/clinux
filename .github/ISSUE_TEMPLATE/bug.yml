@@ -1,14 +1,13 @@
 name: Bug or hardware report
-description: Something broken on CodaLinux (or the live ISO)
+description: Something is broken on CodaLinux
 title: "[bug] "
 labels: []
 body:
   - type: markdown
     attributes:
       value: >
-        Support for CodaLinux is GitHub issues only (see DESIGN.md).
-        This is a rolling Arch derivative — include `pacman -Q` highlights
-        when relevant.
+        Please add the output of `baseline-update status`. If the problem came with an
+        update, `baseline-update back` returns to the system before it.
   - type: textarea
     id: expected
     attributes:
@@ -19,10 +18,10 @@ body:
   - type: input
     id: iso
     attributes:
-      label: ISO or install source
-      placeholder: live ISO date, archinstall config, or "existing Arch"
+      label: Installer image
+      placeholder: its date, and whether the system was updated since
   - type: textarea
     id: hardware
     attributes:
       label: Hardware notes
-      description: GPU (especially NVIDIA), UEFI vendor, wireless chipset.
+      description: The output of `system-config show hardware`.

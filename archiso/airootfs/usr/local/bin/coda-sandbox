@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Terminal sandbox controller; parsing and policy live in the compiled binary.
-set -euo pipefail
-exec /usr/local/lib/codalinux/coda-sandbox "$@"

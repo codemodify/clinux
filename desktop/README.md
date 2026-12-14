@@ -1,13 +1,27 @@
-# Desktop session configs
+# The desktop
 
-Hyprland + companion configs live here. The unified shell is AGS/Astal in `ags/` (vendored into `/usr/local` at ISO image-build time).
+| Folder | Contents |
+|---|---|
+| `hypr/` | Settings of Hyprland, the window manager, and its lock, idle and wallpaper tools |
+| `ags/` | The panel, launcher, notifications and quick settings, written with AGS and Astal |
+| `share/` | The list of keys shown by the panel |
 
-**Live desktop:** AGS top bar (workspaces, per-window taskbar on the active workspace, tile/stack toggle), launcher, notifications, and control center. Official settings apps (`impala`, `blueman` / `bluetui`, `pavucontrol`, `snapshot`, `nwg-look`) are opened from that shell. Wallpaper is Plasma Horos via `coda-wallpaper` (hyprpaper, then swaybg) → `/usr/share/backgrounds/codalinux/default.png` (same path for hyprlock).
+`packaging/codalinux-desktop` builds all of it into one package.
 
-Workspace add/remove and per-workspace tiling ↔ **overlapping float** go through `scripts/coda-hypr-ws`. That is hyprfloat-style float mode (all windows on the workspace float and cascade), not Hyprland tabbed groups. Floating windows get hyprbars titlebars (close / maximize / minimize) and are resizable from borders/corners; tiled windows stay border-only. hyprbars is vendored from hyprland-plugins at ISO build time (`scripts/vendor-hyprbars.sh`). Window borders and light shadows are set in `hypr/hyprland.lua`.
+Hyprland stands in until CodaLinux has its own window manager. People change settings with
+`system-config` or the settings window. What those write for screens and the mouse is
+loaded at the end of `hypr/hyprland.lua`, so it wins over what is set there.
 
-The compositor config is Lua (`hypr/hyprland.lua`, Hyprland 0.55+). Companion tools (`hypridle`, `hyprlock`, `hyprpaper`) still use hyprlang `.conf` files.
+## Good to know
 
-`scripts/build-iso.sh` copies these trees onto the live image and compiles AGS via `scripts/vendor-ags.sh`. For hypr / AGS / wallpaper trial/error, boot the existing ISO with `scripts/qemu-desktop-dev.sh` and copy from the 9p share instead of rebuilding.
-
-Do not add AUR helpers or unofficial compositor packages. Hyprland and the hypr* companions are official `extra` packages (see `packages/desktop.txt`). Do not ship Waybar, fuzzel, or mako as the default shell.
+- **A new Hyprland version** needs a new title bar plugin. Take its commit from
+  `commit_pins` in the plugin repository's `hyprpm.toml` and put it in the PKGBUILD, which
+  refuses to build with the wrong one. Without the plugin only the title bars are missing.
+- **The keyboard layout** is the machine's, from `/etc/vconsole.conf`. A change reaches a
+  running desktop through `coda-keyboard.path`.
+- **"Stack"** (Super+T) lets the windows of a workspace overlap. It does not use
+  Hyprland's groups.
+- **Locking** always goes through `loginctl lock-session`, except Super+L, which starts
+  `coda-hyprlock` directly. The screen is also locked before the machine sleeps.
+- **In a virtual machine** `coda-session` sets `CODA_VM`: blur is off, and the screen is 1920×1080, as
+  virtual screens prefer a much smaller size.

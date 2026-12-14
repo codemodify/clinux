@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Source launcher; installed systems receive the compiled Go engine here.
-set -euo pipefail
-engine="${CODA_UPDATE_ENGINE:-/usr/local/bin/coda-update}"
-if [[ -x "$engine" && ! "$engine" -ef "${BASH_SOURCE[0]}" ]]; then
-  exec "$engine" "$@"
-fi
-printf '%s\n' 'coda-update: build/install core/update with scripts/install-update.sh first.' >&2
-exit 1

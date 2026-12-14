@@ -1,7 +1,0 @@
-[Match]
-Name=wl*
-
-[Network]
-DHCP=yes
-IPv6PrivacyExtensions=yes
-IgnoreCarrierLoss=3s

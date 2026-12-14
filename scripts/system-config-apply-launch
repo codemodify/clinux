@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Machine-wide executor. Never infer an authorized caller from logged-in users.
-set -euo pipefail
-bin="${SYSTEM_CONFIG_APPLY_BIN:-/usr/local/bin/system-config-apply}"
-
-unset XDG_RUNTIME_DIR CODA_SYSTEM_CONFIG_UID CODA_SYSTEM_CONFIG_DIR CODA_SYSTEM_CONFIG_APPLY_SOCKET
-exec "${bin}" --socket /run/coda-system-config/apply.sock

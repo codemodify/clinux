@@ -1,64 +1,8 @@
-# archiso build trees
-/work/
-/work-*/
-/out/
-/out-*/
-
-# Packages built by scripts/build-packages.sh
+# Packages and test machines
 /build/
-*.iso
-*.img
 
-# Generated onto airootfs by scripts/build-iso.sh — source of truth is
-# branding/, desktop/, sessions/, install/, scripts/coda-install.
-archiso/airootfs/etc/pacman.d/gnupg/
-archiso/airootfs/usr/lib/os-release
-archiso/airootfs/etc/issue
-archiso/airootfs/etc/issue.net
-
-# local installer secrets — never commit
-install/user_credentials.json
-install/*credentials*.json
-
-# editor / OS
 /.vscode/
 .DS_Store
 *~
 *.swp
-
-# python leftovers if someone runs archinstall profile fragments
 __pycache__/
-*.pyc
-
-# Local ISO copies (do not commit)
-/artifacts/
-
-# AGS/Astal source cache and DESTDIR leftovers from vendor-ags.sh
-/.cache/
-archiso/airootfs/usr/local/bin/ags
-archiso/airootfs/usr/local/bin/astal
-archiso/airootfs/usr/local/lib/
-archiso/airootfs/usr/local/include/
-archiso/airootfs/usr/local/share/ags/
-archiso/airootfs/usr/local/share/gir-1.0/
-archiso/airootfs/usr/local/share/glib-2.0/
-archiso/airootfs/usr/local/share/vala/
-archiso/airootfs/etc/ld.so.conf.d/codalinux-usr-local.conf
-
-# Compiled/staged Coda assets; scripts and core/ are the source of truth.
-archiso/airootfs/usr/local/bin/coda-update
-archiso/airootfs/usr/local/bin/system-config
-archiso/airootfs/usr/local/bin/system-configd
-archiso/airootfs/usr/local/bin/system-config-apply
-archiso/airootfs/usr/local/bin/system-config-report
-archiso/airootfs/usr/local/bin/system-config-tui
-archiso/airootfs/usr/local/share/codalinux/packages/
-archiso/airootfs/usr/local/share/codalinux/offline-install/
-archiso/airootfs/usr/local/share/codalinux/system-config/
-archiso/airootfs/usr/lib/initcpio/
-archiso/airootfs/usr/lib/systemd/system/coda-update-*
-archiso/airootfs/usr/lib/systemd/system.conf.d/60-coda-watchdog.conf
-archiso/airootfs/usr/share/polkit-1/actions/org.codalinux.system-config.policy
-archiso/airootfs/usr/share/polkit-1/rules.d/49-codalinux-system-config.rules
-archiso/airootfs/usr/share/codalinux/install/coda-install-lib.sh
-archiso/airootfs/usr/share/codalinux/install/coda-install-post.sh

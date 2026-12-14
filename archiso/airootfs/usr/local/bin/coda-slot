@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Migration message only: no second privileged update engine.
-set -euo pipefail
-case "${1:---help}" in
-  status) shift; exec coda-update status "$@" ;;
-  -h|--help|help)
-    printf '%s\n' 'coda-slot is retired. Use coda-update [core|desktop|status].' 'Verification, trial selection and health confirmation are automatic.' ;;
-  *) printf '%s\n' 'coda-slot: direct slot mutation and manual promotion are retired; use coda-update.' >&2; exit 2 ;;
-esac
