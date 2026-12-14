@@ -35,7 +35,7 @@ pcall(function()
 end)
 
 local terminal = "foot"
-local fileManager = "thunar"
+local fileManager = "commander-gui"
 local browser = "firefox"
 local launcher = "coda-ags toggle launcher"
 local settings = "coda-ags toggle control-center"

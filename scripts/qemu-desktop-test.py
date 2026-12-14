@@ -65,7 +65,13 @@ class Desktop(base.Settings):
         # The password field works once greetd has begun to check this person.
         workers = lambda: len(self.guest("pgrep -x greetd").split())
         before = workers()
-        self.key("ret")
+        for _ in range(6):  # a slow screen may not take keys yet
+            self.key("ret")
+            deadline = time.monotonic() + 5
+            while workers() <= before and time.monotonic() < deadline:
+                time.sleep(0.5)
+            if workers() > before:
+                break
         self.until("the question for the password", lambda: workers() > before)
         time.sleep(3)
         self.type(base.PASSWORD + "\n")
@@ -101,7 +107,7 @@ class Desktop(base.Settings):
         time.sleep(3)
         self.screen("settings")
         self.key("meta_l", "e")
-        self.until("the file manager", lambda: self.window("thunar") or self.window("Thunar"))
+        self.until("the file manager", lambda: self.window("commander"))
         before = self.layers()
         self.key("meta_l", "comma")
         self.until("the control center", lambda: self.layers() - before)

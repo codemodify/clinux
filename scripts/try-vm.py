@@ -34,7 +34,7 @@ WINDOW = {
     # With the pointer in the window every key goes to the machine, the Super key too.
     "display": "gtk,zoom-to-fit=on,grab-on-hover=on,show-menubar=off",
     # Fixed slots: the disk must stay where the firmware found it.
-    "devices": ["-device", "virtio-tablet-pci,addr=0x10", "-audiodev", "pipewire,id=sound",
+    "devices": ["-device", "virtio-tablet-pci,addr=0x10", "-device", "qemu-xhci,id=usb,addr=0x12", "-audiodev", "pipewire,id=sound",
                 "-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"],
 }
 
@@ -55,7 +55,7 @@ pkill -x gjs || true
 
 if os.environ.get("HIDDEN"):
     WINDOW["display"] = "none"
-    WINDOW["devices"] = WINDOW["devices"][:2]
+    WINDOW["devices"] = WINDOW["devices"][:4]
 
 
 def configure(vm, **more):

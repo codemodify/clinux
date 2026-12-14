@@ -46,7 +46,9 @@ depends=(
   # Panel
   gjs glib2 gtk4 gtk4-layer-shell json-glib upower wireplumber bluez
   # Programs the desktop opens
-  foot thunar thunar-volman tumbler gvfs nwg-look system-config
+  foot nwg-look system-config commander
+  # Opens the folders other programs hand over, which commander does not take yet
+  thunar tumbler gvfs
   wl-clipboard cliphist playerctl brightnessctl libnotify
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit

@@ -21,10 +21,27 @@ python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
-cp "$root/packaging/codalinux-desktop/PKGBUILD" "$work/"
 mkdir "$work/out"
-(cd "$work" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
-  BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+
+# Commander is worked on elsewhere: build what is committed, never a half-made change.
+apps="${COMMANDER:-$root/..}"
+export COMMANDER_SOURCE="$work/src/github.com/codemodify"
+for name in commander commander-gui commander-tui; do
+  mkdir -p "$COMMANDER_SOURCE/$name"
+  git -C "$apps/$name" archive HEAD | tar -x -C "$COMMANDER_SOURCE/$name"
+  python3 "$framework/tools/app-workspace.py" "$COMMANDER_SOURCE/$name" >/dev/null
+done
+COMMANDER_VERSION="$(for name in commander commander-gui commander-tui; do
+  git -C "$apps/$name" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M
+done | sort | tail -1)"
+export COMMANDER_VERSION
+
+for name in codalinux-desktop commander; do
+  mkdir "$work/$name"
+  cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
+  (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
+    BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+done
 
 rm -f "$packages"/*
 mv "$work/out"/*.pkg.tar.zst "$packages/"

@@ -873,8 +873,8 @@ export default function ControlCenter() {
               />
               <LaunchRow
                 label="Open home folder"
-                hint="thunar"
-                cmd={["thunar"]}
+                hint="commander"
+                cmd={["commander-gui"]}
                 hide={hide}
               />
             </box>

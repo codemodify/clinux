@@ -9,7 +9,7 @@ Modifier: Super (Windows key)
   Super+D          App launcher (AGS)
   Super+,          Settings (AGS System Settings hub)
   Super+V          Clipboard history (AGS)
-  Super+E          Files (Thunar)
+  Super+E          Files
   Super+F          Firefox, when installed
   Super+L          Lock (coda-hyprlock)
   Super+Q          Close window

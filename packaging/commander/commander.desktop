@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Files
+GenericName=File manager
+Comment=Manage files and folders, here and on other machines
+Exec=commander-gui
+Icon=commander
+Type=Application
+Categories=System;FileManager;Utility;
+Keywords=commander;folders;explorer;
+StartupWMClass=commander
