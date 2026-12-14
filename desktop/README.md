@@ -22,6 +22,7 @@ loaded at the end of `hypr/hyprland.lua`, so it wins over what is set there.
 - **"Stack"** (Super+T) lets the windows of a workspace overlap. It does not use
   Hyprland's groups.
 - **Locking** always goes through `loginctl lock-session`, except Super+L, which starts
-  `coda-hyprlock` directly. The screen is also locked before the machine sleeps.
+  `coda-hyprlock` directly. When to lock by itself is set in `system-config`; `coda-idle`
+  hands those rules to hypridle. The screen also locks before the machine sleeps.
 - **In a virtual machine** `coda-session` sets `CODA_VM`: blur is off, and the screen is 1920×1080, as
   virtual screens prefer a much smaller size.

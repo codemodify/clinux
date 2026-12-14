@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run hypridle with CodaLinux's settings and the person's rules from system-config.
+rules="${XDG_CONFIG_HOME:-$HOME/.config}/system-config/hypridle.conf"
+[ -f "$rules" ] || rules=/usr/share/system-config/hypridle.conf
+all="${XDG_RUNTIME_DIR:?}/coda-hypridle.conf"
+cat /usr/share/codalinux/hypr/hypridle.conf "$rules" >"$all" || exit
+exec hypridle --config "$all"

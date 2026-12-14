@@ -146,6 +146,8 @@ package() {
   install -Dm644 -t "$user" "$here"/coda-keyboard.{path,service}
   install -d "$user/default.target.wants"
   ln -s ../coda-keyboard.path "$user/default.target.wants/coda-keyboard.path"
+  install -Dm755 "$here/coda-idle" "$pkgdir/usr/lib/codalinux/coda-idle"
+  install -Dm644 "$here/hypridle.conf" "$user/hypridle.service.d/codalinux.conf"
 
   # An update whose desktop does not start is refused.
   install -Dm755 "$here/50-codalinux-desktop" "$pkgdir/usr/lib/baseline/health.d/50-codalinux-desktop"

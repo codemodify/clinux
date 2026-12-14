@@ -56,12 +56,13 @@ hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE")
+    -- Services may only start once they can find the desktop.
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE"
+        .. " && systemctl --user restart hypridle.service")
     hl.exec_cmd("systemctl --user start pipewire pipewire-pulse wireplumber")
     hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
     hl.exec_cmd("coda-wallpaper")
     hl.exec_cmd("coda-ags")
-    hl.exec_cmd("hypridle --config /usr/share/codalinux/hypr/hypridle.conf")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
 end)
 

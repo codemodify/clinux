@@ -1,11 +1,18 @@
 #!/bin/sh
 # Lock the screen. If the lock program crashes, the screen stays locked and a new one
-# takes over: hyprland.lua allows that with misc.allow_session_lock_restore.
+# takes over: hyprland.lua allows that with misc.allow_session_lock_restore. It must
+# never give up, as nobody could get back in.
 pidof -q hyprlock && exit 0
 # Mesa's faster software renderer crashes in hyprlock. Only virtual machines use it.
-[ -z "$CODA_VM" ] || export GALLIUM_DRIVER=softpipe
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  hyprlock --config /usr/share/codalinux/hypr/hyprlock.conf && exit 0
-  sleep 0.5
+systemd-detect-virt --quiet --vm && export GALLIUM_DRIVER=softpipe
+wait=0.5 crashes=0
+until hyprlock --config /usr/share/codalinux/hypr/hyprlock.conf; do
+  crashes=$((crashes + 1))
+  # Slow, but without the graphics driver that may be at fault.
+  [ "$crashes" -lt 2 ] || export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe
+  [ "$crashes" -lt 10 ] || wait=5
+  sleep "$wait"
+  # Not after a logout, nor where another one has taken over.
+  hyprctl version >/dev/null 2>&1 || exit 1
+  pidof -q hyprlock && exit 0
 done
-exit 1
