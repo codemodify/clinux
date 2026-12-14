@@ -16,11 +16,12 @@ mkdir -p "$build/sources" "$packages"
 
 # The settings window builds against the local goframework and Baseline until they are published.
 framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
+rm -f "$root/settings/go.work"  # it may name another copy of Baseline
 python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
 (cd "$root/settings" && go work use "$(realpath "${BASELINE:-$root/../baselinelinux}")/system-config")
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
-trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
 mkdir "$work/out"
 
 # Commander is worked on elsewhere. These commits were tested together on this desktop;
