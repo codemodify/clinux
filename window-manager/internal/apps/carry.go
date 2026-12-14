@@ -69,7 +69,7 @@ func (d *Desk) startCarry(r *wire.Request) {
 		o.Send("frame")
 	})
 	d.damagePointer()
-	p.over, p.look, p.hidden = nil, nil, false
+	p.over, p.look, p.hidden, p.shape = nil, nil, false, 0
 	d.carry = k
 	d.damagePointer()
 	k.move(p.time)
@@ -218,6 +218,7 @@ func (k *carry) choose() {
 		return
 	}
 	k.action = action
+	k.desk.damagePointer() // it shows what will be done
 	for _, o := range k.offers {
 		o.Send("action", action)
 	}

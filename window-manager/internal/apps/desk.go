@@ -65,6 +65,7 @@ type Desk struct {
 	grabs  []*Menu
 	copies board
 	marks  board
+	passes []pass
 	carry  *carry // what is being dragged with the mouse
 }
 
@@ -91,6 +92,8 @@ func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	s.Add("zxdg_decoration_manager_v1", 1, d.bindBars)
 	s.Add("ext_background_effect_manager_v1", 1, d.bindBehind)
 	s.Add("wp_viewporter", 1, d.bindViewporter)
+	s.Add("wp_cursor_shape_manager_v1", 2, d.bindShapes)
+	s.Add("xdg_activation_v1", 1, d.bindActivation)
 	return d, nil
 }
 

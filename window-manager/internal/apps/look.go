@@ -24,17 +24,7 @@ func (d *Desk) DrawPointer(c *paint2d.Context) {
 		return
 	}
 	at := round(p.x, p.y)
-	const side, middle = 48, 16
-	turn, turned := d.turned()
-	img := d.stamp([2]any{turn, turned}, side, side, func(c *paint2d.Context) {
-		path := outline(middle, middle, 1, 0, [][2]float32{{0, 0}, {0, 17}, {4, 13}, {7, 20}, {10, 18.6}, {7, 12}, {12.5, 12}})
-		if turned {
-			path = arrows(middle, middle, turn)
-		}
-		c.DrawPath(path, paint2d.StrokePaint(paint2d.RGB(0, 0, 0), 2.4))
-		c.DrawPath(path, paint2d.Fill(paint2d.White))
-	})
-	c.DrawImage(img, float32(at.X-middle), float32(at.Y-middle))
+	c.DrawImage(d.own(), float32(at.X-lookMiddle), float32(at.Y-lookMiddle))
 }
 
 // turned is the direction in which the pointer would resize a window, if it would.

@@ -318,6 +318,8 @@ func (l *Layout) wish(wish link.Wish) {
 		w.Fullscreen = wish.On
 	case "minimize":
 		l.minimize(w)
+	case "activate":
+		l.activate(wish.Window)
 	}
 }
 

@@ -313,7 +313,7 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 	r.do(func() { r.Share(&fakeCard{map[uint64]bool{}}) })
 	// The numbers further down count on these ten. The others come later.
 	globals := []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"}
-	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1"}
+	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1"}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
 		c := r.dial(t)

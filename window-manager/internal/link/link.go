@@ -67,7 +67,7 @@ type Point struct{ X, Y int }
 // Wish is what an app or a button on the title bar asks for a window.
 type Wish struct {
 	Window uint32
-	What   string // "maximize", "fullscreen", "minimize", "turn" (maximize or not)
+	What   string // "maximize", "fullscreen", "minimize", "turn" (maximize or not), "activate"
 	On     bool
 }
 

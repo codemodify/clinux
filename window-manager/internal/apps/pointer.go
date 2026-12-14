@@ -22,6 +22,7 @@ type pointer struct {
 	look   *Surface // what the app under the pointer wants it to look like
 	hot    image.Point
 	hidden bool
+	shape  uint32 // or which of ours it has chosen
 }
 
 func (d *Desk) bindSeat(o *wire.Object) {
@@ -66,6 +67,7 @@ func (d *Desk) setLook(r *wire.Request) {
 		return
 	}
 	d.damagePointer()
+	p.shape = 0
 	p.look, p.hidden, p.hot = s, s == nil, image.Pt(r.Int(2), r.Int(3))
 	if s != nil {
 		s.kind, s.role, s.hot = "pointer", partRole{}, image.Point{}
@@ -73,14 +75,14 @@ func (d *Desk) setLook(r *wire.Request) {
 	d.damagePointer()
 }
 
-// lookArea is where the pointer is drawn. 40 around its place is enough for ours.
+// lookArea is where the pointer is drawn.
 func (d *Desk) lookArea() image.Rectangle {
 	at := round(d.point.x, d.point.y)
 	if s := d.point.look; s != nil {
 		at = at.Sub(d.point.hot).Add(s.hot)
 		return image.Rectangle{Min: at, Max: at.Add(s.size)}
 	}
-	return image.Rect(at.X-14, at.Y-14, at.X+19, at.Y+27)
+	return d.ownArea()
 }
 
 func (d *Desk) damagePointer() {
@@ -154,7 +156,7 @@ func (d *Desk) locate(time uint32) {
 	p.over = s
 	if !same { // the next app has not said yet what it wants
 		d.damagePointer()
-		p.look, p.hidden = nil, false
+		p.look, p.hidden, p.shape = nil, false, 0
 		d.damagePointer()
 	}
 	if s != nil {
