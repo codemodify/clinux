@@ -1,0 +1,6 @@
+[Unit]
+Description=Notice a new keyboard layout
+ConditionUser=!@system
+
+[Path]
+PathChanged=/etc/vconsole.conf

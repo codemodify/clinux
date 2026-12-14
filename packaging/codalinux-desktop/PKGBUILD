@@ -141,6 +141,12 @@ package() {
   install -d "$pkgdir/usr/lib/systemd/system/graphical.target.wants"
   ln -s ../codalinux-login.service "$pkgdir/usr/lib/systemd/system/graphical.target.wants/codalinux-login.service"
 
+  # A keyboard layout set in system-config reaches the running desktop.
+  local user="$pkgdir/usr/lib/systemd/user"
+  install -Dm644 -t "$user" "$here"/coda-keyboard.{path,service}
+  install -d "$user/default.target.wants"
+  ln -s ../coda-keyboard.path "$user/default.target.wants/coda-keyboard.path"
+
   # An update whose desktop does not start is refused.
   install -Dm755 "$here/50-codalinux-desktop" "$pkgdir/usr/lib/baseline/health.d/50-codalinux-desktop"
 }
