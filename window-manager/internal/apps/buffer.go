@@ -31,6 +31,7 @@ type buffer struct {
 	offset, width, height int
 	stride                int
 	opaque                bool
+	pixel                 *[4]byte // all there is of it
 
 	shared *paint2d.FrameBuffer // in the card's memory instead of a pool
 	uses   int                  // of it: the object, and surfaces that show it
@@ -61,6 +62,22 @@ func bindShm(o *wire.Object) {
 		made := r.Made(0)
 		made.Gone = p.drop
 		made.Handle = func(r *wire.Request) { p.request(r) }
+	}
+}
+
+// bindPixels lets apps have a picture of one colour without memory for it.
+func bindPixels(o *wire.Object) {
+	o.Handle = func(r *wire.Request) {
+		if r.Name != "create_u32_rgba_buffer" {
+			return
+		}
+		b := &buffer{object: r.Made(0), width: 1, height: 1, pixel: &[4]byte{}}
+		alpha := byte(r.Uint(4) >> 24)
+		for i := range 3 { // the colours are multiplied with the transparency already
+			b.pixel[i] = min(byte(r.Uint(i+1)>>24), alpha)
+		}
+		b.pixel[3], b.opaque = alpha, alpha == 255
+		b.object.Data = b
 	}
 }
 
@@ -107,6 +124,11 @@ func (p *pool) request(r *wire.Request) {
 
 // copyTo copies the areas of b that changed. It fails when the app took the memory back.
 func (b *buffer) copyTo(img *paint2d.Image, areas []image.Rectangle) (ok bool) {
+	if b.pixel != nil {
+		copy(img.Pix, b.pixel[:])
+		img.TouchRect(paint2d.XYWH(0, 0, 1, 1))
+		return true
+	}
 	// Reading memory an app has cut off is a fault, which must not end the display.
 	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
 	defer func() {

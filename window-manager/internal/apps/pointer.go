@@ -115,6 +115,7 @@ func (d *Desk) Point(time uint32, x, y float64) {
 
 // locate tells apps when the pointer comes over them or leaves.
 func (d *Desk) locate(time uint32) {
+	defer d.hold()
 	p := &d.point
 	if d.carry != nil {
 		d.carry.move(time)

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/codemodify/codalinux/window-manager/internal/protocols"
 	wayland "goframework.io/system-wayland"
 )
 
@@ -146,7 +147,7 @@ func (s *Server) accept() {
 		}
 		c := &Client{Server: s, conn: conn, objects: map[uint32]*Object{}, nextID: firstServerID, read: make(chan struct{})}
 		c.wake = sync.NewCond(&c.mu)
-		display := &Object{Client: c, ID: 1, Interface: wayland.InterfaceNamed("wl_display"), Version: 1, Handle: c.display}
+		display := &Object{Client: c, ID: 1, Interface: protocols.Named("wl_display"), Version: 1, Handle: c.display}
 		c.objects[1] = display
 		s.Packets <- Packet{client: c, new: true}
 		go c.receive()
@@ -399,7 +400,7 @@ func (c *Client) request(id uint32, opcode uint16, body []byte) {
 			if arg.Interface == "" {
 				version = v.Version
 			}
-			face := wayland.InterfaceNamed(v.Interface)
+			face := protocols.Named(v.Interface)
 			if face == nil || v.ID == 0 || v.ID >= firstServerID || c.objects[v.ID] != nil {
 				display.Error(invalidObject, "%s.%s: cannot make %s %d", o.Interface.Name, m.Name, v.Interface, v.ID)
 				return
@@ -451,7 +452,7 @@ func (c *Client) bind(r *Request) {
 
 // New makes an object of the display's own, to be told to the app in an event.
 func (c *Client) New(face string, version uint32) *Object {
-	o := &Object{Client: c, ID: c.nextID, Interface: wayland.InterfaceNamed(face), Version: version}
+	o := &Object{Client: c, ID: c.nextID, Interface: protocols.Named(face), Version: version}
 	c.nextID++
 	c.objects[o.ID] = o
 	return o

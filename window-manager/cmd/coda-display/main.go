@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/apps"
@@ -45,8 +46,11 @@ type display struct {
 	settings  setup.Wanted
 	lights    int
 
+	lastX, lastY float64 // of a tablet
+
 	desk      *apps.Desk
 	logic     *logic
+	x11       *x11 // nil if it is not there
 	wallpaper *paint2d.Image
 	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
@@ -134,18 +138,29 @@ func run(wallpaper string, first []string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 
+	if d.x11, err = openX11(d.desk.Server.Name); err != nil {
+		log.Printf("apps made for X11 cannot run: %v", err)
+	} else {
+		defer d.x11.close()
+	}
 	d.logic = newLogic()
 	defer d.logic.stop()
 	d.logic.start(d.desk)
 	if len(first) > 0 {
 		d.start(first)
 	}
+	rest := time.NewTimer(time.Hour)
 	for !d.quit {
 		if d.active && d.stale {
 			d.setup()
 		}
 		d.paint()
 		d.logic.tick(d.desk)
+		if next := d.desk.Rest(time.Now()); next > 0 {
+			rest.Reset(next)
+		} else {
+			rest.Stop()
+		}
 		d.desk.Server.Flush()
 		select {
 		case p := <-d.desk.Server.Packets:
@@ -159,10 +174,11 @@ func run(wallpaper string, first []string) error {
 			d.logic.over(d.desk, err)
 		case <-d.logic.timer.C:
 			d.logic.late(d.desk)
+		case <-rest.C:
 		case s := <-d.paces:
 			s.pacing = false
 			if !s.waiting {
-				d.desk.Shown(s.is, now())
+				d.desk.Shown(s.is, now(), false)
 			}
 		case r := <-requests:
 			r.answer <- d.asked(r)
@@ -183,7 +199,7 @@ func run(wallpaper string, first []string) error {
 				for _, s := range d.screens {
 					if f.Is(s.Screen) {
 						s.flipped()
-						d.desk.Shown(s.is, uint32(f.Micros/1000))
+						d.desk.Shown(s.is, f.Micros, true)
 					}
 				}
 			}
@@ -230,7 +246,7 @@ func (d *display) lent(e seat.Event) {
 			s.Forget()
 			if s.waiting { // the answer may never come
 				s.flipped()
-				d.desk.Shown(s.is, now())
+				d.desk.Shown(s.is, now(), false)
 			}
 			s.damageAll()
 		}
@@ -254,15 +270,22 @@ const (
 )
 
 func (d *display) event(e input.Event) {
-	x, y := d.desk.Pointer()
+	if e.Kind != input.Devices {
+		d.desk.Touched(time.Now())
+	}
 	switch e.Kind {
 	case input.Motion:
-		d.desk.Point(e.Time, x+e.X, y+e.Y)
+		d.desk.Move(e.Micros, e.X, e.Y, e.RawX, e.RawY)
 	case input.Place:
 		// A tablet, or the mouse of a virtual machine: the main screen is meant.
 		if len(d.screens) > 0 {
 			x, y := d.screens[0].is.Onto(e.X, e.Y)
-			d.desk.Point(e.Time, x, y)
+			fromX, fromY := d.lastX, d.lastY
+			if d.lastX, d.lastY = x, y; d.desk.Held() {
+				d.desk.Move(uint64(e.Time)*1000, x-fromX, y-fromY, x-fromX, y-fromY)
+			} else {
+				d.desk.Point(e.Time, x, y)
+			}
 		}
 	case input.Button:
 		d.desk.Button(e.Time, e.Code, e.Pressed)
@@ -309,6 +332,9 @@ func (d *display) start(command []string) {
 	c := exec.Command(command[0], command[1:]...)
 	own := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, paint2d.EnvPaintMSAA+"=") })
 	c.Env = append(own, "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland", "XDG_ACTIVATION_TOKEN="+d.desk.Pass())
+	if d.x11 != nil {
+		c.Env = append(c.Env, "DISPLAY="+d.x11.name)
+	}
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
@@ -318,9 +344,9 @@ func (d *display) start(command []string) {
 	go c.Wait()
 }
 
-// now is the time events are told in: milliseconds of the machine's steady clock.
-func now() uint32 {
+// now is the time on the machine's steady clock, in millionths of a second.
+func now() int64 {
 	var t syscall.Timespec
 	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, 1, uintptr(unsafe.Pointer(&t)), 0)
-	return uint32(t.Nano() / 1e6)
+	return t.Nano() / 1e3
 }

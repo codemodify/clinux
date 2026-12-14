@@ -32,14 +32,16 @@ const (
 )
 
 type Event struct {
-	Kind    Kind
-	Time    uint32 // milliseconds
-	Code    uint32
-	Pressed bool
-	X, Y    float64
-	Source  int  // of Scroll: one of the three below
-	Across  bool // Scroll sideways was told, even if it is 0: fingers came to rest
-	Along   bool // the same for up and down
+	Kind       Kind
+	Time       uint32 // milliseconds
+	Code       uint32
+	Pressed    bool
+	X, Y       float64
+	RawX, RawY float64 // of Motion: what the mouse itself moved
+	Micros     uint64  // of Motion: the time in millionths of a second
+	Source     int     // of Scroll: one of the three below
+	Across     bool    // Scroll sideways was told, even if it is 0: fingers came to rest
+	Along      bool    // the same for up and down
 }
 
 const (
@@ -90,6 +92,7 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_event_get_keyboard_event", "libinput_event_keyboard_get_time", "libinput_event_keyboard_get_key",
 	"libinput_event_keyboard_get_key_state", "libinput_event_keyboard_get_seat_key_count",
 	"libinput_event_get_pointer_event", "libinput_event_pointer_get_time", "libinput_event_pointer_get_dx",
+	"libinput_event_pointer_get_dx_unaccelerated", "libinput_event_pointer_get_dy_unaccelerated", "libinput_event_pointer_get_time_usec",
 	"libinput_event_pointer_get_dy", "libinput_event_pointer_get_absolute_x_transformed",
 	"libinput_event_pointer_get_absolute_y_transformed", "libinput_event_pointer_get_button",
 	"libinput_event_pointer_get_button_state", "libinput_event_pointer_get_seat_button_count",
@@ -358,6 +361,8 @@ func (in *Input) event(e uintptr) (Event, bool) {
 	switch kind {
 	case 400:
 		ev.Kind, ev.X, ev.Y = Motion, in.number("libinput_event_pointer_get_dx", p), in.number("libinput_event_pointer_get_dy", p)
+		ev.RawX, ev.RawY = in.number("libinput_event_pointer_get_dx_unaccelerated", p), in.number("libinput_event_pointer_get_dy_unaccelerated", p)
+		ev.Micros = uint64(in.call("libinput_event_pointer_get_time_usec", p))
 	case 401:
 		ev.Kind = Place
 		ev.X = in.number("libinput_event_pointer_get_absolute_x_transformed", p, 1)

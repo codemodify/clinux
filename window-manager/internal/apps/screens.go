@@ -25,6 +25,8 @@ type Screen struct {
 	global  *wire.Global
 	outputs []*wire.Object
 	told    []*wire.Object // the apps' questions answered by the picture on its way
+	moments []*wire.Object // the same, of those that want to know exactly
+	beats   uint64
 }
 
 const scaleSteps = 120
@@ -110,14 +112,14 @@ func (d *Desk) SetScreens(list []*Screen) {
 		}
 		for _, n := range list { // the same monitor, set up in another way
 			if n.Name == o.Name && n.global == nil {
-				n.global, n.outputs, n.told = o.global, o.outputs, o.told
+				n.global, n.outputs, n.told, n.moments, n.beats = o.global, o.outputs, o.told, o.moments, o.beats
 				n.global.Bind = func(w *wire.Object) { d.bindOutput(n, w) }
 				for s := range d.surfaces {
 					if i := slices.Index(s.on, o); i >= 0 {
 						s.on[i] = n
 					}
 				}
-				o.global, o.outputs, o.told = nil, nil, nil
+				o.global, o.outputs, o.told, o.moments = nil, nil, nil, nil
 				break
 			}
 		}
@@ -138,7 +140,8 @@ func (d *Desk) SetScreens(list []*Screen) {
 			t.Send("done", d.point.time)
 			t.Destroy()
 		}
-		o.told = nil
+		unseen(o.moments)
+		o.told, o.moments = nil, nil
 		d.Server.Remove(o.global)
 	}
 	for _, s := range list {
@@ -372,7 +375,7 @@ func (d *Desk) bindPlaces(o *wire.Object) {
 // none is needed.
 func (d *Desk) Waiting(on *Screen) bool {
 	for s := range d.surfaces {
-		if len(s.frames) > 0 && d.draws(s, on) {
+		if len(s.frames)+len(s.moments) > 0 && d.draws(s, on) {
 			return true
 		}
 	}
@@ -393,20 +396,24 @@ func (d *Desk) draws(s *Surface, on *Screen) bool {
 // Painted says that a picture with all changes so far is on its way to a screen.
 func (d *Desk) Painted(on *Screen) {
 	for s := range d.surfaces {
-		if len(s.frames) > 0 && d.draws(s, on) {
-			on.told = append(on.told, s.frames...)
-			s.frames = nil
+		if len(s.frames)+len(s.moments) > 0 && d.draws(s, on) {
+			on.told, on.moments = append(on.told, s.frames...), append(on.moments, s.moments...)
+			s.frames, s.moments = nil, nil
 		}
 	}
 }
 
-// Shown says that the picture is on the screen, at a time in milliseconds.
-func (d *Desk) Shown(on *Screen, at uint32) {
+// Shown says that the picture is on the screen, at a time in millionths of a second. beat
+// is false if there was no new one, only its time.
+func (d *Desk) Shown(on *Screen, micros int64, beat bool) {
+	at := uint32(micros / 1000)
 	for _, o := range on.told {
 		o.Send("done", at)
 		o.Destroy()
 	}
 	on.told = on.told[:0]
+	on.seen(on.moments, micros, beat)
+	on.moments = on.moments[:0]
 }
 
 // grid moves the edges of a rectangle to whole pixels of the screen being painted, so that

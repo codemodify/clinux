@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
@@ -63,11 +64,17 @@ type Desk struct {
 	marks  board
 	passes []pass
 	carry  *carry // what is being dragged with the mouse
+
+	aims    []*wire.Object // to hear how far the mouse moves
+	holds   map[*Surface]*hold
+	holding bool
+	rest    rest
 }
 
 // New lets apps connect, through a place in folder.
 func New(folder string, screens []*Screen) (*Desk, error) {
-	d := &Desk{surfaces: map[*Surface]bool{}}
+	d := &Desk{surfaces: map[*Surface]bool{}, holds: map[*Surface]*hold{}}
+	d.rest = rest{touched: time.Now(), waits: map[*wire.Object]*wait{}, keeps: map[*wire.Object]*Surface{}}
 	d.copies.offers, d.marks.offers = "wl_data_offer", "zwp_primary_selection_offer_v1"
 	var err error
 	if d.keys, err = newKeyboard(); err != nil {
@@ -91,6 +98,13 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("wp_viewporter", 1, d.bindViewporter)
 	s.Add("wp_cursor_shape_manager_v1", 2, d.bindShapes)
 	s.Add("xdg_activation_v1", 1, d.bindActivation)
+	s.Add("wp_presentation", 2, d.bindMoments)
+	s.Add("zwp_idle_inhibit_manager_v1", 1, d.bindKeeps)
+	s.Add("ext_idle_notifier_v1", 2, d.bindRest)
+	s.Add("zwp_relative_pointer_manager_v1", 1, d.bindAim)
+	s.Add("zwp_pointer_constraints_v1", 1, d.bindHolds)
+	s.Add("wp_single_pixel_buffer_manager_v1", 1, bindPixels)
+	s.Add("org_kde_kwin_server_decoration_manager", 1, d.bindBarsKDE)
 	d.SetScreens(screens)
 	return d, nil
 }
@@ -252,6 +266,10 @@ func (d *Desk) drawSurface(c *paint2d.Context, s *Surface, at image.Point, area 
 // forget drops a surface that is gone.
 func (d *Desk) forget(s *Surface) {
 	delete(d.surfaces, s)
+	if h := d.holds[s]; h != nil {
+		delete(d.holds, s)
+		h.on = false
+	}
 	if d.point.look == s {
 		d.damagePointer()
 		d.point.look = nil

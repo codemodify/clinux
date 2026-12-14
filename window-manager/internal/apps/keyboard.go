@@ -147,6 +147,7 @@ func (d *Desk) focusKeys(s *Surface) {
 	if k.focus == s {
 		return
 	}
+	defer d.hold()
 	n := d.Server.Serial()
 	k.tell(func(o *wire.Object) { o.Send("leave", n, k.focus.object) })
 	from := k.focus

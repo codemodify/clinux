@@ -293,6 +293,9 @@ func (d *Desk) newWindow(s *shell, o *wire.Object) {
 	d.ids++
 	w := &Window{shell: s, object: o, id: d.ids}
 	s.window = w
+	if s.surface.kde != nil {
+		w.ours = true
+	}
 	o.Data = w
 	o.Gone = s.surfaceGone
 	o.Handle = w.request

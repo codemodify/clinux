@@ -13,6 +13,7 @@ import (
 	"github.com/codemodify/codalinux/window-manager/internal/input"
 	"github.com/codemodify/codalinux/window-manager/internal/layout"
 	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/codalinux/window-manager/internal/protocols"
 	paint2d "goframework.io/graphics-paint2d"
 	wayland "goframework.io/system-wayland"
 )
@@ -62,7 +63,7 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 			for _, s := range d.screens {
 				if d.Waiting(s) {
 					d.Painted(s)
-					d.Shown(s, 1)
+					d.Shown(s, 1000, true)
 				}
 			}
 			d.Server.Flush()
@@ -315,7 +316,9 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 	r.do(func() { r.Share(&fakeCard{map[uint64]bool{}}) })
 	// The numbers further down count on these ten. The others come later.
 	globals := []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"}
-	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1", "wp_fractional_scale_manager_v1", "zxdg_output_manager_v1"}
+	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1", "wp_fractional_scale_manager_v1", "zxdg_output_manager_v1",
+		"wp_presentation", "zwp_idle_inhibit_manager_v1", "ext_idle_notifier_v1", "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1",
+		"wp_single_pixel_buffer_manager_v1", "org_kde_kwin_server_decoration_manager"}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
 		c := r.dial(t)
@@ -348,7 +351,7 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 		bind(globals)
 		// Most begin with a window on the screen, and a second surface with a role or not.
 		ask := func(id uint32, code int, values ...wayland.Value) {
-			m := wayland.InterfaceNamed(objects[id]).Requests[code]
+			m := protocols.Named(objects[id]).Requests[code]
 			for i, v := range values {
 				if n, ok := v.(int); ok && m.Args[i].Type == wayland.ArgNewID {
 					values[i] = wayland.NewID{ID: uint32(n), Interface: m.Args[i].Interface}
@@ -413,7 +416,7 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 				ids = append(ids, id)
 			}
 			id := ids[random.Intn(len(ids))]
-			face := wayland.InterfaceNamed(objects[id])
+			face := protocols.Named(objects[id])
 			if len(face.Requests) == 0 || objects[id] == "wl_registry" {
 				continue
 			}
@@ -478,6 +481,11 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 			if random.Intn(10) == 0 {
 				r.do(func() {
 					r.Point(1, float64(random.Intn(1000)), float64(random.Intn(800)))
+					r.Move(1, random.Float64()*400-200, random.Float64()*400-200, 1, 1)
+					if random.Intn(3) == 0 {
+						r.Touched(time.Now())
+					}
+					r.Rest(time.Now().Add(time.Duration(random.Intn(5000)) * time.Second))
 					r.Button(1, 272, random.Intn(2) == 0)
 					r.Key(1, []uint32{125, 56, 42, 15, 105, 106, 103, 108, 3, 2, 87}[random.Intn(11)], random.Intn(3) > 0)
 					for _, w := range r.windows {

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/codalinux/window-manager/internal/protocols"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
 	wayland "goframework.io/system-wayland"
 )
@@ -40,17 +41,7 @@ func (d *Desk) bindBars(o *wire.Object) {
 			if on {
 				mode = wayland.ZxdgToplevelDecorationV1ModeServerSide
 			}
-			if w.ours != on {
-				d.damageShell(w.shell)
-				w.ours = on
-				d.damageShell(w.shell)
-			}
-			made.Send("configure", mode)
-			if w.asked && w.surface != nil {
-				w.configure(w.sent)
-				w.order(nil)
-			}
-			w.report()
+			w.bars(on, func() { made.Send("configure", mode) })
 		}
 		made.Gone = func() {
 			if w.ours {
@@ -67,6 +58,54 @@ func (d *Desk) bindBars(o *wire.Object) {
 			}
 		}
 		ours(true)
+	}
+}
+
+// bars says who draws the title bar, and lets tell say so to the app.
+func (w *Window) bars(on bool, tell func()) {
+	d := w.desk
+	if w.ours != on {
+		d.damageShell(w.shell)
+		w.ours = on
+		d.damageShell(w.shell)
+	}
+	tell()
+	if w.asked && w.surface != nil {
+		w.configure(w.sent)
+		w.order(nil)
+	}
+	w.report()
+}
+
+// bindBarsKDE is the older way to leave the title bar to us, which GTK knows.
+func (d *Desk) bindBarsKDE(o *wire.Object) {
+	o.Send("default_mode", uint32(protocols.KdeModeServer))
+	o.Handle = func(r *wire.Request) {
+		if r.Name != "create" {
+			return
+		}
+		made, s := r.Made(0), surfaceOf(r.Other(1))
+		set := func(mode uint32) {
+			on := mode == protocols.KdeModeServer
+			if s.kde = nil; on {
+				s.kde = made
+			}
+			if sh, ok := s.role.(*shell); ok && sh.window != nil {
+				sh.window.bars(on, func() {})
+			}
+			made.Send("mode", mode)
+		}
+		made.Handle = func(r *wire.Request) {
+			if r.Name == "request_mode" {
+				set(min(r.Uint(0), protocols.KdeModeServer))
+			}
+		}
+		made.Gone = func() {
+			if s.kde == made {
+				s.kde = nil
+			}
+		}
+		set(protocols.KdeModeServer)
 	}
 }
 

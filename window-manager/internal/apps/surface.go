@@ -54,6 +54,7 @@ type change struct {
 	damage        []image.Rectangle // in the surface's measure
 	pictureDamage []image.Rectangle // in the picture's
 	frames        []*wire.Object    // to be told when the next picture is shown
+	moments       []*wire.Object    // to be told when it was seen
 	input         *region
 	opaque        *region
 	behind        *region // to be blurred behind the surface
@@ -77,6 +78,8 @@ func (c *change) add(n change) {
 	}
 	c.offset = c.offset.Add(n.offset)
 	c.damage, c.pictureDamage, c.frames = append(c.damage, n.damage...), append(c.pictureDamage, n.pictureDamage...), append(c.frames, n.frames...)
+	unseen(c.moments)
+	c.moments = n.moments
 	if n.input != nil {
 		c.input = n.input
 	}
@@ -143,6 +146,8 @@ type Surface struct {
 	solid    bool        // nothing behind it can be seen
 	hot      image.Point // moved by attaching at an offset
 	frames   []*wire.Object
+	moments  []*wire.Object
+	kde      *wire.Object // asks us to draw the title bar
 	on       []*Screen    // where it is seen, as the app knows
 	told     float64      // the scale the app knows
 	exact    *wire.Object // wp_fractional_scale_v1
@@ -270,6 +275,8 @@ func (s *Surface) apply(c change) {
 	}
 	s.hot = s.hot.Add(c.offset)
 	s.frames = append(s.frames, c.frames...)
+	unseen(s.moments)
+	s.moments = c.moments
 	if c.attached {
 		if c.buffer == nil {
 			d.damageTree(s)
@@ -438,6 +445,10 @@ func (s *Surface) top() (*Surface, image.Point) {
 func (s *Surface) gone() {
 	s.desk.damageTree(s)
 	s.desk.forget(s)
+	unseen(s.moments)
+	unseen(s.next.moments)
+	unseen(s.held.moments)
+	s.moments, s.next.moments, s.held.moments = nil, nil, nil
 	s.image = nil
 	s.show(nil)
 	if s.parent != nil {
