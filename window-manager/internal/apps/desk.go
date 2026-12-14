@@ -4,11 +4,15 @@
 package apps
 
 import (
+	"encoding/json"
 	"image"
 	"math"
+	"slices"
 
+	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
 	paint2d "goframework.io/graphics-paint2d"
+	glyphs "goframework.io/graphics-paint2d-glyphs"
 	wayland "goframework.io/system-wayland"
 )
 
@@ -19,6 +23,9 @@ type Desk struct {
 	// Damage is what must be painted again. The display takes it.
 	Damage []image.Rectangle
 
+	// Report tells the window logic what happened; nil while there is none.
+	Report func(link.Report)
+
 	refresh  int // thousandths of a hertz
 	screen   string
 	windows  []*Window // bottom to top
@@ -26,6 +33,25 @@ type Desk struct {
 	outputs  []*wire.Object
 	waiting  bool           // apps want to know when the next picture is shown
 	told     []*wire.Object // those that are in the picture on its way
+
+	ids       uint32
+	note      json.RawMessage // the logic's own, for when it starts again
+	shortcuts map[string]bool
+	armed     bool // a shortcut was used, and its Alt or Super is still held
+	dragging  bool // the pointer moves a window, and no app sees it
+	dragged   bool // it moved since the logic was told
+	hover     spot
+	pressed   spot
+	last      struct { // press on a title bar
+		window *Window
+		time   uint32
+		x, y   float64
+	}
+	guide  image.Rectangle
+	choice *choice
+	face   *glyphs.Face
+	shadow *paint2d.Image
+	stamps map[any]*paint2d.Image
 
 	keys      *keyboard
 	point     pointer
@@ -35,7 +61,7 @@ type Desk struct {
 
 // New lets apps connect, through a place in folder.
 func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
-	d := &Desk{Size: size, refresh: refresh, screen: screen, surfaces: map[*Surface]bool{}}
+	d := &Desk{Size: size, refresh: refresh, screen: screen, surfaces: map[*Surface]bool{}, face: newFace()}
 	var err error
 	if d.keys, err = newKeyboard(); err != nil {
 		return nil, err
@@ -51,6 +77,8 @@ func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	s.Add("wl_seat", 8, d.bindSeat)
 	s.Add("xdg_wm_base", 5, d.bindShell)
 	s.Add("wl_data_device_manager", 3, d.bindClipboard)
+	s.Add("zxdg_decoration_manager_v1", 1, d.bindBars)
+	s.Add("ext_background_effect_manager_v1", 1, d.bindBehind)
 	s.Add("wp_viewporter", 1, d.bindViewporter)
 	return d, nil
 }
@@ -141,7 +169,7 @@ func (d *Desk) bindViewporter(o *wire.Object) {
 // position is where a surface is on the screen, if it is shown.
 func (d *Desk) position(s *Surface) (image.Point, bool) {
 	top, at := s.top()
-	if sh, ok := top.role.(*shell); ok && sh.shown() {
+	if sh, ok := top.role.(*shell); ok && sh.visible() {
 		return sh.origin().Add(at), true
 	}
 	return image.Point{}, false
@@ -167,7 +195,10 @@ func (d *Desk) damageTree(s *Surface) {
 }
 
 func (d *Desk) damageShell(s *shell) {
-	if s.surface != nil && s.shown() {
+	if s.surface != nil && s.visible() {
+		if w := s.window; w != nil && w.ours {
+			d.damage(w.frame().Inset(-shadowSize - shadowDrop))
+		}
 		s.each(func(s *Surface, at image.Point) { d.damage(image.Rectangle{Min: at, Max: at.Add(s.size)}) })
 	}
 }
@@ -195,16 +226,25 @@ func (d *Desk) damage(r image.Rectangle) {
 	}
 }
 
-// Draw paints what of the windows is in area.
-func (d *Desk) Draw(c *paint2d.Context, area image.Rectangle) {
-	for _, w := range d.windows {
-		w.each(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
-	}
-}
-
 func (d *Desk) drawSurface(c *paint2d.Context, s *Surface, at image.Point, area image.Rectangle) {
 	if !area.Overlaps(image.Rectangle{Min: at, Max: at.Add(s.size)}) {
 		return
+	}
+	if s.behind != nil {
+		p := paint2d.NewPath()
+		for _, part := range *s.behind {
+			if r := part.Add(at).Intersect(image.Rectangle{Min: at, Max: at.Add(s.size)}); !part.cut && !r.Empty() {
+				p.MoveTo(float32(r.Min.X), float32(r.Min.Y))
+				p.LineTo(float32(r.Max.X), float32(r.Min.Y))
+				p.LineTo(float32(r.Max.X), float32(r.Max.Y))
+				p.LineTo(float32(r.Min.X), float32(r.Max.Y))
+				p.Close()
+			}
+		}
+		c.Save()
+		c.ClipPath(p)
+		c.BackdropBlur(box(s.behind.bounds().Add(at)), blur)
+		c.Restore()
 	}
 	c.DrawImageRect(s.image, s.part(), paint2d.XYWH(float32(at.X), float32(at.Y), float32(s.size.X), float32(s.size.Y)))
 }
@@ -215,6 +255,11 @@ func (d *Desk) Waiting() bool { return d.waiting }
 // Painted says that a picture with all changes so far is on its way to the screen.
 func (d *Desk) Painted() {
 	for s := range d.surfaces {
+		if top, _ := s.top(); top.role != nil {
+			if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() {
+				continue // it need not draw while nobody sees it
+			}
+		}
 		d.told = append(d.told, s.frames...)
 		s.frames = nil
 	}
@@ -288,6 +333,23 @@ func (d *Desk) Active() *Window {
 
 // closed gives the keyboard to another window when the active one is gone.
 func (d *Desk) closed(w *Window) {
+	if d.hover.window == w {
+		d.hover = spot{}
+	}
+	if d.pressed.window == w {
+		d.pressed = spot{}
+	}
+	if d.last.window == w {
+		d.last.window = nil
+	}
+	if d.choice != nil && slices.Contains(d.choice.windows, w) {
+		d.setChoice(nil)
+	}
+	if d.Report != nil {
+		w.active = false
+		d.Report(link.Report{Closed: w.id})
+		return
+	}
 	if w.active {
 		w.active = false
 		next := w.parent
@@ -303,7 +365,7 @@ func (d *Desk) closed(w *Window) {
 // settle gives the keyboard and the pointer to what should have them now.
 func (d *Desk) settle() {
 	var to *Surface
-	if w := d.Active(); w != nil {
+	if w := d.Active(); w != nil && w.visible {
 		to = w.surface
 	}
 	for _, m := range d.grabs {

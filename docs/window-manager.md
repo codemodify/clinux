@@ -33,7 +33,7 @@ and only with the user's permission. Sandboxed apps get no access.
 |---|---|
 | 1. A picture (done 2026-12-14, in a VM) | Our program starts on a bare console, draws the wallpaper and a pointer that moves, and gives the screen back |
 | 2. A first app (done 2026-12-14, in a VM) | A terminal and Commander open, can be typed in and clicked, and close |
-| 3. Windows | Stacked windows, title bars, blur and shadows, snapping, workspaces, Alt+Tab. The window logic is killed, and no app closes |
+| 3. Windows (done 2026-12-14, in a VM) | Stacked windows, title bars, blur and shadows, snapping, workspaces, Alt+Tab. The window logic is killed, and no app closes |
 | 4. Every app | Sandboxed apps, X11 apps, clipboard, dragging between apps, input languages, scaling, several screens, lock, screen sharing |
 | 5. Our shell | Panel, launcher, notifications, login and lock screen. **It replaces Hyprland here** |
 | 6. Arranging | Tiling, scrolling strip, zones, windows that stick, tabs, overview, stages |

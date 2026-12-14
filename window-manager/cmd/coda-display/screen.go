@@ -4,12 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"syscall"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	paint2d "goframework.io/graphics-paint2d"
 	gles "goframework.io/graphics-paint2d-gpu-gles"
 )
+
+// trace tells how long each picture took.
+var trace = os.Getenv("CODA_TRACE") != ""
 
 // screen paints one screen and shows what it painted.
 type screen struct {
@@ -129,6 +134,11 @@ func (s *screen) paint(draw func(c *paint2d.Context, area, whole paint2d.Rect)) 
 		return false, nil
 	}
 	whole := paint2d.XYWH(0, 0, float32(s.w), float32(s.h))
+	if trace {
+		defer func(from time.Time, areas []paint2d.Rect) {
+			log.Printf("%s: %v for %v", s.Name, time.Since(from).Round(10*time.Microsecond), areas)
+		}(time.Now(), append([]paint2d.Rect(nil), s.damage...))
+	}
 	if err := s.device.BeginFrame(); err != nil {
 		return false, err
 	}

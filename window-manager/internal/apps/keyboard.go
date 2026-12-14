@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
 	dl "goframework.io/system-native-dl"
 	wayland "goframework.io/system-wayland"
@@ -15,7 +16,9 @@ import (
 // keyboard knows the layout and which keys are down. The layouts come from libxkbcommon.
 type keyboard struct {
 	lib     dl.Library
+	layout  uintptr
 	state   uintptr
+	ours    []uint32 // keys held for a shortcut, which apps do not see
 	file    *os.File // the layout, for apps
 	size    uint32
 	mods    [4]uint32 // held, latched, locked, and the layout in use
@@ -39,6 +42,7 @@ func newKeyboard() (*keyboard, error) {
 	if layout == 0 {
 		return nil, fmt.Errorf("there is no such keyboard layout")
 	}
+	k.layout = layout
 	k.state = k.call("xkb_state_new", layout)
 	const textV1 = 1
 	text := k.call("xkb_keymap_get_as_string", layout, textV1)
@@ -141,11 +145,22 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 	if pressed == slices.Contains(k.down, code) {
 		return
 	}
+	if d.shortcut(code, pressed) {
+		return
+	}
 	changed, n := k.press(code, pressed), d.Server.Serial()
 	state := uint32(wayland.WlKeyboardKeyStateReleased)
 	if pressed {
 		state = wayland.WlKeyboardKeyStatePressed
 	}
+	defer func() {
+		if d.armed && !pressed && !k.holds(modCtrl|modAlt|modSuper) {
+			d.armed = false
+			if d.Report != nil {
+				d.Report(link.Report{Let: true})
+			}
+		}
+	}()
 	k.tell(func(o *wire.Object) {
 		o.Send("key", n, time, code, state)
 		if changed {
@@ -161,6 +176,12 @@ func (d *Desk) Away() {
 	for _, code := range slices.Clone(d.keys.down) {
 		d.keys.press(code, false)
 	}
+	d.keys.ours = nil
+	if d.armed && d.Report != nil {
+		d.Report(link.Report{Let: true})
+	}
+	d.armed, d.pressed = false, spot{}
+	d.endDrag()
 	d.focusKeys(focus)
 	d.point.held, d.point.lost = 0, false
 	d.locate(d.point.time)

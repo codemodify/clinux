@@ -17,6 +17,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -38,6 +40,7 @@ type display struct {
 	active  bool
 
 	desk      *apps.Desk
+	logic     *logic
 	wallpaper *paint2d.Image
 	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
@@ -49,6 +52,8 @@ func main() {
 	flag.Parse()
 	// The graphics driver belongs to the thread that started it.
 	runtime.LockOSThread()
+	// Each pixel painted once, not four times: what we draw ourselves is smooth anyway.
+	os.Setenv(paint2d.EnvPaintMSAA, "0")
 	if err := run(*wallpaper, flag.Args()); err != nil {
 		log.Fatalf("coda-display: %v", err)
 	}
@@ -98,6 +103,9 @@ func run(wallpaper string, first []string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 
+	d.logic = newLogic()
+	defer d.logic.stop()
+	d.logic.start(d.desk)
 	if len(first) > 0 {
 		d.start(first)
 	}
@@ -106,10 +114,9 @@ func run(wallpaper string, first []string) error {
 	pace := time.NewTimer(time.Hour)
 	for !d.quit {
 		if d.active {
-			for _, r := range d.desk.Damage {
+			for _, r := range d.desk.TakeDamage() {
 				main.damage = append(main.damage, paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())))
 			}
-			d.desk.Damage = d.desk.Damage[:0]
 			for i, s := range d.screens {
 				drawn, err := s.paint(func(c *paint2d.Context, area, whole paint2d.Rect) { d.draw(c, area, whole, i == 0) })
 				if drawn && i == 0 {
@@ -130,10 +137,20 @@ func run(wallpaper string, first []string) error {
 			d.desk.Painted()
 			pace.Reset(time.Second * 1000 / time.Duration(max(main.Mode.Refresh(), 1000)))
 		}
+		d.logic.tick(d.desk)
 		d.desk.Server.Flush()
 		select {
 		case p := <-d.desk.Server.Packets:
 			p.Handle()
+		case a := <-d.logic.answers:
+			d.logic.answer(d.desk, a)
+			for _, program := range a.Run {
+				d.start(program)
+			}
+		case err := <-d.logic.ended:
+			d.logic.over(d.desk, err)
+		case <-d.logic.timer.C:
+			d.logic.late(d.desk)
 		case <-pace.C:
 			if !main.waiting {
 				d.desk.Shown(now())
@@ -319,7 +336,8 @@ func (d *display) shortcut(e input.Event) bool {
 // start runs a program that shows its windows here.
 func (d *display) start(command []string) {
 	c := exec.Command(command[0], command[1:]...)
-	c.Env = append(os.Environ(), "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland")
+	own := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, paint2d.EnvPaintMSAA+"=") })
+	c.Env = append(own, "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
@@ -338,7 +356,10 @@ func now() uint32 {
 
 func (d *display) draw(c *paint2d.Context, area, whole paint2d.Rect, main bool) {
 	w, h := whole.Max.X, whole.Max.Y
-	if img := d.wallpaper; img != nil {
+	part := image.Rect(int(area.Min.X), int(area.Min.Y), int(area.Max.X), int(area.Max.Y))
+	if main && d.desk.Covered(part) {
+		// nothing of it would be seen
+	} else if img := d.wallpaper; img != nil {
 		iw, ih := float32(img.Width), float32(img.Height)
 		k := max(w/iw, h/ih)
 		c.DrawImageRect(img, paint2d.XYWH(0, 0, iw, ih), paint2d.XYWH((w-k*iw)/2, (h-k*ih)/2, k*iw, k*ih))
@@ -348,21 +369,6 @@ func (d *display) draw(c *paint2d.Context, area, whole paint2d.Rect, main bool) 
 	if !main {
 		return
 	}
-	d.desk.Draw(c, image.Rect(int(area.Min.X), int(area.Min.Y), int(area.Max.X), int(area.Max.Y)))
-	if d.desk.DrawPointer(c) {
-		return
-	}
-	px, py := d.desk.Pointer()
-	x, y := float32(int(px)), float32(int(py))
-	p := paint2d.NewPath()
-	for i, at := range [][2]float32{{0, 0}, {0, 17}, {4, 13}, {7, 20}, {10, 18.6}, {7, 12}, {12.5, 12}} {
-		if i == 0 {
-			p.MoveTo(x+at[0], y+at[1])
-		} else {
-			p.LineTo(x+at[0], y+at[1])
-		}
-	}
-	p.Close()
-	c.DrawPath(p, paint2d.StrokePaint(paint2d.RGB(0, 0, 0), 2.4))
-	c.DrawPath(p, paint2d.Fill(paint2d.RGB(1, 1, 1)))
+	d.desk.Draw(c, part)
+	d.desk.DrawPointer(c)
 }

@@ -5,6 +5,7 @@ import (
 	"image"
 	"slices"
 
+	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
 	wayland "goframework.io/system-wayland"
 )
@@ -25,7 +26,7 @@ type limits struct{ least, most image.Point }
 // order is a size and place given to a window, in effect once the app has drawn it.
 type order struct {
 	serial uint32
-	place  *image.Point
+	to     *target
 }
 
 // shell is what windows and menus have in common.
@@ -111,14 +112,15 @@ func (s *shell) after(c *change) {
 	if s.window == nil && s.menu == nil {
 		return
 	}
-	shown := s.shown()
+	shown, size := s.shown(), s.geometry.Size()
+	var arrived *target
 	if c.answered != 0 {
 		for i, o := range s.orders {
 			if o.serial == c.answered {
-				if o.place != nil && s.window != nil {
-					s.desk.damageShell(s)
-					s.window.place = *o.place
-					s.desk.damageShell(s)
+				for _, o := range s.orders[:i+1] {
+					if o.to != nil {
+						arrived = o.to
+					}
 				}
 				s.orders = append(s.orders[:0], s.orders[i+1:]...)
 				break
@@ -135,8 +137,17 @@ func (s *shell) after(c *change) {
 	} else if s.whole {
 		s.geometry = image.Rectangle{Max: s.surface.size}
 	}
-	if c.limits != nil && s.window != nil {
-		s.window.limits = *c.limits
+	if w := s.window; w != nil {
+		if c.limits != nil {
+			w.limits = *c.limits
+		}
+		if arrived != nil {
+			s.desk.damageShell(s)
+			w.place = arrived.at(s.geometry.Size())
+			s.desk.damageShell(s)
+		} else if s.geometry.Size() != size {
+			w.sent = image.Point{} // the app has chosen another size by itself
+		}
 	}
 	switch {
 	case s.surface.image == nil && shown:
@@ -155,6 +166,12 @@ func (s *shell) after(c *change) {
 			s.menu.show()
 		}
 	case shown:
+		if w := s.window; w != nil {
+			if len(s.orders) == 0 && w.later != nil {
+				w.put(*w.later)
+			}
+			w.report()
+		}
 		s.desk.locate(s.desk.point.time)
 	}
 }
@@ -173,7 +190,7 @@ func (s *shell) hide() {
 			s.desk.damageShell(s)
 		}
 		if s.window != nil {
-			s.window.shown = false
+			s.window.shown, s.window.visible, s.window.placed, s.window.later = false, false, false, nil
 			s.desk.windows = slices.DeleteFunc(s.desk.windows, func(w *Window) bool { return w == s.window })
 			s.desk.closed(s.window)
 		} else {
@@ -193,6 +210,14 @@ func (s *shell) surfaceGone() {
 		s.menu.leave()
 	}
 	s.surface.role, s.surface = nil, nil
+}
+
+// visible says whether it is on the screen now.
+func (s *shell) visible() bool {
+	if s.menu != nil {
+		return s.menu.shown && s.menu.parent.visible()
+	}
+	return s.window != nil && s.window.visible
 }
 
 // place is where the window's or menu's corner is on the screen.
@@ -234,9 +259,9 @@ func (s *shell) at(p image.Point) (*Surface, image.Point) {
 	return s.surface.at(p.Sub(s.origin()))
 }
 
-func (s *shell) order(place *image.Point) {
+func (s *shell) order(to *target) {
 	serial := s.desk.Server.Serial()
-	s.orders = append(s.orders, order{serial, place})
+	s.orders = append(s.orders, order{serial, to})
 	s.object.Send("configure", serial)
 }
 
@@ -248,15 +273,24 @@ type Window struct {
 	parent     *Window
 	place      image.Point
 	limits     limits
-	shown      bool
+	id         uint32
+	shown      bool // the app has drawn it
+	placed     bool // and it has been given a place
+	visible    bool // it is on the screen: not minimized, nor on another workspace
+	ours       bool // the title bar is drawn by us
 	active     bool
 	maximized  bool
 	fullscreen bool
+	tiled      int
+	sent       image.Point     // the last size asked for
+	later      *link.Place     // for when the app has drawn the last one
+	told       link.Window     // what the logic knows
 	normal     image.Rectangle // before it was maximized
 }
 
 func (d *Desk) newWindow(s *shell, o *wire.Object) {
-	w := &Window{shell: s, object: o}
+	d.ids++
+	w := &Window{shell: s, object: o, id: d.ids}
 	s.window = w
 	o.Data = w
 	o.Gone = s.surfaceGone
@@ -279,8 +313,11 @@ func (w *Window) request(r *wire.Request) {
 	switch r.Name {
 	case "set_title":
 		w.Title = r.Text(0)
+		w.desk.damageBar(w)
+		w.report()
 	case "set_app_id":
 		w.App = r.Text(0)
+		w.report()
 	case "set_parent":
 		w.parent = nil
 		if o := r.Other(0); o != nil {
@@ -292,21 +329,42 @@ func (w *Window) request(r *wire.Request) {
 				}
 			}
 		}
+		w.report()
 	case "set_min_size":
 		next().least = point32(r)
 	case "set_max_size":
 		next().most = point32(r)
 	case "set_maximized", "unset_maximized":
-		w.fill(r.Name == "set_maximized", w.fullscreen)
+		if w.desk.Report != nil && w.shown {
+			w.desk.wish(w, "maximize", r.Name == "set_maximized")
+		} else {
+			w.fill(r.Name == "set_maximized", w.fullscreen)
+		}
 	case "set_fullscreen", "unset_fullscreen":
-		w.fill(w.maximized, r.Name == "set_fullscreen")
+		if w.desk.Report != nil && w.shown {
+			w.desk.wish(w, "fullscreen", r.Name == "set_fullscreen")
+		} else {
+			w.fill(w.maximized, r.Name == "set_fullscreen")
+		}
+	case "set_minimized":
+		w.desk.wish(w, "minimize", true)
+	case "move", "resize":
+		d := w.desk
+		if d.Report == nil || d.point.held == 0 || d.point.over == nil || d.point.over.object.Client != w.object.Client || !w.visible {
+			return
+		}
+		if r.Name == "move" {
+			d.begin(w, "bar", 0, false)
+		} else if edge := r.Uint(2); edge != 0 && edge <= link.Right|link.Bottom {
+			d.begin(w, "edge", int(edge), false)
+		}
 	}
 }
 
 // first answers the app's first commit: it may choose its size.
 func (w *Window) first() {
-	w.object.Send("wm_capabilities", numbers(wayland.XdgToplevelWmCapabilitiesMaximize, wayland.XdgToplevelWmCapabilitiesFullscreen))
-	w.object.Send("configure_bounds", int32(w.desk.Size.X), int32(w.desk.Size.Y))
+	w.object.Send("wm_capabilities", numbers(wayland.XdgToplevelWmCapabilitiesMaximize, wayland.XdgToplevelWmCapabilitiesFullscreen, wayland.XdgToplevelWmCapabilitiesMinimize))
+	w.object.Send("configure_bounds", int32(w.desk.Size.X), int32(w.desk.Size.Y-w.bar()))
 	if w.maximized || w.fullscreen {
 		w.resize(image.Rectangle{Max: w.desk.Size})
 		return
@@ -325,7 +383,7 @@ func (w *Window) fill(maximized, fullscreen bool) {
 	switch {
 	case maximized || fullscreen:
 		if !was && w.shown {
-			w.normal = image.Rectangle{Min: w.place, Max: w.place.Add(w.geometry.Size())}
+			w.normal = w.frame()
 		}
 		w.resize(image.Rectangle{Max: w.desk.Size})
 	case was:
@@ -337,8 +395,9 @@ func (w *Window) fill(maximized, fullscreen bool) {
 }
 
 func (w *Window) resize(to image.Rectangle) {
+	to.Min.Y += w.bar()
 	w.configure(to.Size())
-	w.order(&to.Min)
+	w.order(&target{area: to})
 }
 
 func (w *Window) configure(size image.Point) {
@@ -351,6 +410,13 @@ func (w *Window) configure(size image.Point) {
 			states = append(states, s.state)
 		}
 	}
+	for edge, state := range map[int]uint32{link.Left: wayland.XdgToplevelStateTiledLeft, link.Right: wayland.XdgToplevelStateTiledRight,
+		link.Top: wayland.XdgToplevelStateTiledTop, link.Bottom: wayland.XdgToplevelStateTiledBottom} {
+		if w.tiled&edge != 0 && w.object.Version >= 2 {
+			states = append(states, state)
+		}
+	}
+	w.sent = size
 	w.object.Send("configure", int32(size.X), int32(size.Y), numbers(states...))
 }
 
@@ -361,38 +427,58 @@ func (w *Window) activate(on bool) {
 	w.active = on
 	if w.asked {
 		size := w.geometry.Size()
-		if n := len(w.orders); n > 0 && w.orders[n-1].place != nil && (w.maximized || w.fullscreen) {
-			size = w.desk.Size // it has not answered yet
+		if w.sent != (image.Point{}) {
+			size = w.sent
 		}
+		w.desk.damageBar(w)
 		w.configure(size)
 		w.order(nil)
 	}
 }
 
-// show puts a new window on the screen: over its parent, or in the middle.
+// show is called when the app has drawn its window.
 func (w *Window) show() {
 	d := w.desk
 	w.shown = true
-	size := w.geometry.Size()
-	if !w.maximized && !w.fullscreen {
-		over := image.Rectangle{Max: d.Size}
-		if w.parent != nil && w.parent.shown {
-			over = w.parent.geometry.Sub(w.parent.geometry.Min).Add(w.parent.place)
-		}
-		w.place = over.Min.Add(over.Size().Sub(size).Div(2))
-		for slices.ContainsFunc(d.windows, func(o *Window) bool { return o.place == w.place }) && w.parent == nil {
-			w.place = w.place.Add(image.Pt(32, 32))
-		}
-		w.place = image.Pt(max(min(w.place.X, d.Size.X-size.X), 0), max(min(w.place.Y, d.Size.Y-size.Y), 0))
-	}
 	d.windows = append(d.windows, w)
-	d.damageShell(w.shell)
 	w.surface.object.Send("preferred_buffer_scale", int32(1))
 	for _, o := range d.outputs {
 		if o.Client == w.object.Client {
 			w.surface.object.Send("enter", o)
 		}
 	}
+	if d.Report == nil {
+		w.alone()
+		return
+	}
+	w.told = w.about()
+	d.Report(link.Report{Opened: &w.told})
+	if w.maximized {
+		d.wish(w, "maximize", true)
+	}
+	if w.fullscreen {
+		d.wish(w, "fullscreen", true)
+	}
+}
+
+// alone puts a new window on the screen while there is no logic to do it: over its
+// parent, or in the middle.
+func (w *Window) alone() {
+	d := w.desk
+	size := w.frame().Size()
+	if !w.maximized && !w.fullscreen {
+		over := image.Rectangle{Max: d.Size}
+		if w.parent != nil && w.parent.shown {
+			over = w.parent.frame()
+		}
+		w.place = over.Min.Add(over.Size().Sub(size).Div(2))
+		for slices.ContainsFunc(d.windows, func(o *Window) bool { return o != w && o.place == w.place }) && w.parent == nil {
+			w.place = w.place.Add(image.Pt(32, 32))
+		}
+		w.place = image.Pt(max(min(w.place.X, d.Size.X-size.X), 0), max(min(w.place.Y, d.Size.Y-size.Y), 0)+w.bar())
+	}
+	w.visible, w.placed = true, true
+	d.damageShell(w.shell)
 	d.Activate(w)
 }
 

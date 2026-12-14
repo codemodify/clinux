@@ -5,7 +5,6 @@ import (
 
 	"github.com/codemodify/codalinux/window-manager/internal/input"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
-	paint2d "goframework.io/graphics-paint2d"
 	wayland "goframework.io/system-wayland"
 )
 
@@ -81,22 +80,10 @@ func (d *Desk) lookArea() image.Rectangle {
 		at = at.Sub(d.point.hot).Add(s.hot)
 		return image.Rectangle{Min: at, Max: at.Add(s.size)}
 	}
-	return image.Rect(at.X-5, at.Y-5, at.X+19, at.Y+27)
+	return image.Rect(at.X-14, at.Y-14, at.X+19, at.Y+27)
 }
 
 func (d *Desk) damagePointer() { d.damage(d.lookArea()) }
-
-// DrawPointer draws the pointer as the app under it wants. It is false when the app has
-// no wish, and the display draws its own.
-func (d *Desk) DrawPointer(c *paint2d.Context) bool {
-	if s := d.point.look; s != nil {
-		if s.image != nil {
-			d.drawSurface(c, s, d.lookArea().Min, image.Rectangle{Max: d.Size})
-		}
-		return true
-	}
-	return d.point.hidden
-}
 
 // Pointer is where the pointer is.
 func (d *Desk) Pointer() (x, y float64) { return d.point.x, d.point.y }
@@ -112,6 +99,10 @@ func (d *Desk) Point(time uint32, x, y float64) {
 	p.x, p.y, p.time = x, y, time
 	d.damagePointer()
 	p.moved = true
+	if d.dragging {
+		d.dragged = true
+		return
+	}
 	d.locate(time)
 }
 
@@ -120,9 +111,13 @@ func (d *Desk) locate(time uint32) {
 	p := &d.point
 	s := p.over
 	if p.held == 0 || s == nil {
-		s = nil
-		for i := len(d.windows) - 1; i >= 0 && s == nil; i-- {
-			s, _ = d.windows[i].at(round(p.x, p.y))
+		at := spot{}
+		if !d.dragging {
+			at = d.find(round(p.x, p.y))
+		}
+		s = at.surface
+		if !d.dragging {
+			d.setHover(at)
 		}
 	}
 	if s == p.over {
@@ -164,6 +159,25 @@ func (d *Desk) locate(time uint32) {
 	}
 }
 
+// setHover shows what a press would do, on what we draw ourselves.
+func (d *Desk) setHover(at spot) {
+	at.surface = nil
+	if at.button == 0 && at.edge == 0 {
+		at = spot{}
+	}
+	if old := d.hover; old != at {
+		d.damagePointer()
+		d.hover = at
+		d.damagePointer()
+		if old.button != 0 {
+			d.damageBar(old.window)
+		}
+		if at.button != 0 {
+			d.damageBar(at.window)
+		}
+	}
+}
+
 func (d *Desk) tell(s *Surface, fn func(o *wire.Object)) {
 	for _, o := range d.point.objects {
 		if o.Client == s.object.Client {
@@ -184,6 +198,10 @@ func (d *Desk) Button(time, code uint32, pressed bool) {
 				d.grabs[len(d.grabs)-1].dismiss()
 			}
 			p.lost = true
+		} else if d.press(time, code) {
+			p.lost = true
+		} else if d.Report != nil {
+			// The logic decides what a press on a window means for the others.
 		} else if p.over != nil {
 			top, _ := p.over.top()
 			if sh, ok := top.role.(*shell); ok && sh.window != nil && !sh.window.active {
@@ -202,6 +220,7 @@ func (d *Desk) Button(time, code uint32, pressed bool) {
 		})
 	}
 	if p.held == 0 {
+		d.release()
 		d.locate(time)
 	}
 }

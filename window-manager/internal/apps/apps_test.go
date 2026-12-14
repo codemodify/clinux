@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/input"
+	"github.com/codemodify/codalinux/window-manager/internal/layout"
+	"github.com/codemodify/codalinux/window-manager/internal/link"
 	paint2d "goframework.io/graphics-paint2d"
 	wayland "goframework.io/system-wayland"
 )
@@ -22,7 +24,10 @@ type running struct {
 	orders chan func()
 }
 
-func start(t testing.TB) *running {
+func start(t testing.TB) *running { return startWith(t, nil) }
+
+// startWith has a window logic too, which answers in the same loop, a little later.
+func startWith(t testing.TB, logic *layout.Layout) *running {
 	t.Helper()
 	folder := t.TempDir()
 	d, err := New(folder, "test", image.Pt(1000, 800), 60000)
@@ -31,6 +36,10 @@ func start(t testing.TB) *running {
 	}
 	r := &running{d, folder, make(chan func())}
 	end := make(chan struct{})
+	var reports []link.Report
+	if logic != nil {
+		d.Attach(func(r link.Report) { reports = append(reports, r) })
+	}
 	go func() {
 		for {
 			select {
@@ -43,6 +52,13 @@ func start(t testing.TB) *running {
 				close(end)
 				return
 			}
+			for len(reports) > 0 {
+				report := reports[0]
+				reports = reports[1:]
+				d.Apply(logic.Handle(report))
+			}
+			d.TellDrag()
+			d.TakeDamage()
 			if d.Waiting() {
 				d.Painted()
 				d.Shown(1)
@@ -279,7 +295,12 @@ func TestSwap(t *testing.T) {
 
 // Apps that say anything at all, in well-formed messages and not, never end the display.
 func TestNonsense(t *testing.T) {
-	r := start(t)
+	t.Run("alone", func(t *testing.T) { nonsense(t, nil) })
+	t.Run("with logic", func(t *testing.T) { nonsense(t, layout.New()) })
+}
+
+func nonsense(t *testing.T, logic *layout.Layout) {
+	r := startWith(t, logic)
 	rounds := 400
 	if testing.Short() {
 		rounds = 40
@@ -290,10 +311,10 @@ func TestNonsense(t *testing.T) {
 	memory := must(os.CreateTemp(t.TempDir(), ""))
 	memory.Truncate(1 << 16)
 	globals := []string{}
-	for _, g := range []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "wp_viewporter"} {
+	for _, g := range []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"} {
 		globals = append(globals, g)
 	}
-	versions := []uint32{6, 1, 1, 4, 8, 5, 3, 1}
+	versions := []uint32{6, 1, 1, 4, 8, 5, 3, 1, 1, 1}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
 		c := r.dial(t)
@@ -329,21 +350,25 @@ func TestNonsense(t *testing.T) {
 			send(id, code, m, values)
 		}
 		if random.Intn(5) > 0 {
-			// surface 11, xdg_surface 12, window 13, pool 14, buffer 15, keyboard, pointer
-			ask(3, 0, 11)
-			ask(8, 2, 12, wayland.ObjectID(11))
-			ask(12, 1, 13)
-			ask(11, 6)
-			ask(5, 0, 14, wayland.FD(int(memory.Fd())), int32(1<<16))
-			ask(14, 0, 15, int32(0), int32(100), int32(50), int32(400), uint32(0))
-			ask(7, 1, 16)
-			ask(7, 0, 17)
-			ask(9, 1, 18, wayland.ObjectID(7))
-			ask(9, 0, 19)
-			ask(3, 0, 20)
-			ask(8, 1, 21)
-			ask(21, 1, int32(60), int32(40))
-			next = 22
+			// surface 13, xdg_surface 14, window 15, pool 16, buffer 17, keyboard, pointer
+			ask(3, 0, 13)
+			ask(8, 2, 14, wayland.ObjectID(13))
+			ask(14, 1, 15)
+			ask(13, 6)
+			ask(5, 0, 16, wayland.FD(int(memory.Fd())), int32(1<<16))
+			ask(16, 0, 17, int32(0), int32(100), int32(50), int32(400), uint32(0))
+			ask(7, 1, 18)
+			ask(7, 0, 19)
+			ask(9, 1, 20, wayland.ObjectID(7))
+			ask(9, 0, 21)
+			ask(3, 0, 22)
+			ask(8, 1, 23)
+			ask(23, 1, int32(60), int32(40))
+			next = 24
+			if random.Intn(3) > 0 {
+				ask(10, 1, 24, wayland.ObjectID(15))
+				next++
+			}
 			serial := uint32(0)
 			for try := 0; serial == 0 && try < 200; try++ {
 				r.do(func() {
@@ -355,9 +380,9 @@ func TestNonsense(t *testing.T) {
 				})
 				time.Sleep(100 * time.Microsecond)
 			}
-			ask(12, 4, serial)
-			ask(11, 1, wayland.ObjectID(15), int32(0), int32(0))
-			ask(11, 6)
+			ask(14, 4, serial)
+			ask(13, 1, wayland.ObjectID(17), int32(0), int32(0))
+			ask(13, 6)
 			shown := 0
 			for try := 0; shown == 0 && try < 200; try++ {
 				r.do(func() { shown = len(r.windows) })
@@ -445,7 +470,14 @@ func TestNonsense(t *testing.T) {
 				r.do(func() {
 					r.Point(1, float64(random.Intn(1000)), float64(random.Intn(800)))
 					r.Button(1, 272, random.Intn(2) == 0)
-					r.Key(1, uint32(random.Intn(60)), random.Intn(2) == 0)
+					r.Key(1, []uint32{125, 56, 42, 15, 105, 106, 103, 108, 3, 2, 87}[random.Intn(11)], random.Intn(3) > 0)
+					for _, w := range r.windows {
+						if random.Intn(2) == 0 { // on and around it, buttons and edges too
+							f := w.frame().Inset(-4)
+							r.Point(1, float64(f.Min.X+random.Intn(max(f.Dx(), 1))), float64(f.Min.Y+random.Intn(40)))
+							r.Button(uint32(random.Intn(1000)), uint32(272+random.Intn(3)), random.Intn(3) > 0)
+						}
+					}
 					r.Point(1, 450+float64(random.Intn(100)), 375+float64(random.Intn(50)))
 					r.Button(1, 272, random.Intn(2) == 0)
 					r.Scroll(input.Event{Along: true, Y: 120})
@@ -467,4 +499,41 @@ func TestNonsense(t *testing.T) {
 	t.Logf("%d of %d had a window", deep, rounds)
 	a := r.app(t)
 	a.show([4]byte{0, 0, 0, 255})
+}
+
+// The logic ends, and no window moves or closes; started again, it goes on.
+func TestLogicEnds(t *testing.T) {
+	r := startWith(t, layout.New())
+	a, b := r.app(t), r.app(t)
+	a.show([4]byte{0, 0, 0, 255})
+	b.show([4]byte{0, 0, 0, 255})
+	a.trip()
+	var places [2]image.Point
+	r.do(func() {
+		places = [2]image.Point{r.windows[0].place, r.windows[1].place}
+		if places[0] == places[1] || !r.windows[1].visible {
+			t.Error("the logic has not placed them")
+		}
+		r.Detach()
+	})
+	c := r.app(t)
+	c.show([4]byte{0, 0, 0, 255})
+	second, reports := layout.New(), []link.Report{}
+	r.do(func() {
+		if len(r.windows) != 3 || !r.windows[2].visible || !r.windows[2].active {
+			t.Error("a window opened without logic is not shown")
+		}
+		r.Attach(func(p link.Report) { reports = append(reports, p) })
+		for len(reports) > 0 {
+			p := reports[0]
+			reports = reports[1:]
+			r.Apply(second.Handle(p))
+		}
+		if len(r.windows) != 3 || r.windows[0].place != places[0] || r.windows[1].place != places[1] {
+			t.Errorf("they are elsewhere: %v %v, not %v", r.windows[0].place, r.windows[1].place, places)
+		}
+		r.Report = nil
+	})
+	a.paint()
+	a.trip()
 }

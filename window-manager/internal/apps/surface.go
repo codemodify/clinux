@@ -55,6 +55,8 @@ type change struct {
 	pictureDamage []image.Rectangle // in the picture's
 	frames        []*wire.Object    // to be told when the next picture is shown
 	input         *region
+	opaque        *region
+	behind        *region // to be blurred behind the surface
 	scale         int
 	source        *paint2d.Rect // the part of the picture to show; empty for all
 	size          *image.Point  // shown at this size; zero for the picture's own
@@ -77,6 +79,12 @@ func (c *change) add(n change) {
 	c.damage, c.pictureDamage, c.frames = append(c.damage, n.damage...), append(c.pictureDamage, n.pictureDamage...), append(c.frames, n.frames...)
 	if n.input != nil {
 		c.input = n.input
+	}
+	if n.opaque != nil {
+		c.opaque = n.opaque
+	}
+	if n.behind != nil {
+		c.behind = n.behind
 	}
 	if n.scale != 0 {
 		c.scale = n.scale
@@ -128,6 +136,10 @@ type Surface struct {
 	want     image.Point
 	size     image.Point // as shown
 	input    *region
+	opaque   *region
+	behind   *region     // nil for nothing
+	plain    bool        // the picture has no transparency
+	solid    bool        // nothing behind it can be seen
 	hot      image.Point // moved by attaching at an offset
 	frames   []*wire.Object
 	children []*Surface // bottom to top, the surface itself among them
@@ -186,6 +198,12 @@ func (s *Surface) request(r *wire.Request) {
 			in = o.Data.(region)
 		}
 		s.next.input = &in
+	case "set_opaque_region":
+		in := region{}
+		if o := r.Other(0); o != nil {
+			in = o.Data.(region)
+		}
+		s.next.opaque = &in
 	case "set_buffer_scale":
 		if r.Int(0) < 1 {
 			s.object.Error(surfaceScale, "a scale of %d", r.Int(0))
@@ -237,6 +255,15 @@ func (s *Surface) apply(c change) {
 	if c.input != nil {
 		s.input = c.input
 	}
+	if c.opaque != nil {
+		s.opaque = c.opaque
+	}
+	if c.behind != nil {
+		if s.behind = c.behind; len(*s.behind) == 0 {
+			s.behind = nil
+		}
+		d.damageTree(s)
+	}
 	s.hot = s.hot.Add(c.offset)
 	s.frames = append(s.frames, c.frames...)
 	if len(c.frames) > 0 {
@@ -251,6 +278,7 @@ func (s *Surface) apply(c change) {
 		}
 	}
 	s.size = s.measure()
+	s.solid = s.image != nil && (s.plain || s.opaque != nil && s.opaque.full(image.Rectangle{Max: s.size}))
 	if s.size != before || c.scale != 0 || c.source != nil {
 		c.damage = []image.Rectangle{{Max: image.Pt(max(before.X, s.size.X), max(before.Y, s.size.Y))}}
 	} else {
@@ -305,6 +333,7 @@ func (s *Surface) take(c *change) bool {
 		s.object.Error(shmFD, "the memory of a picture is gone")
 		return false
 	}
+	s.plain = b.opaque
 	b.object.Send("release")
 	return true
 }

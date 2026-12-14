@@ -1,0 +1,579 @@
+package apps
+
+import (
+	"image"
+	"math"
+
+	"github.com/codemodify/codalinux/window-manager/internal/link"
+	fonts "goframework.io/graphics-fonts/goframeworkui"
+	paint2d "goframework.io/graphics-paint2d"
+	glyphs "goframework.io/graphics-paint2d-glyphs"
+)
+
+const (
+	barHeight   = 32
+	buttonWidth = 40
+	corner      = 10 // of a window that is loose
+	grip        = 8  // this far outside a window its edge can be taken
+	shadowSize  = 28
+	shadowDrop  = 6
+	blur        = 14 // how far, as the deviation of a Gaussian
+	blurReach   = 3 * blur
+)
+
+var (
+	barActive   = paint2d.RGBA(.10, .13, .16, .72)
+	barInactive = paint2d.RGBA(.12, .14, .17, .60)
+	ink         = paint2d.RGB(.93, .95, .96)
+	inkFaint    = paint2d.RGB(.62, .67, .70)
+	accent      = paint2d.RGB(.20, .70, .80)
+)
+
+// The buttons on a title bar, from the right.
+const (
+	buttonClose = 1 + iota
+	buttonMaximize
+	buttonMinimize
+	buttonRestore // in the place of buttonMaximize
+)
+
+// spot is what is under the pointer: an app's surface, or a part of what we draw.
+type spot struct {
+	window  *Window
+	surface *Surface
+	bar     bool
+	button  int
+	edge    int
+}
+
+// find says what is at a place of the screen.
+func (d *Desk) find(p image.Point) spot {
+	for i := len(d.windows) - 1; i >= 0; i-- {
+		w := d.windows[i]
+		if !w.visible {
+			continue
+		}
+		if s, _ := w.at(p); s != nil {
+			return spot{window: w, surface: s}
+		}
+		if !w.ours || w.fullscreen {
+			continue
+		}
+		f := w.frame()
+		if p.In(image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight)) {
+			at := spot{window: w, bar: true}
+			if n := (f.Max.X-1-p.X)/buttonWidth + 1; n <= buttonMinimize {
+				at.button = n
+			} else if p.Y < f.Min.Y+3 && !w.maximized && w.tiled == 0 {
+				return spot{window: w, edge: link.Top}
+			}
+			return at
+		}
+		if !w.maximized && p.In(f.Inset(-grip)) {
+			at := spot{window: w}
+			const wide = 2 * grip // corners reach further along the edges
+			if p.X < f.Min.X+wide {
+				at.edge |= link.Left
+			} else if p.X >= f.Max.X-wide {
+				at.edge |= link.Right
+			}
+			if p.Y < f.Min.Y+wide {
+				at.edge |= link.Top
+			} else if p.Y >= f.Max.Y-wide {
+				at.edge |= link.Bottom
+			}
+			return at
+		}
+	}
+	return spot{}
+}
+
+// press handles a button pressed on something that is ours. It is false where the press
+// is the app's.
+func (d *Desk) press(time, code uint32) bool {
+	const left, right, middle = 272, 273, 274
+	at, p := d.find(round(d.point.x, d.point.y)), &d.point
+	if at.window == nil || d.Report == nil {
+		return false
+	}
+	w := at.window
+	if d.keys.holds(modSuper) && !w.fullscreen && (code == left || code == right) {
+		if code == left {
+			d.begin(w, "bar", 0, false)
+			return true
+		}
+		f := w.frame() // the nearest corner
+		edge, middle := 0, f.Min.Add(f.Size().Div(2))
+		if edge = link.Right; p.x < float64(middle.X) {
+			edge = link.Left
+		}
+		if p.y < float64(middle.Y) {
+			edge |= link.Top
+		} else {
+			edge |= link.Bottom
+		}
+		d.begin(w, "edge", edge, false)
+		return true
+	}
+	switch {
+	case at.surface != nil:
+		if !w.active {
+			d.begin(w, "window", 0, false)
+		}
+		return false
+	case code == middle && at.bar:
+		d.wish(w, "minimize", true)
+	case code != left:
+		d.begin(w, "window", 0, false)
+	case at.button != 0:
+		d.pressed = at
+		d.damageBar(w)
+	case at.bar:
+		twice := d.last.window == w && time-d.last.time < 400 && math.Abs(p.x-d.last.x)+math.Abs(p.y-d.last.y) < 8
+		d.last.window, d.last.time, d.last.x, d.last.y = w, time, p.x, p.y
+		if twice {
+			d.last.window = nil
+		}
+		d.begin(w, "bar", 0, twice)
+	default:
+		d.begin(w, "edge", at.edge, false)
+	}
+	return true
+}
+
+// release ends a press on something of ours.
+func (d *Desk) release() {
+	if at := d.pressed; at.window != nil {
+		d.pressed = spot{}
+		d.damageBar(at.window)
+		if d.find(round(d.point.x, d.point.y)) == at {
+			switch at.button {
+			case buttonClose:
+				at.window.Close()
+			case buttonMaximize:
+				d.wish(at.window, "turn", true)
+			case buttonMinimize:
+				d.wish(at.window, "minimize", true)
+			}
+		}
+	}
+	d.endDrag()
+}
+
+func (d *Desk) damageBar(w *Window) {
+	if w != nil && w.visible && w.surface != nil && w.bar() > 0 {
+		f := w.frame()
+		d.damage(image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight))
+	}
+}
+
+func box(r image.Rectangle) paint2d.Rect {
+	return paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()))
+}
+
+// rounding is how round the corners of the frame are.
+func (w *Window) rounding() float32 {
+	if w.ours && !w.maximized && !w.fullscreen && w.tiled == 0 {
+		return corner
+	}
+	return 0
+}
+
+// seen says whether something behind the window's content shows through it.
+func (w *Window) seen() bool { return w.ours && !w.surface.solid }
+
+// blurred are the parts of the screen that are drawn blurred, from bottom to top.
+func (d *Desk) blurred(fn func(image.Rectangle)) {
+	for _, w := range d.windows {
+		if !w.visible {
+			continue
+		}
+		if w.bar() > 0 {
+			f := w.frame()
+			if !w.seen() {
+				f.Max.Y = f.Min.Y + barHeight
+			}
+			fn(f)
+		}
+		w.each(func(s *Surface, at image.Point) {
+			if s.behind != nil {
+				fn(s.behind.bounds().Add(at).Intersect(image.Rectangle{Min: at, Max: at.Add(s.size)}))
+			}
+		})
+	}
+	if d.choice != nil {
+		fn(d.choice.area)
+	}
+}
+
+// TakeDamage is what must be painted again. What is near a blurred part changes all of
+// it, so that is painted whole, with what the blur reaches around it.
+func (d *Desk) TakeDamage() []image.Rectangle {
+	if len(d.Damage) == 0 {
+		return nil
+	}
+	whole := image.Rectangle{Max: d.Size}
+	out := append([]image.Rectangle(nil), d.Damage...)
+	d.Damage = d.Damage[:0]
+	var parts []image.Rectangle
+	d.blurred(func(r image.Rectangle) { parts = append(parts, r.Inset(-blurReach).Intersect(whole)) })
+	for grown := true; grown; {
+		grown = false
+		for i := range out {
+			for _, p := range parts {
+				if out[i].Overlaps(p) && !p.In(out[i]) {
+					out[i], grown = out[i].Union(p), true
+				}
+			}
+		}
+	}
+	// Areas that touch become one, so that nothing is painted twice.
+	for i := 0; i < len(out); i++ {
+		for j := i + 1; j < len(out); j++ {
+			if out[i].Overlaps(out[j]) {
+				out[i] = out[i].Union(out[j])
+				out = append(out[:j], out[j+1:]...)
+				i = -1
+				break
+			}
+		}
+	}
+	return out
+}
+
+// covers says whether the window hides all that is behind it in area.
+func (w *Window) covers(area image.Rectangle) bool {
+	if !w.visible || w.surface.image == nil || !w.surface.solid {
+		return false
+	}
+	at := w.origin()
+	r := image.Rectangle{Min: at, Max: at.Add(w.surface.size)}
+	if n := int(w.rounding()); n > 0 {
+		r.Max.Y -= n
+	}
+	return area.In(r)
+}
+
+// Covered says whether windows hide the background in all of area.
+func (d *Desk) Covered(area image.Rectangle) bool { return d.lowest(area) >= 0 }
+
+// lowest is the first window to draw, or -1 if the background shows.
+func (d *Desk) lowest(area image.Rectangle) int {
+	for i := len(d.windows) - 1; i >= 0; i-- {
+		if d.windows[i].covers(area) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Draw paints what of the windows is in area.
+func (d *Desk) Draw(c *paint2d.Context, area image.Rectangle) {
+	for i := max(d.lowest(area), 0); i < len(d.windows); i++ {
+		if i == len(d.windows)-1 {
+			d.drawGuide(c)
+		}
+		if w := d.windows[i]; w.visible {
+			d.drawWindow(c, w, area)
+		}
+	}
+	d.drawChoice(c, area)
+}
+
+func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
+	draw := func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) }
+	if !w.ours || w.fullscreen {
+		w.each(draw)
+		return
+	}
+	f, r := w.frame(), w.rounding()
+	if area.Overlaps(f.Inset(-shadowSize - shadowDrop)) {
+		c.Save()
+		if r > 0 {
+			d.drawShadow(c, f, w.active)
+			c.ClipRoundRect(box(f), r, r)
+		} else {
+			c.ClipRect(box(f))
+		}
+		bar := image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight)
+		if w.seen() {
+			c.BackdropBlur(box(f), blur)
+		} else if area.Overlaps(bar) {
+			c.BackdropBlur(box(bar), blur)
+		}
+		if area.Overlaps(bar) {
+			d.drawBar(c, w, bar)
+		}
+		w.surface.each(w.origin(), draw)
+		c.Restore()
+		if r > 0 { // a hair of light around it
+			line := paint2d.StrokePaint(paint2d.RGBA(1, 1, 1, .12), 1)
+			b := box(f)
+			c.DrawRoundRect(paint2d.XYWH(b.Min.X+.5, b.Min.Y+.5, b.Max.X-b.Min.X-1, b.Max.Y-b.Min.Y-1), r-.5, r-.5, line)
+		}
+	}
+	for _, m := range w.menus {
+		if m.shown {
+			m.shell.each(draw)
+		}
+	}
+}
+
+func (d *Desk) drawBar(c *paint2d.Context, w *Window, bar image.Rectangle) {
+	tint, text := barInactive, inkFaint
+	if w.active {
+		tint, text = barActive, ink
+	}
+	c.DrawRect(box(bar), paint2d.Fill(tint))
+	room := float32(bar.Dx() - 2*(3*buttonWidth+8))
+	title := w.Title
+	if title == "" {
+		title = w.App
+	}
+	if d.face != nil && room > 20 {
+		title = d.fit(title, room)
+		x := float32(bar.Min.X) + (float32(bar.Dx())-d.face.Advance(title))/2
+		y := float32(bar.Min.Y) + (barHeight-d.face.Height())/2
+		d.face.Draw(c, title, paint2d.Pt(float32(int(x)), float32(int(y))), text)
+	}
+	for b := buttonClose; b <= buttonMinimize; b++ {
+		r := image.Rect(bar.Max.X-b*buttonWidth, bar.Min.Y, bar.Max.X-(b-1)*buttonWidth, bar.Max.Y)
+		mark := text
+		if d.hover.window == w && d.hover.button == b && (d.pressed.window == nil || d.pressed == d.hover) {
+			back := paint2d.RGBA(1, 1, 1, .14)
+			if b == buttonClose {
+				back, mark = paint2d.RGB(.80, .22, .24), ink
+			}
+			c.DrawRect(box(r), paint2d.Fill(back))
+		}
+		x, y := float32(r.Min.X)+buttonWidth/2, float32(r.Min.Y)+barHeight/2
+		sign := b
+		if b == buttonMaximize && w.maximized {
+			sign = buttonRestore
+		}
+		img := d.stamp(sign, 16, 16, func(c *paint2d.Context) { drawSign(c, sign, 8, 8) })
+		c.DrawImageRectPaint(img, paint2d.XYWH(0, 0, 16, 16), paint2d.XYWH(x-8, y-8, 16, 16), paint2d.Fill(mark))
+	}
+}
+
+// drawSign draws what is on a button, in white around x, y.
+func drawSign(c *paint2d.Context, sign int, x, y float32) {
+	line := paint2d.StrokePaint(paint2d.White, 1.3)
+	switch sign {
+	case buttonClose:
+		p := paint2d.NewPath()
+		p.MoveTo(x-4.5, y-4.5)
+		p.LineTo(x+4.5, y+4.5)
+		p.MoveTo(x+4.5, y-4.5)
+		p.LineTo(x-4.5, y+4.5)
+		c.DrawPath(p, line)
+	case buttonMaximize:
+		c.DrawRect(paint2d.XYWH(x-4.5, y-4.5, 9, 9), line)
+	case buttonRestore:
+		c.DrawRect(paint2d.XYWH(x-4.5, y-2.5, 7, 7), line)
+		p := paint2d.NewPath()
+		p.MoveTo(x-2, y-5)
+		p.LineTo(x+5, y-5)
+		p.LineTo(x+5, y+2)
+		c.DrawPath(p, line)
+	case buttonMinimize:
+		c.DrawRect(paint2d.XYWH(x-4.5, y, 9, 1.3), paint2d.Fill(paint2d.White))
+	}
+}
+
+// stamp gives a small picture, drawn once by the processor, which draws slanted lines
+// smoothly, and kept.
+func (d *Desk) stamp(name any, w, h int, draw func(*paint2d.Context)) *paint2d.Image {
+	if img := d.stamps[name]; img != nil {
+		return img
+	}
+	img := paint2d.NewImage(w, h)
+	draw(paint2d.NewContext(img))
+	img.Touch()
+	if d.stamps == nil {
+		d.stamps = map[any]*paint2d.Image{}
+	}
+	d.stamps[name] = img
+	return img
+}
+
+// fit shortens text to a width.
+func (d *Desk) fit(text string, width float32) string {
+	if d.face.Advance(text) <= width {
+		return text
+	}
+	r := []rune(text)
+	low, high := 0, len(r)
+	for low < high {
+		if n := (low + high + 1) / 2; d.face.Advance(string(r[:n])+"…") <= width {
+			low = n
+		} else {
+			high = n - 1
+		}
+	}
+	return string(r[:low]) + "…"
+}
+
+func newFace() *glyphs.Face {
+	f, _ := glyphs.NewFace(fonts.MediumTTF(), 0, 13)
+	return f
+}
+
+// newShadow paints the shadow of a small window. Drawn in nine parts it fits any.
+func newShadow() *paint2d.Image {
+	const side = 2*(shadowSize+corner) + 1
+	img := paint2d.NewImage(side, side)
+	half := float64(side) / 2
+	for y := range side {
+		for x := range side {
+			// The distance to the window's rounded outline.
+			dx := math.Max(math.Abs(float64(x)+.5-half)-.5, 0)
+			dy := math.Max(math.Abs(float64(y)+.5-half)-.5, 0)
+			out := math.Max(math.Hypot(dx, dy)-corner, 0) / shadowSize
+			fall := math.Max(1-out, 0)
+			img.Pix[4*(y*side+x)+3] = uint8(120 * fall * fall * fall)
+		}
+	}
+	img.Touch()
+	return img
+}
+
+func (d *Desk) drawShadow(c *paint2d.Context, f image.Rectangle, strong bool) {
+	if d.shadow == nil {
+		d.shadow = newShadow()
+	}
+	const edge = shadowSize + corner
+	out := f.Add(image.Pt(0, shadowDrop)).Inset(-shadowSize)
+	from := [4]float32{0, edge, edge + 1, 2*edge + 1}
+	xs := [4]float32{float32(out.Min.X), float32(out.Min.X + edge), float32(out.Max.X - edge), float32(out.Max.X)}
+	ys := [4]float32{float32(out.Min.Y), float32(out.Min.Y + edge), float32(out.Max.Y - edge), float32(out.Max.Y)}
+	paint := paint2d.Paint{Opacity: 1}
+	if !strong {
+		paint.Opacity = .55
+	}
+	for j := range 3 {
+		for i := range 3 {
+			if i == 1 && j == 1 {
+				continue // behind the window
+			}
+			c.DrawImageRectPaint(d.shadow, paint2d.Rect{Min: paint2d.Pt(from[i], from[j]), Max: paint2d.Pt(from[i+1], from[j+1])},
+				paint2d.Rect{Min: paint2d.Pt(xs[i], ys[j]), Max: paint2d.Pt(xs[i+1], ys[j+1])}, paint)
+		}
+	}
+}
+
+func (d *Desk) setGuide(r *link.Rect) {
+	now := image.Rectangle{}
+	if r != nil {
+		now = r.Image()
+	}
+	if now != d.guide {
+		d.damage(d.guide)
+		d.guide = now
+		d.damage(now)
+	}
+}
+
+func (d *Desk) drawGuide(c *paint2d.Context) {
+	if d.guide.Empty() {
+		return
+	}
+	r, fill, line := box(d.guide.Inset(8)), accent, accent
+	fill.A, line.A = .22, .85
+	c.DrawRoundRect(r, corner, corner, paint2d.Fill(fill))
+	c.DrawRoundRect(r, corner, corner, paint2d.StrokePaint(line, 2))
+}
+
+// choice is the list of windows shown while going through them.
+type choice struct {
+	windows []*Window
+	at      int
+	area    image.Rectangle
+	across  int
+}
+
+const (
+	cellWidth  = 220
+	cellHeight = 176
+	cellGap    = 12
+)
+
+func (d *Desk) setChoice(to *link.Choice) {
+	var now *choice
+	if to != nil {
+		now = &choice{at: -1}
+		for i, id := range to.Windows {
+			if w := d.window(id); w != nil {
+				if i == to.At {
+					now.at = len(now.windows)
+				}
+				now.windows = append(now.windows, w)
+			}
+		}
+		n := len(now.windows)
+		now.across = min(max(n, 1), max((d.Size.X-80)/(cellWidth+cellGap), 1))
+		size := image.Pt(now.across*(cellWidth+cellGap)+cellGap, (n+now.across-1)/now.across*(cellHeight+cellGap)+cellGap)
+		at := d.Size.Sub(size).Div(2)
+		now.area = image.Rectangle{Min: at, Max: at.Add(size)}
+		if n == 0 {
+			now = nil
+		}
+	}
+	if d.choice != nil {
+		d.damage(d.choice.area)
+	}
+	d.choice = now
+	if now != nil {
+		d.damage(now.area)
+	}
+}
+
+func (d *Desk) drawChoice(c *paint2d.Context, area image.Rectangle) {
+	l := d.choice
+	if l == nil || !area.Overlaps(l.area) {
+		return
+	}
+	c.Save()
+	defer c.Restore()
+	c.ClipRoundRect(box(l.area), 16, 16)
+	c.BackdropBlur(box(l.area), blur)
+	c.DrawRect(box(l.area), paint2d.Fill(paint2d.RGBA(.08, .10, .13, .70)))
+	for i, w := range l.windows {
+		x := l.area.Min.X + cellGap + i%l.across*(cellWidth+cellGap)
+		y := l.area.Min.Y + cellGap + i/l.across*(cellHeight+cellGap)
+		cell := image.Rect(x, y, x+cellWidth, y+cellHeight)
+		if i == l.at {
+			back := accent
+			back.A = .35
+			c.DrawRoundRect(box(cell), 10, 10, paint2d.Fill(back))
+		}
+		if w.surface == nil || w.surface.image == nil {
+			continue
+		}
+		size := w.geometry.Size()
+		const wide, high = cellWidth - 20, cellHeight - 46
+		k := min(wide/float32(max(size.X, 1)), high/float32(max(size.Y, 1)), 1)
+		left := float32(x) + 10 + (wide-k*float32(size.X))/2
+		top := float32(y) + 10 + (high-k*float32(size.Y))/2
+		c.Save()
+		c.Translate(left, top)
+		c.Scale(k, k)
+		c.ClipRect(paint2d.XYWH(0, 0, float32(size.X), float32(size.Y)))
+		w.surface.each(image.Point{}.Sub(w.geometry.Min), func(s *Surface, at image.Point) {
+			c.DrawImageRect(s.image, s.part(), box(image.Rectangle{Min: at, Max: at.Add(s.size)}))
+		})
+		c.Restore()
+		if d.face != nil {
+			name := w.Title
+			if name == "" {
+				name = w.App
+			}
+			name = d.fit(name, cellWidth-24)
+			c2 := ink
+			if i != l.at {
+				c2 = inkFaint
+			}
+			d.face.Draw(c, name, paint2d.Pt(float32(x)+(cellWidth-d.face.Advance(name))/2, float32(y+cellHeight-26)), c2)
+		}
+	}
+}

@@ -1,0 +1,313 @@
+package apps
+
+import (
+	"encoding/json"
+	"image"
+	"slices"
+
+	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	wayland "goframework.io/system-wayland"
+)
+
+// target is where a window is to be, once the app has drawn it in the size asked.
+type target struct {
+	area image.Rectangle // without the title bar
+	keep int             // edges that stay if the app chose another size
+}
+
+// at gives the corner of a window that turned out to be of this size.
+func (t target) at(size image.Point) image.Point {
+	p := t.area.Min
+	if t.keep&link.Right != 0 {
+		p.X = t.area.Max.X - size.X
+	}
+	if t.keep&link.Bottom != 0 {
+		p.Y = t.area.Max.Y - size.Y
+	}
+	return p
+}
+
+// bindBars lets apps leave the title bar to us.
+func (d *Desk) bindBars(o *wire.Object) {
+	o.Handle = func(r *wire.Request) {
+		if r.Name != "get_toplevel_decoration" {
+			return
+		}
+		made, w := r.Made(0), r.Other(1).Data.(*Window)
+		ours := func(on bool) {
+			mode := uint32(wayland.ZxdgToplevelDecorationV1ModeClientSide)
+			if on {
+				mode = wayland.ZxdgToplevelDecorationV1ModeServerSide
+			}
+			if w.ours != on {
+				d.damageShell(w.shell)
+				w.ours = on
+				d.damageShell(w.shell)
+			}
+			made.Send("configure", mode)
+			if w.asked && w.surface != nil {
+				w.configure(w.sent)
+				w.order(nil)
+			}
+			w.report()
+		}
+		made.Gone = func() {
+			if w.ours {
+				d.damageShell(w.shell)
+				w.ours = false
+			}
+		}
+		made.Handle = func(r *wire.Request) {
+			switch r.Name {
+			case "set_mode":
+				ours(r.Uint(0) != wayland.ZxdgToplevelDecorationV1ModeClientSide)
+			case "unset_mode":
+				ours(true)
+			}
+		}
+		ours(true)
+	}
+}
+
+// bar is the height of the title bar we draw.
+func (w *Window) bar() int {
+	if w.ours && !w.fullscreen {
+		return barHeight
+	}
+	return 0
+}
+
+// content is where the app's part of the window is.
+func (w *Window) content() image.Rectangle {
+	return image.Rectangle{Min: w.place, Max: w.place.Add(w.geometry.Size())}
+}
+
+// frame is the whole window, with our title bar.
+func (w *Window) frame() image.Rectangle {
+	r := w.content()
+	r.Min.Y -= w.bar()
+	return r
+}
+
+// about is what the logic should know of the window.
+func (w *Window) about() link.Window {
+	is := link.Window{ID: w.id, App: w.App, Title: w.Title, Place: link.From(w.frame()), Shown: w.placed}
+	if w.parent != nil && w.parent.shown {
+		is.Parent = w.parent.id
+	}
+	grown := func(n int) int {
+		if n > 0 {
+			n += w.bar()
+		}
+		return n
+	}
+	is.LeastW, is.LeastH = w.limits.least.X, grown(w.limits.least.Y)
+	is.MostW, is.MostH = w.limits.most.X, grown(w.limits.most.Y)
+	return is
+}
+
+// report tells the logic when something about the window has changed.
+func (w *Window) report() {
+	if !w.shown || w.desk.Report == nil || w.surface == nil {
+		return
+	}
+	is, told := w.about(), w.told
+	is.Shown, told.Shown = true, true
+	// Where it is comes from the logic itself.
+	is.Place.X, is.Place.Y, told.Place.X, told.Place.Y = 0, 0, 0, 0
+	if is == told {
+		return
+	}
+	w.told = w.about()
+	w.desk.Report(link.Report{Changed: &w.told})
+}
+
+// Attach gives the windows to a logic that has just started.
+func (d *Desk) Attach(report func(link.Report)) {
+	d.Report = report
+	h := &link.Hello{Screen: link.Rect{W: d.Size.X, H: d.Size.Y}, Note: d.note}
+	for _, w := range d.windows {
+		w.told = w.about()
+		h.Windows = append(h.Windows, w.told)
+	}
+	d.Report(link.Report{Hello: h})
+}
+
+// Detach is called when the logic has ended. Windows stay where they are, and new ones are
+// put in the middle.
+func (d *Desk) Detach() {
+	d.Report = nil
+	d.endDrag()
+	d.shortcuts, d.armed = nil, false
+	d.setGuide(nil)
+	d.setChoice(nil)
+	for _, w := range slices.Clone(d.windows) {
+		if !w.placed {
+			w.alone()
+		}
+	}
+}
+
+// Apply carries out what the logic answered. Starting programs is left to the caller.
+func (d *Desk) Apply(a link.Answer) {
+	if a.Shortcuts != nil {
+		d.shortcuts = map[string]bool{}
+		for _, s := range a.Shortcuts {
+			d.shortcuts[s] = true
+		}
+	}
+	for _, id := range a.Close {
+		if w := d.window(id); w != nil {
+			w.Close()
+		}
+	}
+	if a.Scene != nil {
+		d.arrange(a.Scene)
+	}
+}
+
+func (d *Desk) window(id uint32) *Window {
+	for _, w := range d.windows {
+		if w.id == id {
+			return w
+		}
+	}
+	return nil
+}
+
+func (d *Desk) arrange(s *link.Scene) {
+	d.note = append(json.RawMessage(nil), s.Note...)
+	order := make([]*Window, 0, len(d.windows))
+	for _, p := range s.Windows {
+		if w := d.window(p.ID); w != nil && !slices.Contains(order, w) {
+			order = append(order, w)
+		}
+	}
+	for _, w := range d.windows {
+		if w.visible && !slices.Contains(order, w) {
+			for len(w.menus) > 0 {
+				w.menus[len(w.menus)-1].dismiss()
+			}
+			d.damageShell(w.shell)
+			w.visible = false
+		}
+	}
+	var before []*Window
+	for _, w := range d.windows {
+		if w.visible {
+			before = append(before, w)
+		}
+	}
+	for _, w := range d.windows { // the hidden ones go below
+		if !slices.Contains(order, w) {
+			order = append([]*Window{w}, order...)
+		}
+	}
+	d.windows = order
+	for _, p := range s.Windows {
+		if w := d.window(p.ID); w != nil {
+			w.put(p)
+			if !w.visible {
+				w.visible, w.placed = true, true
+				d.damageShell(w.shell)
+			}
+		}
+	}
+	var after []*Window
+	for _, w := range d.windows {
+		if w.visible {
+			after = append(after, w)
+		}
+	}
+	if !slices.Equal(before, after) {
+		for i, w := range after {
+			if i >= len(before) || before[i] != w {
+				d.damageShell(w.shell)
+			}
+		}
+	}
+	for _, w := range d.windows {
+		w.activate(w.id == s.Focus && w.visible)
+	}
+	d.setGuide(s.Guide)
+	d.setChoice(s.Choice)
+	d.settle()
+}
+
+// put brings the window to a place, after the app has drawn it in the new size if that
+// differs.
+func (w *Window) put(p link.Place) {
+	area := p.Image()
+	if w.ours && !p.Fullscreen {
+		area.Min.Y += barHeight
+	}
+	to := target{area, p.Keep}
+	size := area.Size()
+	changed := p.Maximized != w.maximized || p.Fullscreen != w.fullscreen || p.Tiled != w.tiled
+	if !changed && (size == w.geometry.Size() && len(w.orders) == 0 || size == w.sent) {
+		w.later = nil
+		for i := len(w.orders) - 1; i >= 0; i-- {
+			if w.orders[i].to != nil {
+				w.orders[i].to = &to // an answer is on its way
+				return
+			}
+		}
+		if at := to.at(w.geometry.Size()); at != w.place {
+			w.desk.damageShell(w.shell)
+			w.place = at
+			w.desk.damageShell(w.shell)
+		}
+		return
+	}
+	if !changed && len(w.orders) > 0 {
+		w.later = &p // one size at a time, at the pace of the app
+		return
+	}
+	w.later = nil
+	if changed {
+		w.desk.damageShell(w.shell)
+		w.maximized, w.fullscreen, w.tiled = p.Maximized, p.Fullscreen, p.Tiled
+		w.desk.damageShell(w.shell)
+	}
+	w.configure(size)
+	w.order(&to)
+}
+
+// begin hands the pointer to the logic, until the button is let go.
+func (d *Desk) begin(w *Window, on string, edge int, twice bool) {
+	p := round(d.point.x, d.point.y)
+	d.Report(link.Report{Press: &link.Press{Window: w.id, On: on, Edge: edge, X: p.X, Y: p.Y, Twice: twice}})
+	if on != "window" {
+		d.dragging = true
+		d.locate(d.point.time)
+	}
+}
+
+func (d *Desk) endDrag() {
+	if !d.dragging {
+		return
+	}
+	if d.Report != nil {
+		d.TellDrag()
+		d.Report(link.Report{Drop: true})
+	}
+	d.dragging, d.dragged = false, false
+	d.locate(d.point.time)
+}
+
+// TellDrag reports where the pointer is while it drags something. The display calls it
+// when the logic has answered everything before.
+func (d *Desk) TellDrag() {
+	if d.dragged && d.Report != nil {
+		d.dragged = false
+		p := round(d.point.x, d.point.y)
+		d.Report(link.Report{Drag: &link.Point{X: p.X, Y: p.Y}})
+	}
+}
+
+func (d *Desk) wish(w *Window, what string, on bool) {
+	if d.Report != nil && w.shown {
+		d.Report(link.Report{Wish: &link.Wish{Window: w.id, What: what, On: on}})
+	}
+}
