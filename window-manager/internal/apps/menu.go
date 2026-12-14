@@ -139,10 +139,13 @@ func (d *Desk) newMenu(s *shell, r *wire.Request) {
 	m := &Menu{shell: s, object: r.Made(0)}
 	m.rules = *r.Other(2).Data.(*positioner)
 	s.menu = m
-	m.object.Gone = s.surfaceGone
-	m.object.Handle = m.request
+	m.object.Data, m.object.Gone, m.object.Handle = m, s.surfaceGone, m.request
 	if o := r.Other(1); o != nil {
 		m.parent = o.Data.(*shell)
+	}
+	if m.parent == nil && s.object.Client.Trusted() { // a layer will take it, see get_popup
+		m.parent = &shell{desk: d, window: &Window{}}
+		return
 	}
 	if p := m.parent; p == nil || p == s || p.surface == nil || p.window == nil && p.menu == nil || m.rules.size == (image.Point{}) {
 		m.parent = &shell{desk: d, window: &Window{}} // the app is gone

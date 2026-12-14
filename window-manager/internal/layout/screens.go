@@ -21,6 +21,16 @@ func (l *Layout) area(name string) link.Rect {
 	return l.screens[0].Area
 }
 
+// full is the same with the part that the panel has.
+func (l *Layout) full(name string) link.Rect {
+	for _, s := range l.screens {
+		if s.Name == name && s.Full != (link.Rect{}) {
+			return s.Full
+		}
+	}
+	return l.area(name)
+}
+
 func (l *Layout) has(name string) bool {
 	for _, s := range l.screens {
 		if s.Name == name {

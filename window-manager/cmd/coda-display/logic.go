@@ -5,7 +5,6 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -51,14 +50,6 @@ func (l *logic) start(desk *apps.Desk) {
 }
 
 func (l *logic) launch() error {
-	program := "coda-windows"
-	if self, err := os.Executable(); err == nil {
-		if beside := filepath.Join(filepath.Dir(self), program); exec.Command(beside).Err == nil {
-			if _, err := os.Stat(beside); err == nil {
-				program = beside
-			}
-		}
-	}
 	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
 		return err
@@ -66,7 +57,7 @@ func (l *logic) launch() error {
 	syscall.SetNonblock(pair[0], true)
 	ours, theirs := os.NewFile(uintptr(pair[0]), "logic"), os.NewFile(uintptr(pair[1]), "display")
 	defer theirs.Close()
-	c := exec.Command(program)
+	c := exec.Command(beside("coda-windows"))
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	c.ExtraFiles = []*os.File{theirs}
 	if err := c.Start(); err != nil {

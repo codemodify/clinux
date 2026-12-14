@@ -56,6 +56,7 @@ func (d *Desk) LockSeen() bool {
 
 // relock shows all anew after something about the lock has changed.
 func (d *Desk) relock() {
+	d.News = true
 	d.Damage = append(d.Damage[:0], d.whole())
 	d.rescreen()
 	d.settle()

@@ -217,6 +217,7 @@ func (d *Desk) window(id uint32) *Window {
 
 func (d *Desk) arrange(s *link.Scene) {
 	d.note = append(json.RawMessage(nil), s.Note...)
+	d.all, d.space, d.News = s.All, s.Space, true
 	order := make([]*Window, 0, len(d.windows))
 	for _, p := range s.Windows {
 		if w := d.window(p.ID); w != nil && !slices.Contains(order, w) {

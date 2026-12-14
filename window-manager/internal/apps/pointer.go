@@ -213,7 +213,12 @@ func (d *Desk) Button(time, code uint32, pressed bool) {
 	if !pressed {
 		p.held = max(p.held-1, 0)
 	} else if p.held++; p.held == 1 {
-		p.lost = false
+		p.lost, d.lone = false, false
+		if d.keysAt != nil && d.lock == nil { // a press beside what has the keyboard takes it back
+			if p.over == nil || !isLayer(p.over) {
+				d.KeysAt(nil)
+			}
+		}
 		if n := len(d.grabs); n > 0 && (p.over == nil || p.over.object.Client != d.grabs[n-1].object.Client) {
 			for len(d.grabs) > 0 {
 				d.grabs[len(d.grabs)-1].dismiss()
@@ -277,4 +282,9 @@ func (d *Desk) Scroll(e input.Event) {
 		}
 		o.Send("frame")
 	})
+}
+
+func isLayer(s *Surface) bool {
+	top, _ := s.top()
+	return layerOf(top.role) != nil
 }

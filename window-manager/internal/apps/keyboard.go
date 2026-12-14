@@ -246,6 +246,12 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 	if pressed == slices.Contains(k.down, code) {
 		return
 	}
+	const superLeft, superRight = 125, 126
+	if super := code == superLeft || code == superRight; pressed {
+		d.lone = super && len(k.down) == 0
+	} else if super && d.lone && d.lock == nil && d.shortcuts["Super"] && d.Report != nil {
+		defer d.Report(link.Report{Key: "Super"})
+	}
 	if pressed && (d.switches(code) || d.shortcut(code)) {
 		return
 	}

@@ -49,7 +49,7 @@ func (d *Desk) Language() (Language, int) {
 }
 
 func (d *Desk) use(i int) {
-	d.language = i
+	d.language, d.News = i, true
 	l, _ := d.Language()
 	k := d.keys
 	m := k.mods

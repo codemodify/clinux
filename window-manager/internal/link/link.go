@@ -54,6 +54,7 @@ type Report struct {
 	Drag    *Point   `json:",omitempty"`
 	Drop    bool     `json:",omitempty"`
 	Key     string   `json:",omitempty"` // a shortcut
+	Visit   int      `json:",omitempty"` // a workspace chosen on the panel, from 1
 	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
 }
 
@@ -69,7 +70,8 @@ type Point struct{ X, Y int }
 // Screen is a monitor that is on. Its area is in the measure of windows, not in pixels.
 type Screen struct {
 	Name string
-	Area Rect
+	Area Rect // without the panel
+	Full Rect // all of it, for a window that fills the screen
 }
 
 // Wish is what an app or a button on the title bar asks for a window.
@@ -97,6 +99,7 @@ type Answer struct {
 	Shortcuts []string   `json:",omitempty"` // "Super+Shift+1"; once, with the first answer
 	Close     []uint32   `json:",omitempty"`
 	Run       [][]string `json:",omitempty"`
+	Shell     []string   `json:",omitempty"` // what the shell is to do: "launcher"
 }
 
 // Scene is the whole arrangement.
@@ -105,7 +108,17 @@ type Scene struct {
 	Focus   uint32  // the window with the keyboard, or 0
 	Guide   *Rect   `json:",omitempty"` // where a dragged window is about to go
 	Choice  *Choice `json:",omitempty"`
+	All     []Where // in the order they came
+	Space   int     // the workspace on the screens, from 1
 	Note    json.RawMessage
+}
+
+// Where says where a window is, also one that is not shown.
+type Where struct {
+	ID        uint32
+	Space     int
+	Screen    string
+	Minimized bool `json:",omitempty"`
 }
 
 type Place struct {

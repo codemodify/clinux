@@ -84,7 +84,19 @@ type Desk struct {
 	holds   map[*Surface]*hold
 	holding bool
 	rest    rest
-	lock    *lock // nil unless the screens are locked
+	lock    *lock        // nil unless the screens are locked
+	locker  *wire.Client // our own lock program
+
+	layers []*layer // of the shell, bottom to top
+	keysAt *image.Point
+	strips map[string]int // by the name of the screen
+	lone   bool           // Super is held, and nothing else was pressed since
+	all    []link.Where   // where windows are, hidden ones too
+	space  int
+	// Copies gets text that was copied, for Keep. Without it nothing is read.
+	Copies chan Kept
+	// News is true when something the shell shows has changed. The display resets it.
+	News bool
 
 	// Unlocked is called when the screens have been unlocked.
 	Unlocked func()
@@ -125,6 +137,7 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("ext_output_image_capture_source_manager_v1", 1, d.bindScreenFilms).Trust()
 	s.Add("ext_foreign_toplevel_image_capture_source_manager_v1", 1, d.bindWindowFilms).Trust()
 	s.Add("ext_image_copy_capture_manager_v1", 1, d.bindFilms).Trust()
+	s.Add("zwlr_layer_shell_v1", 4, d.bindLayers).Trust()
 	s.Add("wp_presentation", 2, d.bindMoments)
 	s.Add("zwp_idle_inhibit_manager_v1", 1, d.bindKeeps)
 	s.Add("ext_idle_notifier_v1", 2, d.bindRest)
@@ -204,6 +217,13 @@ func (d *Desk) bindViewporter(o *wire.Object) {
 // position is where a surface is on the screen, if it is shown.
 func (d *Desk) position(s *Surface) (image.Point, bool) {
 	top, at := s.top()
+	if x := layerOf(top.role); x != nil {
+		if to, shown := x.place(); !shown || top == x.surface {
+			return to.Add(at), shown
+		}
+		sh := top.role.(*shell)
+		return sh.origin().Add(at), sh.visible()
+	}
 	if d.lock != nil {
 		if x, ok := top.role.(*lockSurface); ok {
 			if on := x.screen(); on != nil {
@@ -421,7 +441,9 @@ func (d *Desk) settle() {
 			to = m.surface
 		}
 	}
-	if d.lock != nil {
+	if s := d.layerKeys(); s != nil {
+		to = s
+	} else if d.lock != nil {
 		to = d.lockKeys()
 	}
 	d.focusKeys(to)

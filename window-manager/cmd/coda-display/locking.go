@@ -3,12 +3,12 @@ package main
 import (
 	"log"
 	"os"
-	"os/exec"
-	"syscall"
+	"strings"
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
 	"github.com/codemodify/codalinux/window-manager/internal/setup"
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
 )
 
 // locking is what the display does about nobody being there: it locks the screens, has a
@@ -18,6 +18,7 @@ type locking struct {
 	lockRuns    bool
 	lockBegun   time.Time
 	lockFails   int
+	lockLine    *line
 	lockerEnded chan struct{}
 	lockTimer   *time.Timer // for the next start, or for giving up before a sleep
 
@@ -61,7 +62,7 @@ func (d *display) applyIdle() {
 	}
 	d.endIdle = nil
 	i := d.idleSettings()
-	if i.Lock > 0 {
+	if i.Lock > 0 && !d.greeter {
 		d.endIdle = append(d.endIdle, d.desk.WhenIdle(time.Duration(i.Lock)*time.Minute, func(idle bool) {
 			if idle {
 				d.lock()
@@ -114,28 +115,41 @@ func (d *display) startLocker() {
 		}
 		d.lockerEnded <- struct{}{}
 	}
-	socket, err := d.desk.Server.Open()
+	command := strings.Fields(d.lockProgram)
+	if d.greeter {
+		command = append(command, "-login")
+	}
+	l, c, err := d.own(command, true)
 	if err != nil {
 		over(err)
 		return
 	}
-	defer socket.Close()
-	c := exec.Command(d.lockProgram)
-	c.Env = append(os.Environ(), "WAYLAND_DISPLAY="+d.desk.Server.Name, "WAYLAND_SOCKET=3", "XDG_SESSION_TYPE=wayland")
-	c.ExtraFiles = []*os.File{socket}
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := c.Start(); err != nil {
-		over(err)
-		return
-	}
+	d.lockLine, d.desk.News = l, true
 	go func() { over(c.Wait()) }()
+}
+
+// lockSays carries out what the lock screen wants.
+func (d *display) lockSays(o talk.Order) {
+	if o.Language != nil {
+		d.desk.UseLanguage(*o.Language)
+	}
+	switch {
+	case !o.Unlock:
+	case d.greeter:
+		d.quit = true // the session begins
+	default:
+		d.desk.Unlock()
+	}
 }
 
 // lockerOver starts the lock program again if the screens are still locked. It never gives
 // up, as nobody could get back in.
 func (d *display) lockerOver() {
 	d.lockRuns = false
+	if d.lockLine != nil {
+		d.lockLine.close()
+		d.lockLine = nil
+	}
 	if !d.desk.Locked() {
 		d.lockFails = 0
 		return

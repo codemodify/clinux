@@ -48,6 +48,9 @@ type spot struct {
 
 // find says what is at a place of the screen.
 func (d *Desk) find(p image.Point) spot {
+	if s := d.layerAt(p); s != nil {
+		return spot{surface: s}
+	}
 	if d.lock != nil {
 		return spot{surface: d.lockAt(p)}
 	}
@@ -216,6 +219,7 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 		}
 		w.each(part)
 	}
+	d.eachLayer(part)
 	d.eachPanel(part)
 	if d.choice != nil {
 		fn(d.choice.area)
@@ -299,6 +303,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	c.Transform(on.matrix())
 	if d.lock != nil {
 		d.drawLock(c, on, area)
+		d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 		if pointer {
 			d.DrawPointer(c)
 		}
@@ -308,6 +313,8 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 		back(c)
 	}
 	d.drawWindows(c, area)
+	d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
+	d.drawChoice(c, area)
 	d.eachPanel(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	if pointer {
 		d.DrawPointer(c)
@@ -323,7 +330,6 @@ func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {
 			d.drawWindow(c, w, area)
 		}
 	}
-	d.drawChoice(c, area)
 }
 
 func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {

@@ -40,8 +40,9 @@ type shell struct {
 	answered bool // and took up a size
 	orders   []order
 	menus    []*Menu // bottom to top
-	window   *Window // one of these two
+	window   *Window // one of these
 	menu     *Menu
+	layer    *layer // only for the menus on it
 }
 
 func (d *Desk) bindShell(o *wire.Object) {
@@ -218,6 +219,10 @@ func (s *shell) visible() bool {
 	if s.menu != nil {
 		return s.menu.shown && s.menu.parent.visible()
 	}
+	if s.layer != nil {
+		_, ok := s.layer.place()
+		return ok
+	}
 	return s.window != nil && s.window.visible
 }
 
@@ -225,6 +230,10 @@ func (s *shell) visible() bool {
 func (s *shell) place() image.Point {
 	if s.menu != nil {
 		return s.menu.parent.place().Add(s.menu.area.Min)
+	}
+	if s.layer != nil {
+		at, _ := s.layer.place()
+		return at
 	}
 	return s.window.place
 }
@@ -318,9 +327,10 @@ func (w *Window) request(r *wire.Request) {
 	case "set_title":
 		w.Title = r.Text(0)
 		w.desk.damageBar(w)
+		w.desk.News = true
 		w.report()
 	case "set_app_id":
-		w.App = r.Text(0)
+		w.App, w.desk.News = r.Text(0), true
 		w.report()
 	case "set_parent":
 		w.parent = nil
@@ -374,7 +384,7 @@ func (w *Window) request(r *wire.Request) {
 // first answers the app's first commit: it may choose its size.
 func (w *Window) first() {
 	w.object.Send("wm_capabilities", numbers(wayland.XdgToplevelWmCapabilitiesMaximize, wayland.XdgToplevelWmCapabilitiesFullscreen, wayland.XdgToplevelWmCapabilitiesMinimize))
-	w.object.Send("configure_bounds", int32(w.desk.used().area.Dx()), int32(w.desk.used().area.Dy()-w.bar()))
+	w.object.Send("configure_bounds", int32(w.desk.used().area.Dx()), int32(w.desk.used().work().Dy()-w.bar()))
 	if w.maximized || w.fullscreen {
 		w.resize(w.desk.home(w.surface).area)
 		return
@@ -472,11 +482,11 @@ func (w *Window) alone() {
 	d := w.desk
 	size := w.frame().Size()
 	if !w.maximized && !w.fullscreen {
-		screen := d.used().area
+		screen := d.used().work()
 		over := screen
 		if w.parent != nil && w.parent.shown {
 			over = w.parent.frame()
-			screen = d.home(w.parent.surface).area
+			screen = d.home(w.parent.surface).work()
 		}
 		w.place = over.Min.Add(over.Size().Sub(size).Div(2))
 		for slices.ContainsFunc(d.windows, func(o *Window) bool { return o != w && o.place == w.place }) && w.parent == nil {

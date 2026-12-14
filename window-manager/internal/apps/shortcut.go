@@ -3,6 +3,7 @@ package apps
 import (
 	"encoding/binary"
 	"slices"
+	"strings"
 	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
@@ -46,7 +47,7 @@ func (k *keyboard) names(code uint32) []string {
 // shortcut carries out a key that is one, and keeps it from the app.
 func (d *Desk) shortcut(code uint32) bool {
 	k := d.keys
-	if d.Report == nil || len(d.shortcuts) == 0 || d.lock != nil {
+	if d.Report == nil || len(d.shortcuts) == 0 {
 		return false
 	}
 	held, prefix := k.mods[0]|k.mods[1], ""
@@ -59,7 +60,8 @@ func (d *Desk) shortcut(code uint32) bool {
 		}
 	}
 	for _, name := range k.names(code) {
-		if d.shortcuts[prefix+name] {
+		// The loudness can be changed on a locked screen too.
+		if d.shortcuts[prefix+name] && (d.lock == nil || strings.HasPrefix(prefix+name, "XF86")) {
 			k.ours = append(k.ours, code)
 			d.armed = k.holds(modCtrl | modAlt | modSuper)
 			d.Report(link.Report{Key: prefix + name})

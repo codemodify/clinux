@@ -22,6 +22,7 @@ type Screen struct {
 	Refresh           int // thousandths of a hertz
 
 	area    image.Rectangle
+	strip   int // how much at the top is the panel's
 	global  *wire.Global
 	outputs []*wire.Object
 	told    []*wire.Object // the apps' questions answered by the picture on its way
@@ -105,6 +106,7 @@ func (d *Desk) SetScreens(list []*Screen) {
 	d.screens = list
 	for _, s := range list {
 		s.area = image.Rectangle{Min: s.Place, Max: s.Place.Add(s.measure())}
+		s.strip = min(d.strips[s.Name], s.area.Dy()/2)
 	}
 	for _, o := range old {
 		if slices.Contains(list, o) {
@@ -163,6 +165,12 @@ func (d *Desk) SetScreens(list []*Screen) {
 			x.configure()
 		}
 	}
+	d.News = true
+	for _, x := range d.layers {
+		if x.asked {
+			x.configure()
+		}
+	}
 	if d.Report != nil {
 		d.Report(link.Report{Screens: d.about()})
 	} else {
@@ -181,7 +189,7 @@ func (d *Desk) SetScreens(list []*Screen) {
 func (d *Desk) about() []link.Screen {
 	var out []link.Screen
 	for _, s := range d.screens {
-		out = append(out, link.Screen{Name: s.Name, Area: link.From(s.area)})
+		out = append(out, link.Screen{Name: s.Name, Area: link.From(s.work()), Full: link.From(s.area)})
 	}
 	return out
 }
@@ -236,6 +244,9 @@ func (d *Desk) home(s *Surface) *Screen {
 		if on := x.screen(); on != nil {
 			return on
 		}
+	}
+	if x := layerOf(top.role); x != nil && x.screen() != nil {
+		return x.screen()
 	}
 	if _, ok := top.role.(*panel); ok {
 		if at, shown := d.anchor(); shown {
@@ -301,6 +312,8 @@ func (d *Desk) rescreen() {
 					}
 				}
 			} else if x, ok := top.role.(*lockSurface); ok && x.screen() != nil {
+				on = append(on, x.screen())
+			} else if x, ok := top.role.(*layer); ok && x.screen() != nil {
 				on = append(on, x.screen())
 			} else if _, ok := top.role.(*panel); ok {
 				if at, shown := d.position(s); shown {
@@ -412,7 +425,8 @@ func (d *Desk) Waiting(on *Screen) bool {
 // not draw.
 func (d *Desk) draws(s *Surface, on *Screen) bool {
 	if top, _ := s.top(); top.role != nil {
-		if _, ok := top.role.(*lockSurface); d.lock != nil && !ok {
+		x := layerOf(top.role)
+		if _, ok := top.role.(*lockSurface); d.lock != nil && !ok && !(x != nil && x.lock()) {
 			return false
 		}
 		if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() && !d.filming(sh.window) {

@@ -26,6 +26,21 @@ var programs = map[string][]string{
 	"XF86AudioPrev":         {"playerctl", "previous"},
 }
 
+// shell is what the shell does.
+var shell = map[string]string{
+	"Super":        "launcher",
+	"Super+space":  "launcher", // where there is one language only
+	"Super+d":      "launcher",
+	"Super+v":      "clipboard",
+	"Super+a":      "quick",
+	"Super+slash":  "keys",
+	"Super+Escape": "leave",
+	"Super+l":      "lock",
+	"Print":        "picture screen",
+	"Shift+Print":  "picture area",
+	"Alt+Print":    "picture window",
+}
+
 // actions are what a shortcut does to the windows.
 var actions = map[string]func(*Layout, *link.Answer){
 	"Super+q":           (*Layout).keyClose,
@@ -55,6 +70,9 @@ func shortcuts() []string {
 	for k := range programs {
 		out = append(out, k)
 	}
+	for k := range shell {
+		out = append(out, k)
+	}
 	for k := range actions {
 		out = append(out, k)
 	}
@@ -68,6 +86,10 @@ func shortcuts() []string {
 func (l *Layout) key(name string, a *link.Answer) {
 	if p := programs[name]; p != nil {
 		a.Run = append(a.Run, p)
+		return
+	}
+	if what := shell[name]; what != "" {
+		a.Shell = append(a.Shell, what)
 		return
 	}
 	if do := actions[name]; do != nil {

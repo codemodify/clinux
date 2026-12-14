@@ -195,11 +195,7 @@ func (f *film) view() (*Screen, bool) {
 	}
 	for _, s := range f.desk.screens {
 		if slices.Contains(s.outputs, f.of.output) {
-			v := &Screen{Name: s.Name, Scale: s.Scale, area: s.area, Pixels: s.Pixels}
-			if s.Turn%2 == 1 {
-				v.Pixels.X, v.Pixels.Y = v.Pixels.Y, v.Pixels.X
-			}
-			return v, true
+			return s.upright(), true
 		}
 	}
 	return nil, false

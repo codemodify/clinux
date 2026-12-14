@@ -169,23 +169,29 @@ func (s *Server) client(conn *net.UnixConn) *Client {
 // locks the screen. It finds its end in WAYLAND_SOCKET. The caller closes the file once
 // the program has it. Open is called from the loop.
 func (s *Server) Open() (*os.File, error) {
+	f, _, err := s.OpenAs()
+	return f, err
+}
+
+// OpenAs is Open for a caller that wants to know the program again.
+func (s *Server) OpenAs() (*os.File, *Client, error) {
 	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ours, theirs := os.NewFile(uintptr(pair[0]), "app"), os.NewFile(uintptr(pair[1]), "display")
 	conn, err := net.FileConn(ours)
 	ours.Close()
 	if err != nil {
 		theirs.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	c := s.client(conn.(*net.UnixConn))
 	c.trusted = true
 	s.clients[c] = true
 	go c.receive()
 	go c.transmit()
-	return theirs, nil
+	return theirs, c, nil
 }
 
 // Packet is what an app sent in one go.
@@ -331,6 +337,9 @@ func (c *Client) end(reason error) {
 	c.mu.Unlock()
 	c.wake.Signal()
 }
+
+// Trusted says whether the display has started the program itself.
+func (c *Client) Trusted() bool { return c.trusted }
 
 // Process is the app's process number, or 0.
 func (c *Client) Process() int {

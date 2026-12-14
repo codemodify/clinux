@@ -27,6 +27,7 @@ import (
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
 	"github.com/codemodify/codalinux/window-manager/internal/setup"
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
 	paint2d "goframework.io/graphics-paint2d"
 )
 
@@ -51,6 +52,10 @@ type display struct {
 	locking
 	typing
 	helpers helpers
+	shell   shell
+	films   int
+	saved   chan func() // a picture of the screen is saved, or not
+	greeter bool        // nobody is logged in: there is the login screen only
 
 	desk      *apps.Desk
 	logic     *logic
@@ -63,20 +68,25 @@ type display struct {
 func main() {
 	log.SetFlags(0)
 	wallpaper := flag.String("wallpaper", "/usr/share/backgrounds/codalinux/default.png", "picture `file` behind everything")
-	locker := flag.String("lock", "coda-hyprlock", "`program` that asks for the password when the screens are locked")
+	locker := flag.String("lock", "coda-lock", "`program` that asks for the password when the screens are locked")
+	shell := flag.String("shell", "coda-shell", "`program` with the panel and the launcher; \"\" for none")
+	login := flag.Bool("login", false, "be the login screen: locked from the start, and nothing else can be used")
 	flag.Parse()
 	// The graphics driver belongs to the thread that started it.
 	runtime.LockOSThread()
 	// Each pixel painted once, not four times: what we draw ourselves is smooth anyway.
 	os.Setenv(paint2d.EnvPaintMSAA, "0")
-	if err := run(*wallpaper, *locker, flag.Args()); err != nil {
+	if err := run(*wallpaper, *locker, *shell, *login, flag.Args()); err != nil {
 		log.Fatalf("coda-display: %v", err)
 	}
 }
 
-func run(wallpaper, locker string, first []string) error {
+func run(wallpaper, locker, shell string, login bool, first []string) error {
 	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
 	d.helpers.sockets = make(chan chan *os.File)
+	d.saved, d.greeter = make(chan func(), 8), login
+	d.shell.ended, d.shell.timer = make(chan error, 1), time.NewTimer(time.Hour)
+	d.shell.timer.Stop()
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
 		log.Printf("no wallpaper: %v", err)
@@ -110,6 +120,7 @@ func run(wallpaper, locker string, first []string) error {
 	}
 	defer d.desk.Server.Close()
 	d.desk.Canvas, d.desk.Back = d.canvas, d.background
+	d.desk.Copies = make(chan apps.Kept, 16)
 	if err := d.share(); err != nil {
 		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
 	}
@@ -145,7 +156,9 @@ func run(wallpaper, locker string, first []string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 
-	if d.x11, err = openX11(d.desk.Server.Name); err != nil {
+	if login {
+		// No app has any business here.
+	} else if d.x11, err = openX11(d.desk.Server.Name); err != nil {
 		log.Printf("apps made for X11 cannot run: %v", err)
 	} else {
 		defer d.x11.close()
@@ -158,10 +171,18 @@ func run(wallpaper, locker string, first []string) error {
 	defer d.runMethod(nil)
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
-	go d.helpers.keep(ctx, "sharing the screen", portalProgram)
 	d.logic = newLogic()
 	defer d.logic.stop()
-	d.logic.start(d.desk)
+	if login {
+		d.lock()
+	} else {
+		go d.helpers.keep(ctx, "sharing the screen", portalProgram)
+		d.logic.start(d.desk)
+		if shell != "" {
+			d.shell.command = strings.Fields(shell)
+			d.startShell()
+		}
+	}
 	if len(first) > 0 {
 		d.start(first)
 	}
@@ -182,6 +203,7 @@ func run(wallpaper, locker string, first []string) error {
 		} else {
 			rest.Stop()
 		}
+		d.tellState()
 		d.desk.Server.Flush()
 		select {
 		case p := <-d.desk.Server.Packets:
@@ -190,6 +212,31 @@ func run(wallpaper, locker string, first []string) error {
 			d.logic.answer(d.desk, a)
 			for _, program := range a.Run {
 				d.start(program)
+			}
+			for _, what := range a.Shell {
+				d.ask(what)
+			}
+		case o, open := <-d.shell.line.hear():
+			if !open {
+				d.shell.line.orders = nil // it is ending
+				break
+			}
+			d.obey(o)
+		case o, open := <-d.lockLine.hear():
+			if !open {
+				d.lockLine.orders = nil
+				break
+			}
+			d.lockSays(o)
+		case err := <-d.shell.ended:
+			d.shellOver(err)
+		case <-d.shell.timer.C:
+			d.startShell()
+		case done := <-d.saved:
+			done()
+		case k := <-d.desk.Copies:
+			if d.desk.Keep(k) {
+				d.shell.line.tell(talk.News{Copied: &k.Text})
 			}
 		case err := <-d.logic.ended:
 			d.logic.over(d.desk, err)
@@ -348,7 +395,7 @@ func (d *display) shortcut(e input.Event) bool {
 		console = e.Code - keyF1 + 1
 	case e.Code == keyF11 || e.Code == keyF12:
 		console = e.Code - keyF11 + 11
-	case e.Code == keyBackspace:
+	case e.Code == keyBackspace && !d.desk.Locked():
 		d.quit = true
 		return true
 	default:

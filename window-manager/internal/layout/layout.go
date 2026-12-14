@@ -4,6 +4,7 @@ package layout
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
@@ -94,6 +95,8 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 		l.move(r.Drag.X, r.Drag.Y)
 	case r.Drop:
 		l.drop()
+	case r.Visit != 0:
+		l.visit(r.Visit - 1)
 	case r.Key != "":
 		l.key(r.Key, &a)
 	case r.Let:
@@ -380,7 +383,7 @@ func part(r link.Rect, side int) link.Rect {
 func (l *Layout) rect(w *window) link.Rect {
 	switch {
 	case w.Fullscreen:
-		return l.area(w.Screen)
+		return l.full(w.Screen)
 	case w.Maximized:
 		return l.area(w.Screen)
 	case w.Side != 0:
@@ -408,6 +411,11 @@ func (l *Layout) scene() *link.Scene {
 	}
 	if len(l.choice) > 0 {
 		s.Choice = &link.Choice{Windows: l.choice, At: l.at}
+	}
+	s.Space, s.All = l.space+1, []link.Where{}
+	for _, id := range slices.Sorted(maps.Keys(l.windows)) {
+		w := l.windows[id]
+		s.All = append(s.All, link.Where{ID: id, Space: w.Space + 1, Screen: w.Screen, Minimized: w.Minimized})
 	}
 	s.Note, _ = json.Marshal(note{l.windows, l.recent, l.space, l.screens})
 	return s
