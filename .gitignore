@@ -6,3 +6,6 @@
 *~
 *.swp
 __pycache__/
+
+# Evidence of earlier tests
+/out/
