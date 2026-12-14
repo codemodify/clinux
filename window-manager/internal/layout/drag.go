@@ -51,7 +51,7 @@ func (l *Layout) move(x, y int) {
 	}
 	n := d.from
 	n.X, n.Y = n.X+dx, n.Y+dy
-	s := l.screen
+	s := l.screenOf(n).Area
 	if near(n.X, s.X) {
 		n.X = s.X
 	} else if near(n.X+n.W, s.X+s.W) {
@@ -60,15 +60,16 @@ func (l *Layout) move(x, y int) {
 	if near(n.Y+n.H, s.Y+s.H) {
 		n.Y = s.Y + s.H - n.H
 	}
-	w.Normal, w.Keep = l.reach(n), 0
-	d.side, d.guided = l.target(x, y)
+	w.Normal, w.Keep, w.Away = l.reach(n), 0, nil
+	l.settle(w)
+	d.over = l.screenAt(x, y)
+	d.side, d.guided = target(d.over.Area, x, y)
 }
 
 func near(a, b int) bool { return a-b < magnet && b-a < magnet }
 
-// target is where a window goes that is let go with the pointer at x, y.
-func (l *Layout) target(x, y int) (side int, ok bool) {
-	s := l.screen
+// target is where on screen s a window goes that is let go with the pointer at x, y.
+func target(s link.Rect, x, y int) (side int, ok bool) {
 	x, y = x-s.X, y-s.Y
 	switch {
 	case x <= 1:
@@ -104,12 +105,13 @@ func (l *Layout) resize(w *window, d *drag, dx, dy int) {
 		n.W = fit(n.W+dx, w.is.LeastW, leastW, w.is.MostW)
 	}
 	if d.edge&link.Top != 0 {
-		n.H = fit(min(n.H-dy, d.from.Y+d.from.H-l.screen.Y), w.is.LeastH, leastH, w.is.MostH)
+		n.H = fit(min(n.H-dy, d.from.Y+d.from.H-l.area(w.Screen).Y), w.is.LeastH, leastH, w.is.MostH)
 		n.Y = d.from.Y + d.from.H - n.H
 	} else if d.edge&link.Bottom != 0 {
 		n.H = fit(n.H+dy, w.is.LeastH, leastH, w.is.MostH)
 	}
-	w.Normal = l.reach(n)
+	w.Normal, w.Away = l.reach(n), nil
+	l.settle(w)
 }
 
 func (l *Layout) drop() {
@@ -120,19 +122,11 @@ func (l *Layout) drop() {
 	}
 	w := l.windows[d.id]
 	if d.guided {
-		if l.loosened(w, d); d.side < 0 {
+		w.Normal, w.Screen = inside(w.Normal, d.over.Area), d.over.Name
+		if d.side < 0 {
 			w.Maximized = true
 		} else {
 			w.Side = d.side
 		}
 	}
-}
-
-// loosened puts a window that was let go at an edge back to where it can be seen in full,
-// for when it is loose again.
-func (l *Layout) loosened(w *window, d *drag) {
-	n, s := w.Normal, l.screen
-	n.X = max(min(n.X, s.X+s.W-n.W), s.X)
-	n.Y = max(min(n.Y, s.Y+s.H-n.H), s.Y)
-	w.Normal = n
 }

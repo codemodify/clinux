@@ -98,7 +98,7 @@ func (d *Desk) Pointer() (x, y float64) { return d.point.x, d.point.y }
 // Point moves the pointer.
 func (d *Desk) Point(time uint32, x, y float64) {
 	p := &d.point
-	x, y = min(max(x, 0), float64(d.Size.X)-.01), min(max(y, 0), float64(d.Size.Y)-.01)
+	x, y, _ = d.nearest(x, y)
 	if x == p.x && y == p.y {
 		return
 	}

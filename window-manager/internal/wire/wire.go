@@ -31,6 +31,8 @@ type Global struct {
 	Interface string
 	Version   uint32
 	Bind      func(o *Object)
+
+	gone bool
 }
 
 type Server struct {
@@ -82,15 +84,37 @@ func (s *Server) Close() {
 	s.lock.Close()
 }
 
-// Add offers a global. All are added before the first app connects.
-func (s *Server) Add(name string, version uint32, bind func(o *Object)) {
-	s.globals = append(s.globals, &Global{name, version, bind})
+// Add offers a global, also to the apps that are there already.
+func (s *Server) Add(name string, version uint32, bind func(o *Object)) *Global {
+	g := &Global{Interface: name, Version: version, Bind: bind}
+	s.globals = append(s.globals, g)
+	for c := range s.clients {
+		for _, r := range c.registries {
+			r.Send("global", uint32(len(s.globals)), name, version)
+		}
+	}
+	return g
+}
+
+// Remove takes a global away. What apps have made of it stays, and does nothing new.
+func (s *Server) Remove(g *Global) {
+	for i, o := range s.globals {
+		if o != g || g.gone {
+			continue
+		}
+		g.gone = true
+		for c := range s.clients {
+			for _, r := range c.registries {
+				r.Send("global_remove", uint32(i+1))
+			}
+		}
+	}
 }
 
 // Find is the number and the version of a global, 0 if there is none.
 func (s *Server) Find(name string) (number, version uint32) {
 	for i, g := range s.globals {
-		if g.Interface == name {
+		if g.Interface == name && !g.gone {
 			return uint32(i + 1), g.Version
 		}
 	}
@@ -148,8 +172,10 @@ type Client struct {
 	nextID  uint32
 	rest    []byte
 	fds     []int
-	read    chan struct{} // the reader may use its buffer again
-	ended   bool
+	// registries are those the app has asked for, to hear of new globals.
+	registries []*Object
+	read       chan struct{} // the reader may use its buffer again
+	ended      bool
 
 	out    []byte // since the last Flush
 	outFDs []int
@@ -401,7 +427,11 @@ func (c *Client) display(r *Request) {
 	case "get_registry":
 		registry := r.Made(0)
 		registry.Handle = c.bind
+		c.registries = append(c.registries, registry)
 		for i, g := range c.Server.globals {
+			if g.gone {
+				continue
+			}
 			registry.Send("global", uint32(i+1), g.Interface, g.Version)
 		}
 	}
@@ -414,7 +444,9 @@ func (c *Client) bind(r *Request) {
 		c.objects[1].Error(invalidObject, "there is no global %d of kind %s version %d", n+1, o.Interface.Name, o.Version)
 		return
 	}
-	c.Server.globals[n].Bind(o)
+	if g := c.Server.globals[n]; !g.gone { // else the app has not heard yet
+		g.Bind(o)
+	}
 }
 
 // New makes an object of the display's own, to be told to the app in an event.

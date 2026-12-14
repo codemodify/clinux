@@ -58,6 +58,14 @@ func (m Mode) Refresh() int {
 	return int(r)
 }
 
+// Name is the mode as system-config writes it.
+func (m Mode) Name() string {
+	return fmt.Sprintf("%dx%d@%.2f", m.Width, m.Height, float64(m.Refresh())/1000)
+}
+
+// Interlaced says that only every second line is sent at a time, which looks bad.
+func (m Mode) Interlaced() bool { return m.flags&(1<<4) != 0 }
+
 func (m Mode) String() string {
 	return fmt.Sprintf("%dx%d at %.2f Hz", m.Width, m.Height, float64(m.Refresh())/1000)
 }

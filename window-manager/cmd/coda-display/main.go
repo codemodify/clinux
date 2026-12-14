@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -15,30 +14,36 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/apps"
 	"github.com/codemodify/codalinux/window-manager/internal/input"
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
-	"github.com/codemodify/codalinux/window-manager/internal/shared"
+	"github.com/codemodify/codalinux/window-manager/internal/setup"
 	paint2d "goframework.io/graphics-paint2d"
 )
 
 type display struct {
-	seat    *seat.Seat
-	card    *kms.Card
-	major   uint32
-	minor   uint32
-	input   *input.Input
-	screens []*screen
-	active  bool
+	seat   *seat.Seat
+	card   *kms.Card
+	major  uint32
+	minor  uint32
+	input  *input.Input
+	active bool
+	stale  bool // the screens may have changed while they were not ours
+
+	connected []*kms.Screen
+	chosen    map[*kms.Screen]setup.Screen
+	refused   map[*kms.Screen]map[string]bool // modes that did not work
+	screens   []*screen                       // those that are on, the main one first
+	paces     chan *screen
+	settings  setup.Wanted
+	lights    int
 
 	desk      *apps.Desk
 	logic     *logic
@@ -61,10 +66,13 @@ func main() {
 }
 
 func run(wallpaper string, first []string) error {
-	d := &display{held: map[uint32]bool{}}
+	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
 	var err error
 	if d.wallpaper, err = picture(wallpaper); err != nil {
 		log.Printf("no wallpaper: %v", err)
+	}
+	if d.settings, err = loadSettings(); err != nil {
+		log.Printf("settings: %v; the usual ones are used", err)
 	}
 	if d.seat, err = seat.Open(); err != nil {
 		return err
@@ -78,20 +86,39 @@ func run(wallpaper string, first []string) error {
 			s.close()
 		}
 	}()
-	main := d.screens[0]
-	d.desk, err = apps.New(os.Getenv("XDG_RUNTIME_DIR"), main.Name, image.Pt(main.w, main.h), main.Mode.Refresh())
-	if err != nil {
+	d.setup()
+	var screens []*apps.Screen
+	for _, s := range d.screens {
+		screens = append(screens, s.is)
+	}
+	if len(screens) == 0 { // something for apps to live on until one is plugged in
+		screens = append(screens, &apps.Screen{Name: "none", Pixels: image.Pt(1920, 1080), Scale: 1, Refresh: 60000})
+	}
+	folder := os.Getenv("XDG_RUNTIME_DIR")
+	if d.desk, err = apps.New(folder, screens); err != nil {
 		return err
 	}
 	defer d.desk.Server.Close()
-	if err := d.share(main); err != nil {
+	if err := d.share(); err != nil {
 		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
 	}
-	d.desk.Point(0, float64(main.w)/2, float64(main.h)/2)
+	middle := screens[0].Area().Min.Add(screens[0].Area().Size().Div(2))
+	d.desk.Point(0, float64(middle.X), float64(middle.Y))
 	if d.input, err = input.Open(d.seat); err != nil {
 		return err
 	}
 	defer d.input.Close()
+	d.applyInput()
+	requests := make(chan request)
+	if l, err := listen(folder, requests); err != nil {
+		log.Printf("settings cannot be changed: %v", err)
+	} else {
+		defer l.Close()
+	}
+	plugged, err := kms.Watch()
+	if err != nil {
+		log.Printf("screens plugged in later are not noticed: %v", err)
+	}
 
 	flips, broken := make(chan []kms.Flip, 4), make(chan error, 1)
 	go func() {
@@ -113,34 +140,11 @@ func run(wallpaper string, first []string) error {
 	if len(first) > 0 {
 		d.start(first)
 	}
-	// Apps that only want to know when the next picture is shown are told at the pace of
-	// the screen, without one.
-	pace := time.NewTimer(time.Hour)
 	for !d.quit {
-		if d.active {
-			for _, r := range d.desk.TakeDamage() {
-				main.damage = append(main.damage, paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())))
-			}
-			for i, s := range d.screens {
-				drawn, err := s.paint(func(c *paint2d.Context, area, whole paint2d.Rect) { d.draw(c, area, whole, i == 0) })
-				if drawn && i == 0 {
-					d.desk.Painted()
-				}
-				if errors.Is(err, syscall.EACCES) {
-					// Another console is in front already; the seat says so next, and
-					// again when this one is back.
-					d.active = false
-					break
-				}
-				if err != nil {
-					return fmt.Errorf("paint: %w", err)
-				}
-			}
+		if d.active && d.stale {
+			d.setup()
 		}
-		if d.active && d.desk.Waiting() && !main.waiting {
-			d.desk.Painted()
-			pace.Reset(time.Second * 1000 / time.Duration(max(main.Mode.Refresh(), 1000)))
-		}
+		d.paint()
 		d.logic.tick(d.desk)
 		d.desk.Server.Flush()
 		select {
@@ -155,10 +159,15 @@ func run(wallpaper string, first []string) error {
 			d.logic.over(d.desk, err)
 		case <-d.logic.timer.C:
 			d.logic.late(d.desk)
-		case <-pace.C:
-			if !main.waiting {
-				d.desk.Shown(now())
+		case s := <-d.paces:
+			s.pacing = false
+			if !s.waiting {
+				d.desk.Shown(s.is, now())
 			}
+		case r := <-requests:
+			r.answer <- d.asked(r)
+		case <-plugged:
+			d.setup()
 		case e := <-d.input.Events:
 			d.event(e)
 			for more := true; more; { // all there is, before the next picture
@@ -174,9 +183,7 @@ func run(wallpaper string, first []string) error {
 				for _, s := range d.screens {
 					if f.Is(s.Screen) {
 						s.flipped()
-						if s == main {
-							d.desk.Shown(uint32(f.Micros / 1000))
-						}
+						d.desk.Shown(s.is, uint32(f.Micros/1000))
 					}
 				}
 			}
@@ -194,23 +201,6 @@ func run(wallpaper string, first []string) error {
 	return nil
 }
 
-// share lets apps leave pictures in the card's memory. Where the processor paints there is
-// no such memory, and apps do better without.
-func (d *display) share(main *screen) error {
-	if main.device.Software() {
-		return nil
-	}
-	node, err := d.card.Node()
-	if err != nil {
-		return err
-	}
-	card, err := shared.New(main.device, node)
-	if err != nil {
-		return err
-	}
-	return d.desk.Share(card)
-}
-
 func picture(path string) (*paint2d.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -224,53 +214,6 @@ func picture(path string) (*paint2d.Image, error) {
 	out := image.NewNRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
 	draw.Draw(out, out.Bounds(), src, src.Bounds().Min, draw.Src)
 	return paint2d.NewImageFromNRGBA(out), nil
-}
-
-// openCard uses the first graphics card that has a screen.
-func (d *display) openCard() error {
-	cards, _ := filepath.Glob("/dev/dri/card*")
-	reason := errors.New("this machine has no graphics card")
-	for _, path := range cards {
-		file, active, err := d.seat.Take(path)
-		if err != nil {
-			reason = err
-			continue
-		}
-		d.major, d.minor, _ = seat.Number(path)
-		if d.card, err = kms.Open(file); err == nil {
-			var found []*kms.Screen
-			if found, err = d.card.Screens(); err == nil && len(found) == 0 {
-				err = errors.New("no screen is connected")
-			}
-			for _, k := range found {
-				var s *screen
-				if s, err = newScreen(d.card, k); err != nil {
-					break
-				}
-				log.Printf("%s: %v, %s", s.Name, s.Mode, how(s))
-				d.screens = append(d.screens, s)
-			}
-			if err == nil {
-				d.active = active
-				return nil
-			}
-		}
-		reason = fmt.Errorf("%s: %w", path, err)
-		d.screens = nil
-		file.Close()
-		d.seat.Return(d.major, d.minor)
-	}
-	return reason
-}
-
-func how(s *screen) string {
-	switch {
-	case s.device.Software():
-		return "painted by the processor"
-	case s.device.Buffers():
-		return "painted by the graphics card"
-	}
-	return fmt.Sprintf("painted by the graphics card and copied (%v)", s.device.FramesReadbackReason())
 }
 
 // lent handles another console coming to the front, and this one coming back.
@@ -287,9 +230,11 @@ func (d *display) lent(e seat.Event) {
 			s.Forget()
 			if s.waiting { // the answer may never come
 				s.flipped()
+				d.desk.Shown(s.is, now())
 			}
 			s.damageAll()
 		}
+		d.stale = true
 		d.input.Resume()
 	} else {
 		clear(d.held)
@@ -314,7 +259,11 @@ func (d *display) event(e input.Event) {
 	case input.Motion:
 		d.desk.Point(e.Time, x+e.X, y+e.Y)
 	case input.Place:
-		d.desk.Point(e.Time, e.X*float64(d.desk.Size.X), e.Y*float64(d.desk.Size.Y))
+		// A tablet, or the mouse of a virtual machine: the main screen is meant.
+		if len(d.screens) > 0 {
+			x, y := d.screens[0].is.Onto(e.X, e.Y)
+			d.desk.Point(e.Time, x, y)
+		}
 	case input.Button:
 		d.desk.Button(e.Time, e.Code, e.Pressed)
 	case input.Scroll:
@@ -322,6 +271,7 @@ func (d *display) event(e input.Event) {
 	case input.Key:
 		if !d.shortcut(e) {
 			d.desk.Key(e.Time, e.Code, e.Pressed)
+			d.light()
 		}
 	}
 }
@@ -373,23 +323,4 @@ func now() uint32 {
 	var t syscall.Timespec
 	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, 1, uintptr(unsafe.Pointer(&t)), 0)
 	return uint32(t.Nano() / 1e6)
-}
-
-func (d *display) draw(c *paint2d.Context, area, whole paint2d.Rect, main bool) {
-	w, h := whole.Max.X, whole.Max.Y
-	part := image.Rect(int(area.Min.X), int(area.Min.Y), int(area.Max.X), int(area.Max.Y))
-	if main && d.desk.Covered(part) {
-		// nothing of it would be seen
-	} else if img := d.wallpaper; img != nil {
-		iw, ih := float32(img.Width), float32(img.Height)
-		k := max(w/iw, h/ih)
-		c.DrawImageRect(img, paint2d.XYWH(0, 0, iw, ih), paint2d.XYWH((w-k*iw)/2, (h-k*ih)/2, k*iw, k*ih))
-	} else {
-		c.DrawRect(whole, paint2d.Fill(paint2d.RGB(.03, .08, .10)))
-	}
-	if !main {
-		return
-	}
-	d.desk.Draw(c, part)
-	d.desk.DrawPointer(c)
 }

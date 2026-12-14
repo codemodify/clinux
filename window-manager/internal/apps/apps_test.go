@@ -30,7 +30,7 @@ func start(t testing.TB) *running { return startWith(t, nil) }
 func startWith(t testing.TB, logic *layout.Layout) *running {
 	t.Helper()
 	folder := t.TempDir()
-	d, err := New(folder, "test", image.Pt(1000, 800), 60000)
+	d, err := New(folder, []*Screen{{Name: "test", Pixels: image.Pt(1000, 800), Scale: 1, Refresh: 60000}})
 	if err != nil {
 		t.Skip(err) // no libxkbcommon here
 	}
@@ -59,9 +59,11 @@ func startWith(t testing.TB, logic *layout.Layout) *running {
 			}
 			d.TellDrag()
 			d.TakeDamage()
-			if d.Waiting() {
-				d.Painted()
-				d.Shown(1)
+			for _, s := range d.screens {
+				if d.Waiting(s) {
+					d.Painted(s)
+					d.Shown(s, 1)
+				}
 			}
 			d.Server.Flush()
 		}
@@ -313,7 +315,7 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 	r.do(func() { r.Share(&fakeCard{map[uint64]bool{}}) })
 	// The numbers further down count on these ten. The others come later.
 	globals := []string{"wl_compositor", "wl_subcompositor", "wl_shm", "wl_output", "wl_seat", "xdg_wm_base", "wl_data_device_manager", "zxdg_decoration_manager_v1", "ext_background_effect_manager_v1", "wp_viewporter"}
-	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1"}
+	others := []string{"zwp_primary_selection_device_manager_v1", "zwp_linux_dmabuf_v1", "wp_cursor_shape_manager_v1", "xdg_activation_v1", "wp_fractional_scale_manager_v1", "zxdg_output_manager_v1"}
 	deep, canvas := 0, paint2d.NewContext(paint2d.NewImage(1000, 800))
 	for range rounds {
 		c := r.dial(t)
@@ -491,8 +493,16 @@ func nonsense(t *testing.T, logic *layout.Layout) {
 					if random.Intn(10) == 0 {
 						r.Away()
 					}
-					r.Draw(canvas, image.Rect(0, 0, 1000, 800))
-					r.DrawPointer(canvas)
+					for _, s := range r.screens {
+						r.Draw(canvas, s, image.Rectangle{Max: s.Pixels}, func(*paint2d.Context) {})
+					}
+					if random.Intn(20) == 0 { // plugging and unplugging
+						var list []*Screen
+						for i, name := range []string{"test", "second", "third"}[random.Intn(2) : 1+random.Intn(3)] {
+							list = append(list, &Screen{Name: name, Place: image.Pt(1000*i, -70*i), Pixels: image.Pt(1000, 800), Scale: []float64{1, 1.5, 2, 1.25}[random.Intn(4)], Turn: random.Intn(4)})
+						}
+						r.SetScreens(list)
+					}
 				})
 			}
 		}

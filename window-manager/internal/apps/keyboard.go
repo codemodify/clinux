@@ -3,7 +3,9 @@ package apps
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
+	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
@@ -24,6 +26,7 @@ type keyboard struct {
 	objects []*wire.Object
 	focus   *Surface
 	entered uint32
+	rate    [2]int32 // repeating: how often in a second, after how many milliseconds
 }
 
 func newKeyboard() (*keyboard, error) {
@@ -31,7 +34,7 @@ func newKeyboard() (*keyboard, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &keyboard{lib: lib}
+	k := &keyboard{lib: lib, rate: [2]int32{25, 600}}
 	context := k.call("xkb_context_new", 0)
 	if context == 0 {
 		return nil, fmt.Errorf("libxkbcommon did not start")
@@ -79,12 +82,44 @@ func (k *keyboard) press(code uint32, pressed bool) bool {
 	return k.mods != before
 }
 
+// SetKeys says how keys repeat, and whether Num Lock is on.
+func (d *Desk) SetKeys(rate, delay int, numLock bool) {
+	k := d.keys
+	if now := [2]int32{int32(rate), int32(delay)}; now != k.rate {
+		k.rate = now
+		for _, o := range k.objects {
+			o.Send("repeat_info", now[0], now[1])
+		}
+	}
+	const numLockKey = 69
+	if on := d.Lights()&1 != 0; on != numLock {
+		k.press(numLockKey, true)
+		k.press(numLockKey, false)
+		n := d.Server.Serial()
+		k.tell(func(o *wire.Object) { o.Send("modifiers", n, k.mods[0], k.mods[1], k.mods[2], k.mods[3]) })
+	}
+}
+
+// Lights are those to be lit on keyboards: 1 for Num Lock, 2 for Caps Lock, 4 for Scroll
+// Lock.
+func (d *Desk) Lights() int {
+	out := 0
+	for i, light := range []string{"Num Lock", "Caps Lock", "Scroll Lock"} {
+		name := dl.CString(light)
+		if int32(d.keys.call("xkb_state_led_name_is_active", d.keys.state, uintptr(unsafe.Pointer(name)))) == 1 {
+			out |= 1 << i
+		}
+		runtime.KeepAlive(name)
+	}
+	return out
+}
+
 func (d *Desk) newKeys(o *wire.Object) {
 	k := d.keys
 	k.objects = append(k.objects, o)
 	o.Gone = func() { k.objects = without(k.objects, o) }
 	o.Send("keymap", uint32(wayland.WlKeyboardKeymapFormatXkbV1), wayland.FD(int(k.file.Fd())), k.size)
-	o.Send("repeat_info", int32(25), int32(600))
+	o.Send("repeat_info", k.rate[0], k.rate[1])
 	if k.focus != nil && k.focus.object.Client == o.Client {
 		k.enter(o)
 	}

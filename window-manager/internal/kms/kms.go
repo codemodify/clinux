@@ -1,17 +1,20 @@
 package kms
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"unsafe"
 
 	paint2d "goframework.io/graphics-paint2d"
+	edid "goframework.io/system-info-source-shared-edid"
 )
 
 // Card is a graphics card that has screens.
@@ -19,12 +22,15 @@ type Card struct {
 	file  *os.File
 	fd    int
 	names map[uint32]string // of properties
+	last  uint64            // number given to a way through the card
 }
 
 // Screen is a connected screen and the part of the card that feeds it.
 type Screen struct {
 	Name              string
+	Make, Model       string // as it tells, or ""
 	Mode              Mode
+	Preferred         Mode
 	Modes             []Mode
 	WidthMM, HeightMM int
 	// Formats the screen takes pictures in, as a painter needs them.
@@ -36,6 +42,9 @@ type Screen struct {
 	crtcProps, planeProps  map[string]uint32
 	modeBlob               uint32
 	lit                    bool
+	number                 uint64 // flips carry it
+	told                   []byte // what the monitor says about itself
+	failed                 bool   // the cable could not carry the picture any more
 }
 
 // Open uses a card's device file, which must come from the seat.
@@ -73,8 +82,9 @@ func (c *Card) Node() (uint64, error) {
 var connectorKinds = []string{"Unknown", "VGA", "DVI-I", "DVI-D", "DVI-A", "Composite", "SVIDEO", "LVDS", "Component",
 	"DIN", "DP", "HDMI-A", "HDMI-B", "TV", "eDP", "Virtual", "DSI", "DPI", "Writeback", "SPI", "USB"}
 
-// Screens finds the connected screens, each with its own way through the card.
-func (c *Card) Screens() ([]*Screen, error) {
+// Screens finds the connected screens, each with its own way through the card. Those of
+// now that are still there keep theirs, and are the same as before.
+func (c *Card) Screens(now []*Screen) ([]*Screen, error) {
 	var r resources
 	if err := ioctl(c.fd, read|write, 0xa0, &r); err != nil {
 		return nil, fmt.Errorf("list screens: %w", err)
@@ -92,14 +102,38 @@ func (c *Card) Screens() ([]*Screen, error) {
 	}
 	var screens []*Screen
 	used := map[uint32]bool{}
+	type fresh struct {
+		*Screen
+		possible uint32
+	}
+	var found []fresh
 	for _, id := range connectors {
 		s, possible, err := c.connector(id)
+		if err == syscall.ENOENT {
+			continue // a dock has gone, and its sockets with it
+		}
 		if err != nil {
 			return nil, err
 		}
 		if s == nil {
 			continue
 		}
+		same := false
+		for _, old := range now {
+			if old.connector == id && bytes.Equal(old.told, s.told) && slices.Equal(old.Modes, s.Modes) {
+				if s.failed {
+					old.Forget()
+				}
+				screens, same = append(screens, old), true
+				used[old.crtc], used[old.plane] = true, true
+			}
+		}
+		if !same {
+			found = append(found, fresh{s, possible})
+		}
+	}
+	for _, f := range found {
+		s, possible := f.Screen, f.possible
 		for i, crtc := range crtcs {
 			if used[crtc] || possible&(1<<i) == 0 {
 				continue
@@ -118,6 +152,8 @@ func (c *Card) Screens() ([]*Screen, error) {
 			continue // more screens than the card can feed
 		}
 		used[s.crtc], used[s.plane] = true, true
+		c.last++
+		s.number = c.last
 		if s.crtcProps, _, err = c.properties(s.crtc, objectCRTC); err != nil {
 			return nil, err
 		}
@@ -129,7 +165,7 @@ func (c *Card) Screens() ([]*Screen, error) {
 func (c *Card) connector(id uint32) (*Screen, uint32, error) {
 	q := getConnector{id: id}
 	if err := ioctl(c.fd, read|write, 0xa7, &q); err != nil {
-		return nil, 0, fmt.Errorf("read connector: %w", err)
+		return nil, 0, err
 	}
 	if q.connection != connected || q.countModes == 0 {
 		return nil, 0, nil
@@ -137,7 +173,7 @@ func (c *Card) connector(id uint32) (*Screen, uint32, error) {
 	modes, encoders := make([]Mode, q.countModes), make([]uint32, q.countEncoders)
 	q = getConnector{id: id, modes: address(modes), encoders: address(encoders), countModes: q.countModes, countEncoders: q.countEncoders}
 	if err := ioctl(c.fd, read|write, 0xa7, &q); err != nil {
-		return nil, 0, fmt.Errorf("read connector: %w", err)
+		return nil, 0, err
 	}
 	modes = modes[:min(int(q.countModes), len(modes))]
 	if len(modes) == 0 {
@@ -154,6 +190,7 @@ func (c *Card) connector(id uint32) (*Screen, uint32, error) {
 			break
 		}
 	}
+	s.Preferred = s.Mode
 	var possible uint32
 	for _, e := range encoders {
 		enc := getEncoder{id: e}
@@ -161,9 +198,60 @@ func (c *Card) connector(id uint32) (*Screen, uint32, error) {
 			possible |= enc.possibleCRTCs
 		}
 	}
-	var err error
-	s.connectorProps, _, err = c.properties(id, objectConnector)
-	return s, possible, err
+	props, values, err := c.properties(id, objectConnector)
+	if err != nil {
+		return nil, 0, err
+	}
+	s.connectorProps, s.failed = props, values["link-status"] == 1
+	if blob := values["EDID"]; blob != 0 {
+		if s.told, err = c.blob(uint32(blob)); err == nil {
+			s.Make, s.Model = describe(s.told)
+		}
+	}
+	return s, possible, nil
+}
+
+// describe reads who made a monitor and which one it is.
+func describe(told []byte) (maker, model string) {
+	e, err := edid.Parse(told)
+	if err != nil {
+		return "", ""
+	}
+	model = e.Name
+	if model == "" {
+		model = fmt.Sprintf("%04X", e.ProductCode)
+	}
+	serial := e.SerialText
+	if serial == "" && e.SerialNumber != 0 {
+		serial = fmt.Sprintf("%08X", e.SerialNumber)
+	}
+	return clean(e.VendorCode), clean(model + " " + serial)
+}
+
+// clean leaves what can be shown of a text that a monitor has made up.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < ' ' || r > '~' {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// Use changes the mode. It shows with the next picture, which has the new size.
+func (s *Screen) Use(m Mode) {
+	s.freeMode()
+	s.Mode, s.lit = m, false
+	s.card.last++ // what is said about pictures of the old size is void
+	s.number = s.card.last
+}
+
+func (s *Screen) freeMode() {
+	if s.modeBlob != 0 {
+		ioctl(s.card.fd, read|write, 0xbe, &s.modeBlob)
+		s.modeBlob = 0
+	}
 }
 
 type plane struct {
@@ -412,6 +500,9 @@ func (s *Screen) Show(p *Picture, fence int) error {
 		}
 		c.object(s.connector)
 		c.set(s.connectorProps, "CRTC_ID", uint64(s.crtc))
+		if _, ok := s.connectorProps["link-status"]; ok {
+			c.set(s.connectorProps, "link-status", 0) // try the cable anew
+		}
 		c.object(s.crtc)
 		c.set(s.crtcProps, "MODE_ID", uint64(s.modeBlob))
 		c.set(s.crtcProps, "ACTIVE", 1)
@@ -427,7 +518,7 @@ func (s *Screen) Show(p *Picture, fence int) error {
 	if _, ok := s.planeProps["IN_FENCE_FD"]; ok && fence >= 0 {
 		c.set(s.planeProps, "IN_FENCE_FD", uint64(fence))
 	}
-	err := c.commit(s.card.fd, flags, uint64(s.crtc))
+	err := c.commit(s.card.fd, flags, s.number)
 	if err == syscall.EBUSY {
 		return ErrBusy
 	}
@@ -441,6 +532,9 @@ func (s *Screen) Show(p *Picture, fence int) error {
 // Forget makes the next Show set the screen up anew, after another program used it.
 func (s *Screen) Forget() { s.lit = false }
 
+// Lit says whether the screen is set up and shows pictures.
+func (s *Screen) Lit() bool { return s.lit }
+
 // Dark switches the screen off.
 func (s *Screen) Dark() error {
 	var c change
@@ -453,18 +547,20 @@ func (s *Screen) Dark() error {
 	c.set(s.planeProps, "FB_ID", 0)
 	c.set(s.planeProps, "CRTC_ID", 0)
 	s.lit = false
-	return c.commit(s.card.fd, atomicAllowMode, 0)
+	err := c.commit(s.card.fd, atomicAllowMode, 0)
+	s.freeMode()
+	return err
 }
 
 // Flip says that a screen now shows the last picture given to it.
 type Flip struct {
-	Screen uint32
+	Screen uint64
 	// Micros is when, on the clock that never jumps.
 	Micros int64
 }
 
 // Is reports whether the flip was this screen's.
-func (f Flip) Is(s *Screen) bool { return f.Screen == s.crtc }
+func (f Flip) Is(s *Screen) bool { return f.Screen == s.number }
 
 // Flips reads what has happened; it waits until something has.
 func (c *Card) Flips() ([]Flip, error) {
@@ -485,7 +581,7 @@ func parseFlips(b []byte) []Flip {
 			break
 		}
 		if kind == eventFlipComplete && length >= 32 {
-			out = append(out, Flip{Screen: uint32(le.Uint64(b[8:])), Micros: int64(le.Uint32(b[16:]))*1e6 + int64(le.Uint32(b[20:]))})
+			out = append(out, Flip{Screen: le.Uint64(b[8:]), Micros: int64(le.Uint32(b[16:]))*1e6 + int64(le.Uint32(b[20:]))})
 		}
 		b = b[length:]
 	}

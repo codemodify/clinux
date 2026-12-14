@@ -144,6 +144,7 @@ func (s *shell) after(c *change) {
 		if arrived != nil {
 			s.desk.damageShell(s)
 			w.place = arrived.at(s.geometry.Size())
+			s.desk.rescreen()
 			s.desk.damageShell(s)
 		} else if s.geometry.Size() != size {
 			w.sent = image.Point{} // the app has chosen another size by itself
@@ -342,7 +343,13 @@ func (w *Window) request(r *wire.Request) {
 		}
 	case "set_fullscreen", "unset_fullscreen":
 		if w.desk.Report != nil && w.shown {
-			w.desk.wish(w, "fullscreen", r.Name == "set_fullscreen")
+			wish := link.Wish{Window: w.id, What: "fullscreen", On: r.Name == "set_fullscreen"}
+			for _, s := range w.desk.screens {
+				if wish.On && r.Other(0) != nil && slices.Contains(s.outputs, r.Other(0)) {
+					wish.Screen = s.Name
+				}
+			}
+			w.desk.Report(link.Report{Wish: &wish})
 		} else {
 			w.fill(w.maximized, r.Name == "set_fullscreen")
 		}
@@ -364,9 +371,9 @@ func (w *Window) request(r *wire.Request) {
 // first answers the app's first commit: it may choose its size.
 func (w *Window) first() {
 	w.object.Send("wm_capabilities", numbers(wayland.XdgToplevelWmCapabilitiesMaximize, wayland.XdgToplevelWmCapabilitiesFullscreen, wayland.XdgToplevelWmCapabilitiesMinimize))
-	w.object.Send("configure_bounds", int32(w.desk.Size.X), int32(w.desk.Size.Y-w.bar()))
+	w.object.Send("configure_bounds", int32(w.desk.used().area.Dx()), int32(w.desk.used().area.Dy()-w.bar()))
 	if w.maximized || w.fullscreen {
-		w.resize(image.Rectangle{Max: w.desk.Size})
+		w.resize(w.desk.home(w.surface).area)
 		return
 	}
 	w.configure(image.Point{})
@@ -385,7 +392,7 @@ func (w *Window) fill(maximized, fullscreen bool) {
 		if !was && w.shown {
 			w.normal = w.frame()
 		}
-		w.resize(image.Rectangle{Max: w.desk.Size})
+		w.resize(w.desk.home(w.surface).area)
 	case was:
 		w.resize(w.normal)
 	default:
@@ -441,18 +448,13 @@ func (w *Window) show() {
 	d := w.desk
 	w.shown = true
 	d.windows = append(d.windows, w)
-	w.surface.object.Send("preferred_buffer_scale", int32(1))
-	for _, o := range d.outputs {
-		if o.Client == w.object.Client {
-			w.surface.object.Send("enter", o)
-		}
-	}
 	if d.Report == nil {
 		w.alone()
 		return
 	}
 	w.told = w.about()
-	d.Report(link.Report{Opened: &w.told})
+	at := round(d.point.x, d.point.y)
+	d.Report(link.Report{Opened: &w.told, At: &link.Point{X: at.X, Y: at.Y}})
 	if w.maximized {
 		d.wish(w, "maximize", true)
 	}
@@ -467,17 +469,20 @@ func (w *Window) alone() {
 	d := w.desk
 	size := w.frame().Size()
 	if !w.maximized && !w.fullscreen {
-		over := image.Rectangle{Max: d.Size}
+		screen := d.used().area
+		over := screen
 		if w.parent != nil && w.parent.shown {
 			over = w.parent.frame()
+			screen = d.home(w.parent.surface).area
 		}
 		w.place = over.Min.Add(over.Size().Sub(size).Div(2))
 		for slices.ContainsFunc(d.windows, func(o *Window) bool { return o != w && o.place == w.place }) && w.parent == nil {
 			w.place = w.place.Add(image.Pt(32, 32))
 		}
-		w.place = image.Pt(max(min(w.place.X, d.Size.X-size.X), 0), max(min(w.place.Y, d.Size.Y-size.Y), 0)+w.bar())
+		w.place = image.Pt(max(min(w.place.X, screen.Max.X-size.X), screen.Min.X), max(min(w.place.Y, screen.Max.Y-size.Y), screen.Min.Y)+w.bar())
 	}
 	w.visible, w.placed = true, true
+	d.rescreen()
 	d.damageShell(w.shell)
 	d.Activate(w)
 }

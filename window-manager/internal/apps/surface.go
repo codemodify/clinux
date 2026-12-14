@@ -143,7 +143,10 @@ type Surface struct {
 	solid    bool        // nothing behind it can be seen
 	hot      image.Point // moved by attaching at an offset
 	frames   []*wire.Object
-	children []*Surface // bottom to top, the surface itself among them
+	on       []*Screen    // where it is seen, as the app knows
+	told     float64      // the scale the app knows
+	exact    *wire.Object // wp_fractional_scale_v1
+	children []*Surface   // bottom to top, the surface itself among them
 	role     role
 	kind     string // the role's name, kept when the role ends
 
@@ -267,9 +270,6 @@ func (s *Surface) apply(c change) {
 	}
 	s.hot = s.hot.Add(c.offset)
 	s.frames = append(s.frames, c.frames...)
-	if len(c.frames) > 0 {
-		d.waiting = true
-	}
 	if c.attached {
 		if c.buffer == nil {
 			d.damageTree(s)
@@ -278,8 +278,12 @@ func (s *Surface) apply(c change) {
 			return
 		}
 	}
+	d.rescale(s)
 	s.size = s.measure()
 	s.solid = s.drawn() && (s.plain || s.opaque != nil && s.opaque.full(image.Rectangle{Max: s.size}))
+	if s.size != before {
+		defer d.rescreen()
+	}
 	if s.size != before || c.scale != 0 || c.source != nil {
 		c.damage = []image.Rectangle{{Max: image.Pt(max(before.X, s.size.X), max(before.Y, s.size.Y))}}
 	} else {

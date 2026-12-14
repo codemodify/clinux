@@ -14,26 +14,22 @@ import (
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
 	paint2d "goframework.io/graphics-paint2d"
 	glyphs "goframework.io/graphics-paint2d-glyphs"
-	wayland "goframework.io/system-wayland"
 )
 
 // Desk is all that apps have put on the screen.
 type Desk struct {
 	Server *wire.Server
-	Size   image.Point
 	// Damage is what must be painted again. The display takes it.
 	Damage []image.Rectangle
 
 	// Report tells the window logic what happened; nil while there is none.
 	Report func(link.Report)
 
-	refresh  int // thousandths of a hertz
-	screen   string
 	windows  []*Window // bottom to top
 	surfaces map[*Surface]bool
-	outputs  []*wire.Object
-	waiting  bool           // apps want to know when the next picture is shown
-	told     []*wire.Object // those that are in the picture on its way
+	screens  []*Screen // the main one first
+	painting *Screen   // while one is painted
+	placed   []*placed
 
 	ids       uint32
 	note      json.RawMessage // the logic's own, for when it starts again
@@ -50,7 +46,7 @@ type Desk struct {
 	}
 	guide  image.Rectangle
 	choice *choice
-	face   *glyphs.Face
+	faces  map[float32]*glyphs.Face // for each scale
 	shadow *paint2d.Image
 	stamps map[any]*paint2d.Image
 
@@ -70,8 +66,8 @@ type Desk struct {
 }
 
 // New lets apps connect, through a place in folder.
-func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
-	d := &Desk{Size: size, refresh: refresh, screen: screen, surfaces: map[*Surface]bool{}, face: newFace()}
+func New(folder string, screens []*Screen) (*Desk, error) {
+	d := &Desk{surfaces: map[*Surface]bool{}}
 	d.copies.offers, d.marks.offers = "wl_data_offer", "zwp_primary_selection_offer_v1"
 	var err error
 	if d.keys, err = newKeyboard(); err != nil {
@@ -84,7 +80,8 @@ func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	s.Add("wl_compositor", 6, d.bindCompositor)
 	s.Add("wl_subcompositor", 1, d.bindSubcompositor)
 	s.Add("wl_shm", 1, bindShm)
-	s.Add("wl_output", 4, d.bindOutput)
+	s.Add("wp_fractional_scale_manager_v1", 1, d.bindScales)
+	s.Add("zxdg_output_manager_v1", 3, d.bindPlaces)
 	s.Add("wl_seat", 8, d.bindSeat)
 	s.Add("xdg_wm_base", 5, d.bindShell)
 	s.Add("wl_data_device_manager", 3, d.bindClipboard)
@@ -94,6 +91,7 @@ func New(folder, screen string, size image.Point, refresh int) (*Desk, error) {
 	s.Add("wp_viewporter", 1, d.bindViewporter)
 	s.Add("wp_cursor_shape_manager_v1", 2, d.bindShapes)
 	s.Add("xdg_activation_v1", 1, d.bindActivation)
+	d.SetScreens(screens)
 	return d, nil
 }
 
@@ -107,24 +105,6 @@ func (d *Desk) bindCompositor(o *wire.Object) {
 			newRegion(r.Made(0))
 		}
 	}
-}
-
-func (d *Desk) bindOutput(o *wire.Object) {
-	d.outputs = append(d.outputs, o)
-	o.Gone = func() {
-		for i, other := range d.outputs {
-			if other == o {
-				d.outputs = append(d.outputs[:i], d.outputs[i+1:]...)
-				return
-			}
-		}
-	}
-	o.Send("geometry", int32(0), int32(0), int32(0), int32(0), int32(wayland.WlOutputSubpixelUnknown), "CodaLinux", d.screen, int32(wayland.WlOutputTransformNormal))
-	o.Send("mode", uint32(wayland.WlOutputModeCurrent), int32(d.Size.X), int32(d.Size.Y), int32(d.refresh))
-	o.Send("scale", int32(1))
-	o.Send("name", d.screen)
-	o.Send("description", d.screen)
-	o.Send("done")
 }
 
 // What wp_viewporter's and wp_viewport's error events can say.
@@ -220,7 +200,7 @@ func (d *Desk) damageShell(s *shell) {
 }
 
 func (d *Desk) damage(r image.Rectangle) {
-	if r = r.Intersect(image.Rectangle{Max: d.Size}); r.Empty() {
+	if r = r.Intersect(d.whole()); r.Empty() {
 		return
 	}
 	for i, other := range d.Damage {
@@ -262,33 +242,11 @@ func (d *Desk) drawSurface(c *paint2d.Context, s *Surface, at image.Point, area 
 		c.BackdropBlur(box(s.behind.bounds().Add(at)), blur)
 		c.Restore()
 	}
-	s.draw(c, paint2d.XYWH(float32(at.X), float32(at.Y), float32(s.size.X), float32(s.size.Y)))
-}
-
-// Waiting says that an app wants to know when a picture is shown, though none is needed.
-func (d *Desk) Waiting() bool { return d.waiting }
-
-// Painted says that a picture with all changes so far is on its way to the screen.
-func (d *Desk) Painted() {
-	for s := range d.surfaces {
-		if top, _ := s.top(); top.role != nil {
-			if sh, ok := top.role.(*shell); ok && sh.shown() && !sh.visible() {
-				continue // it need not draw while nobody sees it
-			}
-		}
-		d.told = append(d.told, s.frames...)
-		s.frames = nil
+	pixels := image.Point{}
+	if s.source.Empty() {
+		pixels = s.pixels()
 	}
-	d.waiting = false
-}
-
-// Shown says that the picture is on the screen, at a time in milliseconds.
-func (d *Desk) Shown(at uint32) {
-	for _, o := range d.told {
-		o.Send("done", at)
-		o.Destroy()
-	}
-	d.told = d.told[:0]
+	s.draw(c, d.grid(image.Rectangle{Min: at, Max: at.Add(s.size)}, pixels))
 }
 
 // forget drops a surface that is gone.

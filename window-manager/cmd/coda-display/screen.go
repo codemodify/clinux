@@ -3,11 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image"
 	"log"
 	"os"
 	"syscall"
 	"time"
 
+	"github.com/codemodify/codalinux/window-manager/internal/apps"
 	"github.com/codemodify/codalinux/window-manager/internal/kms"
 	paint2d "goframework.io/graphics-paint2d"
 	gles "goframework.io/graphics-paint2d-gpu-gles"
@@ -19,14 +21,16 @@ var trace = os.Getenv("CODA_TRACE") != ""
 // screen paints one screen and shows what it painted.
 type screen struct {
 	*kms.Screen
+	is      *apps.Screen
 	card    *kms.Card
 	device  *gles.Device
 	context *paint2d.Context
 	w, h    int
-	scale   float32
 
 	damage   []paint2d.Rect // what must be painted again
 	waiting  bool           // a picture is on its way to the screen
+	pacing   bool           // it will say when the next one would have been
+	trouble  error          // why the last picture was not shown
 	shown    *paint2d.FrameBuffer
 	next     *paint2d.FrameBuffer
 	pictures map[uint64]*kms.Picture
@@ -54,6 +58,24 @@ func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
 	return s, nil
 }
 
+// hurt notes pixels that must be painted again. What overlaps becomes one area.
+func (s *screen) hurt(r image.Rectangle) {
+	if r.Empty() {
+		return
+	}
+	area := paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()))
+	for i := 0; i < len(s.damage); i++ {
+		o := s.damage[i]
+		if o.Min.X < area.Max.X && area.Min.X < o.Max.X && o.Min.Y < area.Max.Y && area.Min.Y < o.Max.Y {
+			area.Min.X, area.Min.Y = min(area.Min.X, o.Min.X), min(area.Min.Y, o.Min.Y)
+			area.Max.X, area.Max.Y = max(area.Max.X, o.Max.X), max(area.Max.Y, o.Max.Y)
+			s.damage = append(s.damage[:i], s.damage[i+1:]...)
+			i = -1
+		}
+	}
+	s.damage = append(s.damage, area)
+}
+
 func (s *screen) damageAll() {
 	s.damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
 }
@@ -72,8 +94,13 @@ func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence i
 		}
 		s.pictures[b.ID] = p
 	}
+	lit := s.Lit()
 	if err := s.Show(p, fence); err != nil {
-		return err
+		if !lit && !errors.Is(err, syscall.EACCES) {
+			return err // perhaps copying helps
+		}
+		s.trouble = err
+		return paint2d.ErrFrameBusy // it is not the buffer's fault
 	}
 	s.next, s.waiting = b, true
 	return nil
@@ -129,11 +156,10 @@ func (s *screen) flipped() {
 
 // paint draws what changed, unless the last picture is still on its way.
 // It says whether there is a new picture.
-func (s *screen) paint(draw func(c *paint2d.Context, area, whole paint2d.Rect)) (bool, error) {
+func (s *screen) paint(draw func(c *paint2d.Context, area paint2d.Rect)) (bool, error) {
 	if s.waiting || len(s.damage) == 0 {
 		return false, nil
 	}
-	whole := paint2d.XYWH(0, 0, float32(s.w), float32(s.h))
 	if trace {
 		defer func(from time.Time, areas []paint2d.Rect) {
 			log.Printf("%s: %v for %v", s.Name, time.Since(from).Round(10*time.Microsecond), areas)
@@ -145,14 +171,18 @@ func (s *screen) paint(draw func(c *paint2d.Context, area, whole paint2d.Rect)) 
 	for _, r := range s.damage {
 		s.context.Save()
 		s.context.ClipDeviceRect(r)
-		draw(s.context, r, whole)
+		draw(s.context, r)
 		s.context.Restore()
 	}
 	if err := s.device.EndFrame(); err != nil {
 		return false, err
 	}
 	s.device.SetPresentDamage(s.damage)
+	s.trouble = nil
 	err := s.device.Present()
+	if s.trouble != nil {
+		return false, s.trouble
+	}
 	if errors.Is(err, paint2d.ErrFrameBusy) {
 		return false, nil
 	}

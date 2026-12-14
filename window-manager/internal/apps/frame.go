@@ -212,7 +212,7 @@ func (d *Desk) TakeDamage() []image.Rectangle {
 	if len(d.Damage) == 0 {
 		return nil
 	}
-	whole := image.Rectangle{Max: d.Size}
+	whole := d.whole()
 	out := append([]image.Rectangle(nil), d.Damage...)
 	d.Damage = d.Damage[:0]
 	var parts []image.Rectangle
@@ -241,8 +241,8 @@ func (d *Desk) TakeDamage() []image.Rectangle {
 	return out
 }
 
-// covers says whether the window hides all that is behind it in area.
-func (w *Window) covers(area image.Rectangle) bool {
+// covers says whether the window hides all that is behind it in area, on a screen.
+func (w *Window) covers(area image.Rectangle, on *Screen) bool {
 	if !w.visible || !w.surface.drawn() || !w.surface.solid {
 		return false
 	}
@@ -251,24 +251,39 @@ func (w *Window) covers(area image.Rectangle) bool {
 	if n := int(w.rounding()); n > 0 {
 		r.Max.Y -= n
 	}
+	if on != nil && on.Scale != math.Trunc(on.Scale) && !on.area.In(r) {
+		r = r.Inset(1) // its edges may be between two pixels
+	}
 	return area.In(r)
 }
-
-// Covered says whether windows hide the background in all of area.
-func (d *Desk) Covered(area image.Rectangle) bool { return d.lowest(area) >= 0 }
 
 // lowest is the first window to draw, or -1 if the background shows.
 func (d *Desk) lowest(area image.Rectangle) int {
 	for i := len(d.windows) - 1; i >= 0; i-- {
-		if d.windows[i].covers(area) {
+		if d.windows[i].covers(area, d.painting) {
 			return i
 		}
 	}
 	return -1
 }
 
-// Draw paints what of the windows is in area.
-func (d *Desk) Draw(c *paint2d.Context, area image.Rectangle) {
+// Draw paints part of a screen, given in its pixels. back draws the background where it
+// can be seen, in the measure of windows.
+func (d *Desk) Draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back func(*paint2d.Context)) {
+	area := on.fromPixels(pixels)
+	d.painting = on
+	defer func() { d.painting = nil }()
+	c.Save()
+	defer c.Restore()
+	c.Transform(on.matrix())
+	if d.lowest(area) < 0 {
+		back(c)
+	}
+	d.drawWindows(c, area)
+	d.DrawPointer(c)
+}
+
+func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {
 	for i := max(d.lowest(area), 0); i < len(d.windows); i++ {
 		if i == len(d.windows)-1 {
 			d.drawGuide(c)
@@ -291,15 +306,15 @@ func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
 		c.Save()
 		if r > 0 {
 			d.drawShadow(c, f, w.active)
-			c.ClipRoundRect(box(f), r, r)
+			c.ClipRoundRect(d.grid(f, image.Point{}), r, r)
 		} else {
-			c.ClipRect(box(f))
+			c.ClipRect(d.grid(f, image.Point{}))
 		}
 		bar := image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight)
 		if w.seen() {
-			c.BackdropBlur(box(f), blur)
+			c.BackdropBlur(d.grid(f, image.Point{}), blur)
 		} else if area.Overlaps(bar) {
-			c.BackdropBlur(box(bar), blur)
+			c.BackdropBlur(d.grid(bar, image.Point{}), blur)
 		}
 		if area.Overlaps(bar) {
 			d.drawBar(c, w, bar)
@@ -308,7 +323,7 @@ func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
 		c.Restore()
 		if r > 0 { // a hair of light around it
 			line := paint2d.StrokePaint(paint2d.RGBA(1, 1, 1, .12), 1)
-			b := box(f)
+			b := d.grid(f, image.Point{})
 			c.DrawRoundRect(paint2d.XYWH(b.Min.X+.5, b.Min.Y+.5, b.Max.X-b.Min.X-1, b.Max.Y-b.Min.Y-1), r-.5, r-.5, line)
 		}
 	}
@@ -324,17 +339,14 @@ func (d *Desk) drawBar(c *paint2d.Context, w *Window, bar image.Rectangle) {
 	if w.active {
 		tint, text = barActive, ink
 	}
-	c.DrawRect(box(bar), paint2d.Fill(tint))
+	c.DrawRect(d.grid(bar, image.Point{}), paint2d.Fill(tint))
 	room := float32(bar.Dx() - 2*(3*buttonWidth+8))
 	title := w.Title
 	if title == "" {
 		title = w.App
 	}
-	if d.face != nil && room > 20 {
-		title = d.fit(title, room)
-		x := float32(bar.Min.X) + (float32(bar.Dx())-d.face.Advance(title))/2
-		y := float32(bar.Min.Y) + (barHeight-d.face.Height())/2
-		d.face.Draw(c, title, paint2d.Pt(float32(int(x)), float32(int(y))), text)
+	if room > 20 {
+		d.text(c, title, float32(bar.Min.X)+float32(bar.Dx())/2, float32(bar.Min.Y)+barHeight/2, room, text)
 	}
 	for b := buttonClose; b <= buttonMinimize; b++ {
 		r := image.Rect(bar.Max.X-b*buttonWidth, bar.Min.Y, bar.Max.X-(b-1)*buttonWidth, bar.Max.Y)
@@ -344,7 +356,7 @@ func (d *Desk) drawBar(c *paint2d.Context, w *Window, bar image.Rectangle) {
 			if b == buttonClose {
 				back, mark = paint2d.RGB(.80, .22, .24), ink
 			}
-			c.DrawRect(box(r), paint2d.Fill(back))
+			c.DrawRect(d.grid(r, image.Point{}), paint2d.Fill(back))
 		}
 		x, y := float32(r.Min.X)+buttonWidth/2, float32(r.Min.Y)+barHeight/2
 		sign := b
@@ -352,7 +364,7 @@ func (d *Desk) drawBar(c *paint2d.Context, w *Window, bar image.Rectangle) {
 			sign = buttonRestore
 		}
 		img := d.stamp(sign, 16, 16, func(c *paint2d.Context) { drawSign(c, sign, 8, 8) })
-		c.DrawImageRectPaint(img, paint2d.XYWH(0, 0, 16, 16), paint2d.XYWH(x-8, y-8, 16, 16), paint2d.Fill(mark))
+		c.DrawImageRectPaint(img, paint2d.XYWH(0, 0, float32(img.Width), float32(img.Height)), d.grid(image.Rect(0, 0, 16, 16).Add(image.Pt(int(x)-8, int(y)-8)), image.Pt(img.Width, img.Height)), paint2d.Fill(mark))
 	}
 }
 
@@ -382,13 +394,17 @@ func drawSign(c *paint2d.Context, sign int, x, y float32) {
 }
 
 // stamp gives a small picture, drawn once by the processor, which draws slanted lines
-// smoothly, and kept.
-func (d *Desk) stamp(name any, w, h int, draw func(*paint2d.Context)) *paint2d.Image {
+// smoothly, and kept, for each scale.
+func (d *Desk) stamp(sign any, w, h int, draw func(*paint2d.Context)) *paint2d.Image {
+	k := d.scale()
+	name := [2]any{sign, k}
 	if img := d.stamps[name]; img != nil {
 		return img
 	}
-	img := paint2d.NewImage(w, h)
-	draw(paint2d.NewContext(img))
+	img := paint2d.NewImage(int(math.Ceil(float64(float32(w)*k))), int(math.Ceil(float64(float32(h)*k))))
+	c := paint2d.NewContext(img)
+	c.Scale(k, k)
+	draw(c)
 	img.Touch()
 	if d.stamps == nil {
 		d.stamps = map[any]*paint2d.Image{}
@@ -397,26 +413,48 @@ func (d *Desk) stamp(name any, w, h int, draw func(*paint2d.Context)) *paint2d.I
 	return img
 }
 
+// text writes a line around a middle, shortened to a width.
+func (d *Desk) text(c *paint2d.Context, text string, x, y, width float32, ink paint2d.Color) {
+	k := d.scale()
+	if d.faces[k] == nil {
+		f, err := glyphs.NewFace(fonts.MediumTTF(), 0, 13*k)
+		if err != nil {
+			return
+		}
+		if d.faces == nil {
+			d.faces = map[float32]*glyphs.Face{}
+		}
+		d.faces[k] = f
+	}
+	// The letters are made for the pixels of this screen, so they are drawn in these.
+	f := d.faces[k]
+	text = fit(f, text, width*k)
+	left, top := x*k-f.Advance(text)/2, y*k-f.Height()/2
+	if s := d.painting; s != nil { // at a whole pixel
+		cx, cy := float32(s.area.Min.X)*k, float32(s.area.Min.Y)*k
+		left, top = float32(math.Floor(float64(left-cx)))+cx, float32(math.Floor(float64(top-cy)))+cy
+	}
+	c.Save()
+	c.Scale(1/k, 1/k)
+	f.Draw(c, text, paint2d.Pt(left, top), ink)
+	c.Restore()
+}
+
 // fit shortens text to a width.
-func (d *Desk) fit(text string, width float32) string {
-	if d.face.Advance(text) <= width {
+func fit(f *glyphs.Face, text string, width float32) string {
+	if f.Advance(text) <= width {
 		return text
 	}
 	r := []rune(text)
 	low, high := 0, len(r)
 	for low < high {
-		if n := (low + high + 1) / 2; d.face.Advance(string(r[:n])+"…") <= width {
+		if n := (low + high + 1) / 2; f.Advance(string(r[:n])+"…") <= width {
 			low = n
 		} else {
 			high = n - 1
 		}
 	}
 	return string(r[:low]) + "…"
-}
-
-func newFace() *glyphs.Face {
-	f, _ := glyphs.NewFace(fonts.MediumTTF(), 0, 13)
-	return f
 }
 
 // newShadow paints the shadow of a small window. Drawn in nine parts it fits any.
@@ -511,9 +549,10 @@ func (d *Desk) setChoice(to *link.Choice) {
 			}
 		}
 		n := len(now.windows)
-		now.across = min(max(n, 1), max((d.Size.X-80)/(cellWidth+cellGap), 1))
+		screen := d.used().area
+		now.across = min(max(n, 1), max((screen.Dx()-80)/(cellWidth+cellGap), 1))
 		size := image.Pt(now.across*(cellWidth+cellGap)+cellGap, (n+now.across-1)/now.across*(cellHeight+cellGap)+cellGap)
-		at := d.Size.Sub(size).Div(2)
+		at := screen.Min.Add(screen.Size().Sub(size).Div(2))
 		now.area = image.Rectangle{Min: at, Max: at.Add(size)}
 		if n == 0 {
 			now = nil
@@ -563,17 +602,14 @@ func (d *Desk) drawChoice(c *paint2d.Context, area image.Rectangle) {
 			s.draw(c, box(image.Rectangle{Min: at, Max: at.Add(s.size)}))
 		})
 		c.Restore()
-		if d.face != nil {
-			name := w.Title
-			if name == "" {
-				name = w.App
-			}
-			name = d.fit(name, cellWidth-24)
-			c2 := ink
-			if i != l.at {
-				c2 = inkFaint
-			}
-			d.face.Draw(c, name, paint2d.Pt(float32(x)+(cellWidth-d.face.Advance(name))/2, float32(y+cellHeight-26)), c2)
+		name := w.Title
+		if name == "" {
+			name = w.App
 		}
+		c2 := ink
+		if i != l.at {
+			c2 = inkFaint
+		}
+		d.text(c, name, float32(x)+cellWidth/2, float32(y)+cellHeight-18, cellWidth-24, c2)
 	}
 }

@@ -1,0 +1,241 @@
+// Package setup decides how screens are set up: from what their owner wants, and where
+// nothing was said from what the screens are.
+package setup
+
+import (
+	"fmt"
+	"image"
+	"math"
+	"slices"
+	"strings"
+)
+
+// Screen is how a screen is set up, in the form that system-config has too.
+type Screen struct {
+	On       bool    `json:"on"`
+	Mode     string  `json:"mode"` // 1920x1080@60.00
+	Scale    float64 `json:"scale"`
+	X        int     `json:"x"`
+	Y        int     `json:"y"`
+	Rotation int     `json:"rotation"` // quarter turns
+}
+
+// Input is how mice, touchpads and keyboards behave.
+type Input struct {
+	Speed       float64 `json:"speed"` // -1 to 1
+	Flat        bool    `json:"flat"`  // the same distance at any speed
+	LeftHanded  bool    `json:"left_handed"`
+	Natural     bool    `json:"natural"`
+	PadTap      bool    `json:"pad_tap"`
+	PadNatural  bool    `json:"pad_natural"`
+	PadQuiet    bool    `json:"pad_quiet"` // off while typing
+	RepeatRate  int     `json:"repeat_rate"`
+	RepeatDelay int     `json:"repeat_delay"`
+	NumLock     bool    `json:"num_lock"`
+}
+
+// Usual is how they behave until something else is wanted.
+var Usual = Input{PadTap: true, PadNatural: true, PadQuiet: true, RepeatRate: 25, RepeatDelay: 600}
+
+// Wanted is what the owner has set. Screens are named by "desc:" and their model, or by
+// their socket.
+type Wanted struct {
+	Screens map[string]Screen `json:"screens,omitempty"`
+	Input   *Input            `json:"input,omitempty"`
+}
+
+// Check says what cannot be meant.
+func (w Wanted) Check() error {
+	for name, s := range w.Screens {
+		if s.On && !(s.Scale >= .5 && s.Scale <= 10) {
+			return fmt.Errorf("%s: a scale of %v", name, s.Scale)
+		}
+		if s.Rotation < 0 || s.Rotation > 3 {
+			return fmt.Errorf("%s: %d quarter turns", name, s.Rotation)
+		}
+		if far := 1 << 20; s.X > far || s.X < -far || s.Y > far || s.Y < -far {
+			return fmt.Errorf("%s: too far away", name)
+		}
+	}
+	if i := w.Input; i != nil {
+		if !(i.Speed >= -1 && i.Speed <= 1) {
+			return fmt.Errorf("a mouse speed of %v", i.Speed)
+		}
+		if i.RepeatRate < 0 || i.RepeatRate > 1000 || i.RepeatDelay < 0 || i.RepeatDelay > 60000 {
+			return fmt.Errorf("keys repeating %d times a second after %d ms", i.RepeatRate, i.RepeatDelay)
+		}
+	}
+	return nil
+}
+
+// Monitor is a connected screen.
+type Monitor struct {
+	Name, Model       string // the socket; what it is, "" if not known
+	Modes             []string
+	Preferred         string
+	WidthMM, HeightMM int
+}
+
+func (m Monitor) wanted(w Wanted, twins bool) (Screen, bool) {
+	if m.Model != "" && !twins {
+		if s, ok := w.Screens["desc:"+m.Model]; ok {
+			return s, true
+		}
+	}
+	s, ok := w.Screens[m.Name]
+	return s, ok
+}
+
+// Size takes a mode apart.
+func Size(mode string) (size image.Point, rate float64) {
+	fmt.Sscanf(mode, "%dx%d@%f", &size.X, &size.Y, &rate)
+	return
+}
+
+// mode is the one the monitor has that is like the wanted one.
+func (m Monitor) mode(wanted string) string {
+	if slices.Contains(m.Modes, wanted) {
+		return wanted
+	}
+	best, off := m.Preferred, math.Inf(1)
+	size, rate := Size(wanted)
+	for _, name := range m.Modes {
+		if s, r := Size(name); s == size && math.Abs(r-rate) < off {
+			best, off = name, math.Abs(r-rate)
+		}
+	}
+	return best
+}
+
+const steps = 120 // of a scale, in 1
+
+// Scale is a size of text and windows that suits a monitor, of those that divide its
+// pixels evenly.
+func (m Monitor) Scale(mode string) float64 {
+	size, _ := Size(mode)
+	if m.WidthMM < 60 || m.HeightMM < 60 || m.WidthMM == 160 && (m.HeightMM == 90 || m.HeightMM == 100) {
+		return 1 // a beamer, or a television that tells only its shape
+	}
+	// Points on an inch that look right: a laptop is nearer to the eye than a monitor.
+	right := 110.
+	if math.Hypot(float64(m.WidthMM), float64(m.HeightMM)) < 20*25.4 {
+		right = 135
+	}
+	full := math.Hypot(float64(size.X), float64(size.Y)) / math.Hypot(float64(m.WidthMM), float64(m.HeightMM)) * 25.4 / right
+	best := steps
+	for s := steps; s <= 3*steps; s++ {
+		if size.X*steps%s == 0 && size.Y*steps%s == 0 && min(size.X, size.Y)*steps/s >= 600 &&
+			math.Abs(float64(s)-full*steps) < math.Abs(float64(best)-full*steps) {
+			best = s
+		}
+	}
+	return float64(best) / steps
+}
+
+// Measure is the size of a screen for windows.
+func (s Screen) Measure() image.Point {
+	p, _ := Size(s.Mode)
+	if s.Rotation%2 == 1 {
+		p.X, p.Y = p.Y, p.X
+	}
+	return image.Pt(max(int(float64(p.X)/s.Scale+.5), 1), max(int(float64(p.Y)/s.Scale+.5), 1))
+}
+
+func (s Screen) area() image.Rectangle {
+	at := image.Pt(s.X, s.Y)
+	return image.Rectangle{Min: at, Max: at.Add(s.Measure())}
+}
+
+// Choose sets up the monitors. At least one is on. Those that are on form one area, so
+// that the pointer reaches all of it.
+func Choose(list []Monitor, w Wanted) []Screen {
+	models := map[string]int{}
+	for _, m := range list {
+		models[m.Model]++
+	}
+	out := make([]Screen, len(list))
+	var placed, loose []int // those with a wanted place, and the others
+	for i, m := range list {
+		s, known := m.wanted(w, models[m.Model] > 1)
+		if !known {
+			s.On = true
+		}
+		s.Mode = m.mode(s.Mode)
+		if s.Scale = math.Round(s.Scale*steps) / steps; !(s.Scale > 0) {
+			s.Scale = m.Scale(s.Mode)
+		}
+		out[i] = s
+		if s.On && known {
+			placed = append(placed, i)
+		} else if s.On {
+			loose = append(loose, i)
+		}
+	}
+	if len(list) > 0 && len(placed)+len(loose) == 0 {
+		out[0].On, placed = true, []int{0}
+	}
+	// A laptop's own screen comes first.
+	slices.SortStableFunc(loose, func(a, b int) int { return builtin(list[a]) - builtin(list[b]) })
+	var areas []image.Rectangle
+	put := func(i int, at image.Point) {
+		out[i].X, out[i].Y = at.X, at.Y
+		areas = append(areas, out[i].area())
+	}
+	right := func() image.Point { // beside the one that is furthest to the right
+		var at image.Point
+		for i, a := range areas {
+			if i == 0 || a.Max.X > at.X {
+				at = image.Pt(a.Max.X, a.Min.Y)
+			}
+		}
+		return at
+	}
+	for len(placed) > 0 {
+		next := slices.IndexFunc(placed, func(i int) bool { return len(areas) == 0 || fits(out[i].area(), areas) })
+		if next < 0 {
+			next = 0
+			put(placed[0], right())
+		} else {
+			put(placed[next], image.Pt(out[placed[next]].X, out[placed[next]].Y))
+		}
+		placed = slices.Delete(placed, next, next+1)
+	}
+	for _, i := range loose {
+		put(i, right())
+	}
+	// The corner of it all is at 0, 0.
+	var whole image.Rectangle
+	for _, a := range areas {
+		whole = whole.Union(a)
+	}
+	for i := range out {
+		if out[i].On {
+			out[i].X, out[i].Y = out[i].X-whole.Min.X, out[i].Y-whole.Min.Y
+		}
+	}
+	return out
+}
+
+func builtin(m Monitor) int {
+	if Builtin(m.Name) {
+		return 0
+	}
+	return 1
+}
+
+// Builtin says whether a socket is inside the machine.
+func Builtin(name string) bool {
+	return strings.HasPrefix(name, "eDP") || strings.HasPrefix(name, "LVDS") || strings.HasPrefix(name, "DSI")
+}
+
+// fits says whether an area lies beside one of the others, and over none.
+func fits(a image.Rectangle, others []image.Rectangle) bool {
+	beside := false
+	for _, o := range others {
+		if a.Overlaps(o) {
+			return false
+		}
+		beside = beside || a.Inset(-1).Intersect(o).Dx() > 1 || a.Inset(-1).Intersect(o).Dy() > 1
+	}
+	return beside
+}

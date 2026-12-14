@@ -70,3 +70,21 @@ func TestParseFlips(t *testing.T) {
 		t.Errorf("an event without length gave %+v", got)
 	}
 }
+
+func TestScreenEvent(t *testing.T) {
+	if !screenEvent([]byte("change@/devices/x/drm/card0\x00ACTION=change\x00SUBSYSTEM=drm\x00HOTPLUG=1\x00")) {
+		t.Error("a screen was plugged in, and nobody noticed")
+	}
+	if screenEvent([]byte("add@/devices/usb1\x00ACTION=add\x00SUBSYSTEM=usb\x00")) || screenEvent(nil) {
+		t.Error("that was no screen")
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	if maker, model := describe([]byte("nothing")); maker != "" || model != "" {
+		t.Errorf("%q %q", maker, model)
+	}
+	if got := clean(" A\x1b[31m \n monitor\xff "); got != "A[31m monitor" {
+		t.Errorf("%q", got)
+	}
+}

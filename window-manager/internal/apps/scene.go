@@ -126,7 +126,7 @@ func (w *Window) report() {
 // Attach gives the windows to a logic that has just started.
 func (d *Desk) Attach(report func(link.Report)) {
 	d.Report = report
-	h := &link.Hello{Screen: link.Rect{W: d.Size.X, H: d.Size.Y}, Note: d.note}
+	h := &link.Hello{Screens: d.about(), Note: d.note}
 	for _, w := range d.windows {
 		w.told = w.about()
 		h.Windows = append(h.Windows, w.told)
@@ -230,6 +230,7 @@ func (d *Desk) arrange(s *link.Scene) {
 	for _, w := range d.windows {
 		w.activate(w.id == s.Focus && w.visible)
 	}
+	d.rescreen()
 	d.setGuide(s.Guide)
 	d.setChoice(s.Choice)
 	d.settle()

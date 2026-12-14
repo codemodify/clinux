@@ -24,12 +24,14 @@ type window struct {
 	is link.Window
 
 	Space      int
+	Screen     string
 	Normal     link.Rect // when it is neither of these:
 	Maximized  bool
 	Fullscreen bool
 	Minimized  bool
-	Side       int // edges it is snapped to: one for a half, two for a quarter
-	Keep       int // edges that stay when the app takes another size
+	Side       int   // edges it is snapped to: one for a half, two for a quarter
+	Away       *away `json:",omitempty"`
+	Keep       int   // edges that stay when the app takes another size
 }
 
 func (w *window) loose() bool { return !w.Maximized && !w.Fullscreen && w.Side == 0 }
@@ -39,14 +41,15 @@ type drag struct {
 	edge   int // 0 moves the window
 	x, y   int // where it began
 	from   link.Rect
-	stuck  bool // it was full size, and is not loose yet
-	side   int  // where it goes when let go; -1 for full size
+	stuck  bool        // it was full size, and is not loose yet
+	side   int         // where it goes when let go; -1 for full size
+	over   link.Screen // and on which screen
 	guided bool
 }
 
 // Layout is the whole state.
 type Layout struct {
-	screen  link.Rect
+	screens []link.Screen
 	windows map[uint32]*window
 	order   []uint32 // bottom to top
 	recent  []uint32 // the last used first
@@ -63,6 +66,7 @@ type note struct {
 	Windows map[uint32]*window
 	Recent  []uint32
 	Space   int
+	Screens []link.Screen
 }
 
 func New() *Layout { return &Layout{windows: map[uint32]*window{}} }
@@ -75,7 +79,9 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 		l.hello(r.Hello)
 		a.Shortcuts = shortcuts()
 	case r.Opened != nil:
-		l.open(*r.Opened)
+		l.open(*r.Opened, r.At)
+	case r.Screens != nil:
+		l.rescreen(r.Screens)
 	case r.Changed != nil:
 		l.change(*r.Changed)
 	case r.Closed != 0:
@@ -102,7 +108,7 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 
 func (l *Layout) hello(h *link.Hello) {
 	*l = *New()
-	l.screen = h.Screen
+	l.screens = h.Screens
 	var n note
 	if json.Unmarshal(h.Note, &n) == nil {
 		l.space = min(max(n.Space, 0), spaces-1)
@@ -110,11 +116,11 @@ func (l *Layout) hello(h *link.Hello) {
 	for _, is := range h.Windows {
 		w := n.Windows[is.ID]
 		if w == nil && !is.Shown {
-			l.open(is) // it came while nobody was here
+			l.open(is, nil) // it came while nobody was here
 			continue
 		}
 		if w == nil {
-			w = &window{Space: l.space, Normal: is.Place}
+			w = &window{Space: l.space, Normal: is.Place, Screen: l.screenOf(is.Place).Name}
 		}
 		w.is = l.checked(is)
 		l.windows[is.ID] = w
@@ -130,6 +136,10 @@ func (l *Layout) hello(h *link.Hello) {
 		if l.windows[id] != nil && !slices.Contains(l.recent, id) {
 			l.recent = append(l.recent, id)
 		}
+	}
+	if len(n.Screens) > 0 { // they may have changed meanwhile
+		l.screens = n.Screens
+		l.rescreen(h.Screens)
 	}
 	l.refocus()
 }
@@ -161,10 +171,20 @@ func (l *Layout) visible(w *window) bool {
 	return w.Space == l.space
 }
 
-func (l *Layout) open(is link.Window) {
+func (l *Layout) open(is link.Window, at *link.Point) {
 	is = l.checked(is)
 	w := &window{is: is, Space: l.space}
-	area, size := l.screen, is.Place
+	// On the screen that is being used.
+	if parent, f := l.windows[is.Parent], l.windows[l.focus]; parent != nil {
+		w.Screen = parent.Screen
+	} else if at != nil {
+		w.Screen = l.screenAt(at.X, at.Y).Name
+	} else if f != nil {
+		w.Screen = f.Screen
+	} else {
+		w.Screen = l.screenAt(0, 0).Name
+	}
+	area, size := l.area(w.Screen), is.Place
 	size.W, size.H = min(size.W, area.W), min(size.H, area.H)
 	over := area
 	parent := l.windows[is.Parent]
@@ -210,11 +230,12 @@ func (l *Layout) change(is link.Window) {
 	}
 	w.Normal.W, w.Normal.H = is.Place.W, is.Place.H
 	w.Normal = l.reach(w.Normal)
+	l.settle(w)
 }
 
 // reach keeps enough of a window on the screen to take hold of it.
 func (l *Layout) reach(n link.Rect) link.Rect {
-	s, some := l.screen, 2*barHeight
+	s, some := l.screenOf(n).Area, 2*barHeight
 	n.Y = max(min(n.Y, s.Y+s.H-barHeight), s.Y)
 	n.X = max(min(n.X, s.X+s.W-some), s.X+min(some, n.W)-n.W)
 	return n
@@ -315,7 +336,9 @@ func (l *Layout) wish(wish link.Wish) {
 	case "turn":
 		w.Maximized, w.Side = !w.Maximized, 0
 	case "fullscreen":
-		w.Fullscreen = wish.On
+		if w.Fullscreen = wish.On; wish.On && l.has(wish.Screen) {
+			w.Screen = wish.Screen
+		}
 	case "minimize":
 		l.minimize(w)
 	case "activate":
@@ -330,9 +353,8 @@ func (l *Layout) minimize(w *window) {
 	}
 }
 
-// part is the part of the screen at one or two edges; at -1, all of it.
-func (l *Layout) part(side int) link.Rect {
-	r := l.screen
+// part is the part of a screen at one or two edges; at -1, all of it.
+func part(r link.Rect, side int) link.Rect {
 	if side < 0 {
 		return r
 	}
@@ -358,11 +380,11 @@ func (l *Layout) part(side int) link.Rect {
 func (l *Layout) rect(w *window) link.Rect {
 	switch {
 	case w.Fullscreen:
-		return l.screen
+		return l.area(w.Screen)
 	case w.Maximized:
-		return l.part(-1)
+		return l.area(w.Screen)
 	case w.Side != 0:
-		return l.part(w.Side)
+		return part(l.area(w.Screen), w.Side)
 	}
 	return w.Normal
 }
@@ -381,12 +403,12 @@ func (l *Layout) scene() *link.Scene {
 		s.Windows = append(s.Windows, p)
 	}
 	if l.drag != nil && l.drag.guided {
-		r := l.part(l.drag.side)
+		r := part(l.drag.over.Area, l.drag.side)
 		s.Guide = &r
 	}
 	if len(l.choice) > 0 {
 		s.Choice = &link.Choice{Windows: l.choice, At: l.at}
 	}
-	s.Note, _ = json.Marshal(note{l.windows, l.recent, l.space})
+	s.Note, _ = json.Marshal(note{l.windows, l.recent, l.space, l.screens})
 	return s
 }

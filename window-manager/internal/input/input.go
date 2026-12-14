@@ -7,13 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
+	"github.com/codemodify/codalinux/window-manager/internal/setup"
 	dl "goframework.io/system-native-dl"
 )
 
@@ -58,6 +61,11 @@ type Input struct {
 	orders  chan order
 	wake    [2]int
 	done    chan struct{}
+
+	known map[uintptr]bool // libinput's devices
+	set   setup.Input
+	lit   int
+	pads  atomic.Int32
 }
 
 type device struct {
@@ -85,7 +93,12 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_event_pointer_get_dy", "libinput_event_pointer_get_absolute_x_transformed",
 	"libinput_event_pointer_get_absolute_y_transformed", "libinput_event_pointer_get_button",
 	"libinput_event_pointer_get_button_state", "libinput_event_pointer_get_seat_button_count",
-	"libinput_event_pointer_has_axis", "libinput_event_pointer_get_scroll_value", "libinput_event_pointer_get_scroll_value_v120"}
+	"libinput_event_pointer_has_axis", "libinput_event_pointer_get_scroll_value", "libinput_event_pointer_get_scroll_value_v120",
+	"libinput_event_get_device", "libinput_device_ref", "libinput_device_unref",
+	"libinput_device_config_tap_get_finger_count", "libinput_device_config_tap_set_enabled",
+	"libinput_device_config_dwt_set_enabled", "libinput_device_config_left_handed_set",
+	"libinput_device_config_scroll_set_natural_scroll_enabled", "libinput_device_config_accel_set_profile",
+	"libinput_device_config_accel_set_speed", "libinput_device_led_update"}
 
 // Open starts reading every device of the seat.
 func Open(s *seat.Seat) (*Input, error) {
@@ -93,7 +106,8 @@ func Open(s *seat.Seat) (*Input, error) {
 		return nil, errors.New("input is already open")
 	}
 	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
-		orders: make(chan order), done: make(chan struct{})}
+		orders: make(chan order), done: make(chan struct{}),
+		known: map[uintptr]bool{}, set: setup.Usual}
 	library, err := dl.Open("libinput.so.10")
 	if err != nil {
 		return nil, err
@@ -225,6 +239,61 @@ func (in *Input) do(fn func()) {
 	}
 }
 
+// Set says how the devices behave, those here and those to come.
+func (in *Input) Set(s setup.Input) {
+	in.do(func() {
+		in.set = s
+		for d := range in.known {
+			in.configure(d)
+		}
+	})
+}
+
+// Light lights keyboards: 1 for Num Lock, 2 for Caps Lock, 4 for Scroll Lock.
+func (in *Input) Light(which int) {
+	in.do(func() {
+		in.lit = which
+		for d := range in.known {
+			in.call("libinput_device_led_update", d, uintptr(which))
+		}
+	})
+}
+
+// Touchpad says whether there is one.
+func (in *Input) Touchpad() bool { return in.pads.Load() > 0 }
+
+func (in *Input) pad(device uintptr) bool {
+	return int32(in.call("libinput_device_config_tap_get_finger_count", device)) > 0
+}
+
+// configure sets up a device. Each of them ignores what it does not have.
+func (in *Input) configure(device uintptr) {
+	on := func(b bool) uintptr {
+		if b {
+			return 1
+		}
+		return 0
+	}
+	natural := in.set.Natural
+	if in.pad(device) {
+		natural = in.set.PadNatural
+		in.call("libinput_device_config_tap_set_enabled", device, on(in.set.PadTap))
+		in.call("libinput_device_config_dwt_set_enabled", device, on(in.set.PadQuiet))
+	}
+	in.call("libinput_device_led_update", device, uintptr(in.lit))
+	in.call("libinput_device_config_left_handed_set", device, on(in.set.LeftHanded))
+	in.call("libinput_device_config_scroll_set_natural_scroll_enabled", device, on(natural))
+	const flat, adaptive = 1, 2
+	profile := uintptr(adaptive)
+	if in.set.Flat {
+		profile = flat
+	}
+	in.call("libinput_device_config_accel_set_profile", device, profile)
+	f := dl.Frame{Fn: in.lib["libinput_device_config_accel_set_speed"]}
+	f.Ints[0], f.Floats[0] = device, math.Float64bits(in.set.Speed)
+	f.Call()
+}
+
 // Suspend gives all devices back while another console is in front.
 func (in *Input) Suspend() { in.do(func() { in.call("libinput_suspend", in.context) }) }
 
@@ -257,7 +326,22 @@ func (in *Input) drain() {
 func (in *Input) event(e uintptr) (Event, bool) {
 	kind := int32(in.call("libinput_event_get_type", e))
 	switch {
-	case kind == 1 || kind == 2:
+	case kind == 1:
+		d := in.call("libinput_device_ref", in.call("libinput_event_get_device", e))
+		in.known[d] = true
+		if in.pad(d) {
+			in.pads.Add(1)
+		}
+		in.configure(d)
+		return Event{Kind: Devices}, true
+	case kind == 2:
+		if d := in.call("libinput_event_get_device", e); in.known[d] {
+			if in.pad(d) {
+				in.pads.Add(-1)
+			}
+			delete(in.known, d)
+			in.call("libinput_device_unref", d)
+		}
 		return Event{Kind: Devices}, true
 	case kind == 300:
 		k := in.call("libinput_event_get_keyboard_event", e)

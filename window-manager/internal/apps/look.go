@@ -12,19 +12,19 @@ import (
 func (d *Desk) DrawPointer(c *paint2d.Context) {
 	p := &d.point
 	if k := d.carry; k != nil && k.icon != nil && k.icon.drawn() {
-		d.drawSurface(c, k.icon, k.iconArea().Min, image.Rectangle{Max: d.Size})
+		d.drawSurface(c, k.icon, k.iconArea().Min, d.whole())
 	}
 	if s := p.look; s != nil {
 		if s.drawn() {
-			d.drawSurface(c, s, d.lookArea().Min, image.Rectangle{Max: d.Size})
+			d.drawSurface(c, s, d.lookArea().Min, d.whole())
 		}
 		return
 	}
 	if p.hidden {
 		return
 	}
-	at := round(p.x, p.y)
-	c.DrawImage(d.own(), float32(at.X-lookMiddle), float32(at.Y-lookMiddle))
+	at, img := round(p.x, p.y), d.own()
+	c.DrawImageRect(img, paint2d.XYWH(0, 0, float32(img.Width), float32(img.Height)), d.grid(image.Rect(0, 0, lookSide, lookSide).Add(at.Sub(image.Pt(lookMiddle, lookMiddle))), image.Pt(img.Width, img.Height)))
 }
 
 // turned is the direction in which the pointer would resize a window, if it would.

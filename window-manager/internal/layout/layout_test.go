@@ -9,9 +9,16 @@ import (
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 )
 
+var (
+	one = []link.Screen{{Name: "A", Area: link.Rect{W: 1000, H: 800}}}
+	// Beside it a smaller one, a little lower, and one above.
+	two   = append(one[:1:1], link.Screen{Name: "B", Area: link.Rect{X: 1000, Y: 100, W: 600, H: 500}})
+	three = append(two[:2:2], link.Screen{Name: "C", Area: link.Rect{X: 200, Y: -900, W: 1200, H: 900}})
+)
+
 func begin() *Layout {
 	l := New()
-	l.Handle(link.Report{Hello: &link.Hello{Screen: link.Rect{W: 1000, H: 800}}})
+	l.Handle(link.Report{Hello: &link.Hello{Screens: one}})
 	return l
 }
 
@@ -149,7 +156,7 @@ func TestAgain(t *testing.T) {
 	l.opened(3, 0)
 	l.keys("Super+Shift+2", "Super+Left")
 	before := l.keys("Super+2")
-	hello := &link.Hello{Screen: l.screen, Note: before.Note}
+	hello := &link.Hello{Screens: l.screens, Note: before.Note}
 	for _, id := range l.order {
 		w := l.windows[id].is
 		w.Shown = true
@@ -173,20 +180,25 @@ func TestAnything(t *testing.T) {
 		for range 400 {
 			id := uint32(r.Intn(int(next) + 1))
 			var p link.Report
-			switch r.Intn(9) {
+			switch r.Intn(10) {
 			case 0:
 				p.Opened = &link.Window{ID: next, Parent: id % next, Place: link.Rect{W: r.Intn(1500), H: r.Intn(1000)}}
 				next++
+				if r.Intn(2) == 0 {
+					p.At = &link.Point{X: r.Intn(3000) - 500, Y: r.Intn(3000) - 1000}
+				}
+			case 9:
+				p.Screens = [][]link.Screen{one, two, three, two[1:], three[2:], {}}[r.Intn(6)]
 			case 1:
 				p.Closed = id
 			case 2:
 				p.Changed = &link.Window{ID: id, Parent: uint32(r.Intn(int(next))), Place: link.Rect{W: 1 + r.Intn(900), H: 1 + r.Intn(700)}}
 			case 3:
-				p.Wish = &link.Wish{Window: id, What: []string{"maximize", "fullscreen", "minimize", "turn"}[r.Intn(4)], On: r.Intn(2) == 0}
+				p.Wish = &link.Wish{Window: id, What: []string{"maximize", "fullscreen", "minimize", "turn", "activate"}[r.Intn(5)], On: r.Intn(2) == 0, Screen: []string{"", "B", "C"}[r.Intn(3)]}
 			case 4:
-				p.Press = &link.Press{Window: id, On: []string{"bar", "edge", "window"}[r.Intn(3)], Edge: r.Intn(11), X: r.Intn(1000), Y: r.Intn(800), Twice: r.Intn(5) == 0}
+				p.Press = &link.Press{Window: id, On: []string{"bar", "edge", "window"}[r.Intn(3)], Edge: r.Intn(11), X: r.Intn(2000) - 100, Y: r.Intn(1800) - 900, Twice: r.Intn(5) == 0}
 			case 5, 6:
-				p.Drag = &link.Point{X: r.Intn(1000), Y: r.Intn(800)}
+				p.Drag = &link.Point{X: r.Intn(2000) - 100, Y: r.Intn(1800) - 900}
 			case 7:
 				p.Key = all[r.Intn(len(all))]
 			case 8:
@@ -198,7 +210,14 @@ func TestAnything(t *testing.T) {
 				t.Fatalf("seed %d: the keyboard is with a window nobody sees, after %+v", seed, p)
 			}
 			for _, w := range s.Windows {
-				if !w.Image().Overlaps(l.screen.Image()) && w.W > 0 && w.H > 0 {
+				seen := false
+				for _, s := range l.screens {
+					seen = seen || w.Image().Overlaps(s.Area.Image())
+				}
+				if !l.has(l.windows[w.ID].Screen) {
+					t.Fatalf("seed %d: window %d is on screen %q, which is not there", seed, w.ID, l.windows[w.ID].Screen)
+				}
+				if !seen && w.W > 0 && w.H > 0 {
 					t.Fatalf("seed %d: window %d is out of sight at %v, after %+v", seed, w.ID, w.Rect, p)
 				}
 			}

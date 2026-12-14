@@ -42,33 +42,42 @@ type Window struct {
 
 // Report is what the display says. One of its parts is set.
 type Report struct {
-	N       uint32  // to be named in the answer
-	Hello   *Hello  `json:",omitempty"`
-	Opened  *Window `json:",omitempty"`
-	Changed *Window `json:",omitempty"`
-	Closed  uint32  `json:",omitempty"`
-	Wish    *Wish   `json:",omitempty"`
-	Press   *Press  `json:",omitempty"`
-	Drag    *Point  `json:",omitempty"`
-	Drop    bool    `json:",omitempty"`
-	Key     string  `json:",omitempty"` // a shortcut
-	Let     bool    `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
+	N       uint32   // to be named in the answer
+	Hello   *Hello   `json:",omitempty"`
+	Screens []Screen `json:",omitempty"` // plugged in, unplugged or set up anew
+	Opened  *Window  `json:",omitempty"`
+	At      *Point   `json:",omitempty"` // with Opened: where the pointer is
+	Changed *Window  `json:",omitempty"`
+	Closed  uint32   `json:",omitempty"`
+	Wish    *Wish    `json:",omitempty"`
+	Press   *Press   `json:",omitempty"`
+	Drag    *Point   `json:",omitempty"`
+	Drop    bool     `json:",omitempty"`
+	Key     string   `json:",omitempty"` // a shortcut
+	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
 }
 
 // Hello is the first report.
 type Hello struct {
-	Screen  Rect
+	Screens []Screen        // never none
 	Windows []Window        // bottom to top
 	Note    json.RawMessage `json:",omitempty"` // the last one the logic gave
 }
 
 type Point struct{ X, Y int }
 
+// Screen is a monitor that is on. Its area is in the measure of windows, not in pixels.
+type Screen struct {
+	Name string
+	Area Rect
+}
+
 // Wish is what an app or a button on the title bar asks for a window.
 type Wish struct {
 	Window uint32
 	What   string // "maximize", "fullscreen", "minimize", "turn" (maximize or not), "activate"
 	On     bool
+	Screen string `json:",omitempty"` // where to fill the screen, if the app has said
 }
 
 // Press is a button pressed on a window, or on what the display draws around it. After a

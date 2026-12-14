@@ -154,7 +154,8 @@ func (d *Desk) newMenu(s *shell, r *wire.Request) {
 }
 
 func (m *Menu) put() {
-	m.area = m.rules.area(image.Rectangle{Max: m.desk.Size}.Sub(m.parent.place()))
+	room := m.desk.home(m.parent.surface).area
+	m.area = m.rules.area(room.Sub(m.parent.place()))
 }
 
 func (m *Menu) configure() {
@@ -185,6 +186,7 @@ func (m *Menu) show() {
 		return
 	}
 	m.shown = true
+	m.desk.rescreen()
 	m.desk.damageShell(m.shell)
 	m.desk.settle()
 }

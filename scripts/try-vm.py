@@ -10,7 +10,8 @@
 `change` lays the new files over /usr as a system extension, which survives restarts
 of the machine. The system below it stays as it was installed. BASELINE is the
 baselinelinux folder, by default next to this repository. With HIDDEN=1 the machine
-starts without its window.
+starts without its window. With SCREENS=2 it has sockets for two screens; the second is
+plugged in with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine.
 """
 from __future__ import annotations
 
@@ -58,6 +59,9 @@ pkill -x gjs || true
 if os.environ.get("HIDDEN"):
     WINDOW["display"] = "none"
     WINDOW["devices"] = WINDOW["devices"][:4]
+
+
+WINDOW["video"] = f"virtio-vga,id=video,max_outputs={int(os.environ.get('SCREENS', 1))}"
 
 
 def configure(vm, **more):
