@@ -23,16 +23,20 @@ work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 mkdir "$work/out"
 
-# Commander is worked on elsewhere: build what is committed, never a half-made change.
+# Commander is worked on elsewhere. These commits were tested together on this desktop;
+# move them together, and test again.
+declare -A commander=(
+  [commander]=278fe65 [commander-gui]=7f7d33e [commander-tui]=d53e154
+)
 apps="${COMMANDER:-$root/..}"
 export COMMANDER_SOURCE="$work/src/github.com/codemodify"
-for name in commander commander-gui commander-tui; do
+for name in "${!commander[@]}"; do
   mkdir -p "$COMMANDER_SOURCE/$name"
-  git -C "$apps/$name" archive HEAD | tar -x -C "$COMMANDER_SOURCE/$name"
+  git -C "$apps/$name" archive "${commander[$name]}" | tar -x -C "$COMMANDER_SOURCE/$name"
   python3 "$framework/tools/app-workspace.py" "$COMMANDER_SOURCE/$name" >/dev/null
 done
-COMMANDER_VERSION="$(for name in commander commander-gui commander-tui; do
-  git -C "$apps/$name" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M
+COMMANDER_VERSION="$(for name in "${!commander[@]}"; do
+  git -C "$apps/$name" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "${commander[$name]}"
 done | sort | tail -1)"
 export COMMANDER_VERSION
 
