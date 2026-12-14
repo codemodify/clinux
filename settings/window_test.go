@@ -28,6 +28,7 @@ type machine struct {
 	clock   Values
 	joined  string
 	guard   int
+	stopped string // a service that stopped by itself
 	applied []Change
 }
 
@@ -53,7 +54,7 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 	}
 	many := Section{ID: "many", Title: "Services", List: true, Fields: []Field{{ID: "on", Title: "Running", Kind: Switch}}}
 	for i := range 30 {
-		many.Records = append(many.Records, Record{Key: fmt.Sprint(i), Title: fmt.Sprintf("Service %02d", i), Values: Values{"on": SwitchValue(i%2 == 0)}})
+		many.Records = append(many.Records, Record{Key: fmt.Sprint(i), Title: fmt.Sprintf("Service %02d", i), Values: Values{"on": SwitchValue(i%2 == 0 && fmt.Sprint(i) != m.stopped)}})
 	}
 	return []Section{{ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
@@ -377,5 +378,32 @@ func TestSummary(t *testing.T) {
 	s := Section{Fields: []Field{{ID: "a", Title: "Address", Kind: Text}, {ID: "on", Title: "Trusted", Kind: Switch}, {ID: "p", Title: "Password", Kind: Secret}}}
 	if got := summary(s, Record{Values: Values{"a": "1", "on": On, "p": "x"}}); got != "Address: 1  ·  Trusted" {
 		t.Fatal(got)
+	}
+}
+
+func TestChangesFromOutside(t *testing.T) {
+	m, s := start(t, 0)
+	table := last[*widgets.TableView](s)
+	table.SelectCell(20, 0)
+	table.ScrollTo(200)
+	table.RequestFocus()
+	at := table.OffsetY
+	if !table.Focused() || at == 0 {
+		t.Fatal("the table was not ready", at)
+	}
+	m.mu.Lock()
+	m.clock["zone"] = "Europe/City07"
+	m.mu.Unlock()
+	s.see("Europe/City07")
+	if last[*widgets.TableView](s) != table || !table.Focused() {
+		t.Fatal("a change elsewhere on the page disturbed the table")
+	}
+	m.mu.Lock()
+	m.stopped = "18"
+	m.mu.Unlock()
+	s.until("the table to be drawn again", func() bool { return last[*widgets.TableView](s) != table })
+	table = last[*widgets.TableView](s)
+	if table.Selected != 20 || !table.Focused() || table.OffsetY != at {
+		t.Fatal("the row, the keyboard or the place was lost", table.Selected, table.Focused(), table.OffsetY, at)
 	}
 }

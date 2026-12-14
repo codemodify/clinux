@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +33,7 @@ type window struct {
 	current string // the area shown, or to show first
 	asked   int    // counts pages asked for, so that a late one is dropped
 	working int    // changes on their way
+	leave   func() // stops watching the area shown
 	waiting bool   // the question whether to keep a change shows
 }
 
@@ -104,7 +107,7 @@ func (w *window) say(text string) { w.status.SetText(text) }
 
 func (w *window) refresh() { w.show(w.current) }
 
-// show reads an area and draws its page.
+// show draws an area's page, and again whenever it changes.
 func (w *window) show(area string) {
 	if area == "" {
 		return
@@ -124,28 +127,58 @@ func (w *window) show(area string) {
 		}
 		w.scroll.OffsetY = 0
 	}
-	w.background(func() func() {
-		a, err := w.service.Read(context.Background(), area)
-		return func() {
+	if w.leave != nil {
+		w.leave()
+	}
+	watching, leave := context.WithCancel(context.Background())
+	w.leave = leave
+	// say runs on the window's thread, unless another page was asked for since.
+	say := func(show func()) {
+		w.post(func() {
 			if asked != w.asked {
 				return
 			}
 			if w.working == 0 {
 				w.say("")
 			}
-			if err != nil {
+			show()
+		})
+	}
+	go func() {
+		again := false // whether this page was drawn since it was asked for
+		for {
+			err := w.service.Watch(watching, area, func(a settings.Area) {
+				say(func() {
+					if again {
+						w.update(a)
+					} else {
+						w.draw(a)
+					}
+					again = true
+				})
+			})
+			if watching.Err() != nil {
+				return
+			}
+			say(func() {
+				a := settings.Area{ID: area}
 				for _, known := range w.areas {
 					if known.ID == area {
 						a = known
 					}
 				}
 				w.message(a, sentence(err.Error()))
+			})
+			select { // it may come back, as after an update
+			case <-watching.Done():
 				return
+			case <-time.After(tryAgain):
 			}
-			w.draw(a)
 		}
-	})
+	}()
 }
+
+const tryAgain = 3 * time.Second
 
 func (w *window) message(a settings.Area, text string) {
 	w.title.SetText(a.Title)
@@ -174,6 +207,56 @@ func (w *window) draw(a settings.Area) {
 	w.page.RequestLayout()
 }
 
+// update draws only the sections that changed, so that news does not take the
+// keyboard or the chosen row from somebody at work on the page.
+func (w *window) update(a settings.Area) {
+	old, boxes := w.shown.Sections, w.page.Children()
+	same := func(x, y settings.Section) bool { return x.ID == y.ID }
+	if a.ID != w.shown.ID || len(a.Sections) == 0 || len(boxes) != len(old) || !slices.EqualFunc(old, a.Sections, same) {
+		w.draw(a)
+		return
+	}
+	w.shown = a
+	for i, s := range a.Sections {
+		if reflect.DeepEqual(old[i], s) {
+			continue
+		}
+		box := boxes[i].(*widgets.FlexBox)
+		focused := slices.Index(widget.Focusables(box), widget.FocusOwner(box))
+		before := tableIn(box)
+		box.ClearChildren()
+		w.fill(box, a, s)
+		if after := tableIn(box); before != nil && after != nil {
+			if row := before.Selected; row >= 0 && row < len(old[i].Records) {
+				key := old[i].Records[row].Key
+				if row = slices.IndexFunc(s.Records, func(r settings.Record) bool { return r.Key == key }); row >= 0 {
+					after.SelectCell(row, 0)
+				}
+			}
+			after.OffsetY = before.OffsetY
+		}
+		if now := widget.Focusables(box); focused >= 0 && len(now) > 0 {
+			if c, ok := now[min(focused, len(now)-1)].(interface{ RequestFocus() }); ok {
+				c.RequestFocus()
+			}
+		}
+		box.RequestLayout()
+	}
+}
+
+// tableIn is the table of a long list, or nil.
+func tableIn(c widget.Component) *widgets.TableView {
+	if t, ok := c.(*widgets.TableView); ok {
+		return t
+	}
+	for _, child := range c.Children() {
+		if t := tableIn(child); t != nil {
+			return t
+		}
+	}
+	return nil
+}
+
 func muted(text string) *widgets.Label {
 	l := widgets.NewLabel(text)
 	l.Tone, l.Wrap = widgets.ToneMuted, true
@@ -182,6 +265,11 @@ func muted(text string) *widgets.Label {
 
 func (w *window) section(a settings.Area, s settings.Section) widget.Component {
 	column := widgets.NewColumn().WithGap(8).WithAlign(layout.AlignStretch)
+	w.fill(column, a, s)
+	return column
+}
+
+func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Section) {
 	if s.Title != a.Title {
 		title := widgets.NewLabel(s.Title)
 		title.Bold = true
@@ -226,7 +314,6 @@ func (w *window) section(a settings.Area, s settings.Section) widget.Component {
 	if len(buttons) > 0 {
 		column.Add(widgets.NewWrap(buttons...))
 	}
-	return column
 }
 
 // toggle is a switch that applies at once.
