@@ -52,6 +52,8 @@ depends=(
   wl-clipboard cliphist playerctl brightnessctl libnotify
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit
+  # Printing without drivers, on the network and on USB
+  cups cups-filters ghostscript ipp-usb
   # Look
   adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji otf-font-awesome
 )
@@ -148,6 +150,10 @@ package() {
   ln -s ../coda-keyboard.path "$user/default.target.wants/coda-keyboard.path"
   install -Dm755 "$here/coda-idle" "$pkgdir/usr/lib/codalinux/coda-idle"
   install -Dm644 "$here/hypridle.conf" "$user/hypridle.service.d/codalinux.conf"
+
+  # The print service starts with the first print.
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
 
   # An update whose desktop does not start is refused.
   install -Dm755 "$here/50-codalinux-desktop" "$pkgdir/usr/lib/baseline/health.d/50-codalinux-desktop"

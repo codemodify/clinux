@@ -18,7 +18,7 @@ install it on a disk whose contents matter.
 | `packaging/` | The packages `codalinux-desktop` and `commander`, the file manager |
 | `branding/` | The wallpaper |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
-| `core/system-config/` | The former settings tool. It goes once Baseline's can also set up printers and hibernation |
+| `core/system-config/` | The former settings tool. It goes once Baseline's can also set up hibernation |
 
 Installing, updating, sandboxes and the settings themselves are Baseline's. A setting that
 is missing is added there, and then shows up in the settings window by itself.
