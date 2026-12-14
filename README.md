@@ -17,6 +17,7 @@ install it on a disk whose contents matter.
 | `settings/` | The settings window, which shows whatever `system-config` offers |
 | `packaging/` | The packages `codalinux-desktop` and `commander`, the file manager |
 | `branding/` | The wallpaper |
+| `docs/window-manager.md` | The plan for our own window manager, which will replace Hyprland |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
 
 Installing, updating, sandboxes and the settings themselves are Baseline's. A setting that
