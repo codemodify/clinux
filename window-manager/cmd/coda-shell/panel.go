@@ -184,7 +184,7 @@ func (st status) network() (style.ToolIcon, string) {
 	case st.Net == "wifi":
 		return markWifi[max(min(st.Bars, 3), 0)], "Wi-Fi: " + st.Wifi
 	case st.Net == "wired":
-		return markWired, "Connected by cable"
+		return markWired, "Wired"
 	}
 	return markOffline, "Not connected"
 }
@@ -348,8 +348,15 @@ func (p *panel) taskMenu(t *tile, id uint32, at paint2d.Point) {
 			&widgets.MenuItem{Text: "Close", Icon: style.IconClose, OnClick: func() { s.send(talk.Order{Close: id}) }})
 	}
 	if len(lines) > 0 {
-		widgets.ShowContextMenu(t, at, lines...)
+		s.hang(t, at, lines)
 	}
+}
+
+// hang opens a menu under the panel, where its part from was pressed.
+func (s *shell) hang(from widget.Component, at paint2d.Point, lines []*widgets.MenuItem) {
+	w := widget.ToWindow(from, paint2d.RectPts(at, at)).Min
+	w.Y = style.Dip(s.app.Look(), panelHeight+4)
+	widgets.ShowContextMenu(from, w, lines...)
 }
 
 func (p *panel) languages(at paint2d.Point) {
@@ -359,7 +366,7 @@ func (p *panel) languages(at paint2d.Point) {
 			OnClick: func() { p.s.send(talk.Order{Language: &i}) }})
 	}
 	lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: "Languages…", Icon: style.IconSettings, OnClick: func() { p.s.run("coda-settings", "language") }})
-	widgets.ShowContextMenu(p.language, at, lines...)
+	p.s.hang(p.language, at, lines)
 }
 
 func (p *panel) trayItems() {

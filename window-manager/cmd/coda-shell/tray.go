@@ -271,7 +271,7 @@ func (t *tray) menu(i *trayItem, from widget.Component, at paint2d.Point) {
 		}()
 	})
 	if len(lines) > 0 {
-		t.s.app.Post(func() { widgets.ShowContextMenu(from, at, lines...) })
+		t.s.app.Post(func() { t.s.hang(from, at, lines) })
 	}
 }
 
