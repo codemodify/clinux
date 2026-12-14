@@ -157,6 +157,9 @@ func (d *Desk) newMenu(s *shell, r *wire.Request) {
 }
 
 func (m *Menu) put() {
+	if m.parent.surface == nil { // it is on nothing yet, or any more
+		return
+	}
 	room := m.desk.home(m.parent.surface).area
 	m.area = m.rules.area(room.Sub(m.parent.place()))
 }

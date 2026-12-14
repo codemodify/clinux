@@ -198,13 +198,14 @@ func (w *Window) seen() bool { return w.ours && !w.surface.solid }
 
 // blurred are the parts of the screen that are drawn blurred, from bottom to top.
 func (d *Desk) blurred(fn func(image.Rectangle)) {
-	if d.lock != nil {
-		return
-	}
 	part := func(s *Surface, at image.Point) {
 		if s.behind != nil {
 			fn(s.behind.bounds().Add(at).Intersect(image.Rectangle{Min: at, Max: at.Add(s.size)}))
 		}
+	}
+	if d.lock != nil {
+		d.eachLayer(part)
+		return
 	}
 	for _, w := range d.windows {
 		if !w.visible {
@@ -302,6 +303,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	defer c.Restore()
 	c.Transform(on.matrix())
 	if d.lock != nil {
+		back(c)
 		d.drawLock(c, on, area)
 		d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 		if pointer {

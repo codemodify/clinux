@@ -261,7 +261,8 @@ func (d *Desk) lockKeys() *Surface {
 
 func (d *Desk) drawLock(c *paint2d.Context, on *Screen, area image.Rectangle) {
 	a := on.area
-	c.DrawRect(paint2d.XYWH(float32(a.Min.X), float32(a.Min.Y), float32(a.Dx()+1), float32(a.Dy()+1)), paint2d.Fill(paint2d.RGB(.02, .04, .05)))
+	// The wallpaper is darker then, so that it is seen that the screen is locked.
+	c.DrawRect(paint2d.XYWH(float32(a.Min.X), float32(a.Min.Y), float32(a.Dx()+1), float32(a.Dy()+1)), paint2d.Fill(paint2d.RGBA(.01, .02, .03, .45)))
 	if x := d.lock.on(on); x != nil {
 		x.surface.each(a.Min, func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	}

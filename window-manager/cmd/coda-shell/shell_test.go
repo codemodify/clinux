@@ -1,0 +1,392 @@
+package main
+
+import (
+	"image/color"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/codemodify/codalinux/window-manager/internal/entries"
+	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	ui "goframework.io/desktop-ui"
+	"goframework.io/desktop-ui/platform"
+	"goframework.io/desktop-ui/style"
+	"goframework.io/desktop-ui/widget"
+	paint2d "goframework.io/graphics-paint2d"
+	dbus "goframework.io/system-dbus"
+)
+
+// desk is a shell without a display.
+type desk struct {
+	*testing.T
+	s      *shell
+	orders []talk.Order
+}
+
+func begin(t *testing.T) *desk {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	d := &desk{T: t}
+	app := ui.New(ui.Options{Headless: true, Theme: style.ThemeOverride{Pack: "breeze6-night"}})
+	d.s = newShell(app, func(o talk.Order) { d.orders = append(d.orders, o) })
+	d.s.apps = []entries.App{{ID: "org.example.Mail", Name: "Mail", Comment: "Read and write letters", Icon: "mail", Exec: []string{"mail"}},
+		{ID: "foot", Name: "Foot", Generic: "Terminal", Exec: []string{"foot"}}}
+	d.s.status = status{Sound: true, Volume: 40, Light: 70, Battery: 55, Net: "wifi", Wifi: "Home", Bars: 2, HasWifi: true, WifiOn: true, Bluetooth: true, BlueOn: true}
+	d.s.hear(talk.News{State: &talk.State{Space: 2, Used: "A", Languages: []string{"us", "method:pinyin"}, Films: 1,
+		Screens: []talk.Screen{{Name: "A", Area: link.Rect{W: 1280, H: 800}, Scale: 1}, {Name: "B", Area: link.Rect{X: 1280, W: 1024, H: 768}, Scale: 1}},
+		Windows: []talk.Window{{ID: 1, App: "foot", Title: "~/src", Space: 2, Screen: "A", Active: true}, {ID: 2, App: "org.example.Mail", Title: "Inbox", Space: 2, Screen: "A"},
+			{ID: 3, App: "foot", Title: "other", Space: 1, Screen: "A"}, {ID: 4, App: "foot", Title: "there", Space: 2, Screen: "B"}}}})
+	return d
+}
+
+func (d *desk) pump() {
+	for range 5 {
+		d.s.app.PumpOnce()
+	}
+}
+
+// see draws a window, into a file if the folder CODA_SHOTS is given.
+func (d *desk) see(w *ui.Window, name string) *paint2d.Image {
+	d.Helper()
+	d.pump()
+	img := w.Capture()
+	if img == nil {
+		d.Fatalf("%s is not drawn", name)
+	}
+	if to := os.Getenv("CODA_SHOTS"); to != "" {
+		if err := w.WritePNG(filepath.Join(to, name+".png")); err != nil {
+			d.Error(err)
+		}
+	}
+	colors := map[color.NRGBA]bool{}
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		colors[color.NRGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3]}] = true
+	}
+	if len(colors) < 3 {
+		d.Errorf("%s is empty", name)
+	}
+	return img
+}
+
+func tiles(c widget.Component) []*tile {
+	var out []*tile
+	if t, ok := c.(*tile); ok && t.Visible() {
+		out = append(out, t)
+	}
+	for _, k := range c.Children() {
+		if k.Visible() {
+			out = append(out, tiles(k)...)
+		}
+	}
+	return out
+}
+
+func (d *desk) tile(c widget.Component, words string) *tile {
+	d.Helper()
+	for _, t := range tiles(c) {
+		if strings.Contains(t.text+"|"+t.tip, words) {
+			return t
+		}
+	}
+	d.Fatalf("there is no %q", words)
+	return nil
+}
+
+func (d *desk) last() talk.Order {
+	d.Helper()
+	if len(d.orders) == 0 {
+		d.Fatal("nothing was asked of the display")
+	}
+	return d.orders[len(d.orders)-1]
+}
+
+func TestPanel(t *testing.T) {
+	d := begin(t)
+	if len(d.s.panels) != 2 || d.orders[0].Strips["A"] != panelHeight || d.orders[0].Strips["B"] != panelHeight {
+		t.Fatalf("panels %d, orders %v", len(d.s.panels), d.orders)
+	}
+	a, b := d.s.panels["A"], d.s.panels["B"]
+	d.see(a.win, "panel")
+	if len(a.tasks) != 2 || len(b.tasks) != 1 || len(a.spaces) != 2 || !a.spaces[1].on || a.spaces[0].faded {
+		t.Errorf("windows %d and %d, workspaces %d", len(a.tasks), len(b.tasks), len(a.spaces))
+	}
+	mail := a.tasks[2]
+	if !a.win.ClickComponent(mail) || d.last().Activate != 2 {
+		t.Errorf("a click on a window: %+v", d.last())
+	}
+	if !a.win.ClickComponent(a.tasks[1]) || d.last().Minimize != 1 {
+		t.Errorf("a click on the window in front: %+v", d.last())
+	}
+	if !a.win.ClickComponent(a.spaces[0]) || d.last().Visit != 1 {
+		t.Errorf("a click on a workspace: %+v", d.last())
+	}
+	if short("method:pinyin") != "Pinyin" || short("us:dvorak") != "US" {
+		t.Error("the names of languages")
+	}
+	// Many windows become narrower, and none reaches the clock.
+	st := d.s.state
+	st.Windows = nil
+	for i := range uint32(20) {
+		st.Windows = append(st.Windows, talk.Window{ID: 10 + i, App: "foot", Title: "A window with a long name", Space: 2, Screen: "A"})
+	}
+	st.Screens = st.Screens[:1]
+	d.s.hear(talk.News{State: &st})
+	d.see(a.win, "panel-full")
+	for _, x := range a.tasks {
+		if r := widget.DeviceBounds(x); r.Max.X > widget.DeviceBounds(a.clock).Min.X || r.Dx() < 5 {
+			t.Fatalf("a window is at %v, the clock at %v", r, widget.DeviceBounds(a.clock))
+		}
+	}
+	if len(d.s.panels) != 1 || !b.win.Closed() {
+		t.Error("the panel of a screen that is gone is still there")
+	}
+}
+
+func TestLauncher(t *testing.T) {
+	d := begin(t)
+	d.s.do("launcher")
+	c := d.s.card
+	if c == nil || d.last().Keys == nil {
+		t.Fatal("the launcher does not open")
+	}
+	d.see(c.win, "launcher")
+	c.win.Type("mai")
+	d.see(c.win, "launcher-typed")
+	c.win.Press(platform.KeyReturn)
+	d.pump()
+	if got := d.last().Run; !slices.Equal(got, []string{"mail"}) {
+		t.Errorf("started %v", got)
+	}
+	if d.s.card != nil || d.s.used["org.example.Mail"] != 1 {
+		t.Error("it is still open, or forgets what was started")
+	}
+	d.s.do("launcher")
+	d.s.do("launcher")
+	if d.s.card != nil {
+		t.Error("the second time does not close it")
+	}
+	d.s.do("launcher")
+	d.s.card.win.Press(platform.KeyEscape)
+	d.pump()
+	if d.s.card != nil || !d.last().NoKeys {
+		t.Error("Escape does not close it")
+	}
+	d.s.do("launcher")
+	d.s.card.win.Type("sh -c true")
+	d.s.card.win.Press(platform.KeyReturn)
+	if got := d.last().Run; len(got) != 3 || got[2] != "sh -c true" {
+		t.Errorf("started %v", got)
+	}
+}
+
+func TestClipboard(t *testing.T) {
+	d := begin(t)
+	d.s.do("clipboard")
+	d.see(d.s.card.win, "clipboard-empty")
+	d.s.close()
+	for _, s := range []string{"one", "two\nlines", "one", " "} {
+		d.s.hear(talk.News{Copied: &s})
+	}
+	if !slices.Equal(d.s.copied, []string{"one", "two\nlines"}) {
+		t.Fatalf("kept %q", d.s.copied)
+	}
+	d.s.do("clipboard")
+	d.see(d.s.card.win, "clipboard")
+	d.s.card.win.Press(platform.KeyDown)
+	d.s.card.win.Press(platform.KeyReturn)
+	if got := d.last().Copy; got == nil || *got != "two\nlines" {
+		t.Errorf("copied %v", d.last())
+	}
+	d.s.do("clipboard")
+	d.s.card.win.Press(platform.KeyD, platform.ModCtrl)
+	if !slices.Equal(d.s.copied, []string{"one"}) {
+		t.Errorf("left %q", d.s.copied)
+	}
+}
+
+func TestQuick(t *testing.T) {
+	d := begin(t)
+	d.s.do("quick")
+	c := d.s.card
+	d.see(c.win, "quick")
+	c.win.ClickComponent(d.tile(c.root, "Do not disturb"))
+	if !d.s.quiet {
+		t.Error("it still disturbs")
+	}
+	c.win.ClickComponent(d.tile(c.root, "Leave"))
+	if d.s.card == nil || d.s.card.name != "leave" {
+		t.Fatal("no way out")
+	}
+	d.see(d.s.card.win, "leave")
+	d.s.card.win.ClickComponent(d.tile(d.s.card.root, "Log out"))
+	var asked []uint32
+	for _, o := range d.orders {
+		if o.Close != 0 {
+			asked = append(asked, o.Close)
+		}
+	}
+	if !slices.Equal(asked, []uint32{1, 2, 3, 4}) || d.last().Leave {
+		t.Errorf("asked %v to close, then %+v", asked, d.last())
+	}
+	open := d.s.stillOpen("Log out", func() { d.s.send(talk.Order{Leave: true}) })
+	d.s.card = open
+	d.see(open.win, "still-open")
+	st := d.s.state
+	st.Windows = nil
+	d.s.hear(talk.News{State: &st})
+	if !d.last().Leave {
+		t.Error("the session does not end when all windows are closed")
+	}
+	d.s.do("keys")
+	d.see(d.s.card.win, "keys")
+}
+
+func TestNotices(t *testing.T) {
+	d := begin(t)
+	var chosen string
+	var why uint32
+	n := &notice{app: "Mail", title: "Two new letters", body: strings.Repeat("One of them is long. ", 20), at: time.Now(), stays: time.Hour,
+		choices: []choice{{"default", ""}, {"read", "Read"}}, to: func(id string) { chosen = id }, closed: func(w uint32) { why = w }}
+	first := d.s.notify(n, 0)
+	if len(d.s.shown) != 1 {
+		t.Fatal("not shown")
+	}
+	d.see(d.s.shown[0].win, "notice")
+	second := d.s.notify(&notice{app: "Music", title: "A song", at: time.Now(), stays: time.Hour}, 0)
+	d.pump()
+	if a, b := d.s.shown[0], d.s.shown[1]; second == first || b.at.Y < a.at.Y+60 {
+		t.Errorf("the second is at %v, the first at %v", b.at, a.at)
+	}
+	if got := d.s.notify(&notice{app: "Music", title: "Another song", at: time.Now()}, second); got != second || len(d.s.notices) != 2 || len(d.s.shown) != 2 {
+		t.Errorf("number %d in place of %d, %d kept", got, second, len(d.s.notices))
+	}
+	d.s.do("notices")
+	d.see(d.s.card.win, "day")
+	d.s.close()
+	b := d.s.shown[0]
+	b.win.ClickComponent(d.tile(b.win.Content(), "Read"))
+	if chosen != "read" || why != 2 || d.s.noticeWith(first) != nil {
+		t.Errorf("chosen %q, closed for %d", chosen, why)
+	}
+	d.s.quiet = true
+	d.s.notify(&notice{app: "x", title: "quiet", at: time.Now()}, 0)
+	d.s.notify(&notice{app: "x", title: "fire", urgent: true, at: time.Now()}, 0)
+	if n := len(d.s.shown); n != 2 || len(d.s.notices) != 3 {
+		t.Errorf("%d shown, %d kept", n, len(d.s.notices))
+	}
+	d.s.levelBubble(true)
+	d.see(d.s.level.win, "level")
+	if got := plain("<b>Bold</b> &amp; <a href=\"x\">link</a> 1 < 2"); got != "Bold & link 1 < 2" {
+		t.Errorf("plain text %q", got)
+	}
+}
+
+func TestChooser(t *testing.T) {
+	d := begin(t)
+	var got []string
+	open := func() {
+		d.s.chooser([]string{"Monitor: A", "Window: Inbox (7)"}, func(l string) { got = append(got, l) })
+	}
+	open()
+	d.see(d.s.card.win, "chooser")
+	d.s.card.win.Press(platform.KeyDown)
+	d.s.card.win.Press(platform.KeyReturn)
+	open()
+	d.s.card.win.Press(platform.KeyEscape)
+	d.pump()
+	if !slices.Equal(got, []string{"Window: Inbox (7)", ""}) {
+		t.Errorf("answers %q", got)
+	}
+}
+
+func TestArea(t *testing.T) {
+	d := begin(t)
+	d.s.do("picture area")
+	w := d.s.app.Windows()[len(d.s.app.Windows())-1]
+	d.pump()
+	a := w.Content().(*area)
+	a.MousePress(widget.MouseEvent{Pos: paint2d.Pt(100, 100), Button: platform.ButtonLeft})
+	a.MouseMove(widget.MouseEvent{Pos: paint2d.Pt(300, 200)})
+	d.see(w, "area")
+	a.MouseRelease(widget.MouseEvent{Pos: paint2d.Pt(300, 200), Button: platform.ButtonLeft})
+	for end := time.Now().Add(5 * time.Second); d.last().Picture == nil && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		d.s.app.DrainPosted()
+	}
+	if p := d.last().Picture; p == nil || *p.Area != (link.Rect{X: 100, Y: 100, W: 200, H: 100}) || !strings.HasSuffix(p.File, ".png") {
+		t.Fatalf("picture %+v", p)
+	}
+	d.s.hear(talk.News{Picture: &talk.Saved{Path: d.last().Picture.File}})
+	if len(d.s.notices) != 1 || d.s.notices[0].title != "Picture taken" {
+		t.Error("nothing is said of it")
+	}
+}
+
+func TestMachine(t *testing.T) {
+	for in, want := range map[string]status{"Volume: 0.45\n": {Volume: 45, Sound: true}, "Volume: 1.00 [MUTED]\n": {Volume: 100, Muted: true, Sound: true}, "": {}} {
+		var got status
+		if got.Volume, got.Muted, got.Sound = volume(in); got != want {
+			t.Errorf("%q is %+v", in, got)
+		}
+	}
+	dir := t.TempDir()
+	put := func(name, text string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+	}
+	put("power/BAT0/type", "Battery\n")
+	put("power/BAT0/capacity", "40\n")
+	put("power/BAT0/status", "Charging\n")
+	put("power/mouse/type", "Battery\n")
+	put("power/mouse/scope", "Device\n")
+	put("power/mouse/capacity", "90\n")
+	if n, c := battery0(filepath.Join(dir, "power")); n != 40 || !c {
+		t.Errorf("battery %d %v", n, c)
+	}
+	if n, _ := battery0(filepath.Join(dir, "none")); n != -1 {
+		t.Errorf("battery %d where there is none", n)
+	}
+	put("light/x/brightness", "50")
+	put("light/x/max_brightness", "200")
+	if n, name, most := light(filepath.Join(dir, "light")); n != 25 || name != "x" || most != 200 {
+		t.Errorf("light %d %s %d", n, name, most)
+	}
+	put("proc/route", "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\nwlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\n")
+	put("net/wlan0/wireless/x", "")
+	if got := route(filepath.Join(dir, "proc"), filepath.Join(dir, "net")); got != "wifi" {
+		t.Errorf("network %q", got)
+	}
+	put("proc/route", "")
+	if got := route(filepath.Join(dir, "proc"), filepath.Join(dir, "net")); got != "" {
+		t.Errorf("network %q without a way out", got)
+	}
+	if bars(-5000) != 3 || bars(-6500) != 2 || bars(-9000) != 1 {
+		t.Error("bars")
+	}
+}
+
+func TestMenuLines(t *testing.T) {
+	v := dbus.MakeVariant
+	line := func(id int32, props map[string]dbus.Variant, kids ...dbus.Variant) dbus.Variant {
+		return dbus.MakeVariant(entry{ID: id, Props: props, Kids: kids})
+	}
+	var clicked []int32
+	got := menuLines([]dbus.Variant{
+		line(1, map[string]dbus.Variant{"label": v("_Open __it")}),
+		line(2, map[string]dbus.Variant{"type": v("separator")}),
+		line(3, map[string]dbus.Variant{"label": v("Hidden"), "visible": v(false)}),
+		line(4, map[string]dbus.Variant{"label": v("More"), "enabled": v(false)}, line(5, map[string]dbus.Variant{"label": v("Deep"), "toggle-type": v("checkmark"), "toggle-state": v(int32(1))})),
+		line(6, map[string]dbus.Variant{"type": v("separator")}),
+	}, 0, func(id int32) { clicked = append(clicked, id) })
+	if len(got) != 3 || got[0].Text != "Open _it" || !got[1].Separator || !got[2].Disabled || len(got[2].Submenu) != 1 || !got[2].Submenu[0].Checked {
+		t.Fatalf("menu %+v", got)
+	}
+	got[0].OnClick()
+	got[2].Submenu[0].OnClick()
+	if !slices.Equal(clicked, []int32{1, 5}) {
+		t.Errorf("clicked %v", clicked)
+	}
+}

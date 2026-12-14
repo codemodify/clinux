@@ -190,8 +190,9 @@ func (d *display) tellState() {
 	}
 	s := d.desk.State()
 	d.shell.line.tell(talk.News{State: &s})
-	s.Windows = nil // not for the lock screen
-	d.lockLine.tell(talk.News{State: &s})
+	locked := s // the line sends it later: what it was given stays as it is
+	locked.Windows = nil
+	d.lockLine.tell(talk.News{State: &locked})
 }
 
 // obey carries out what the shell wants.

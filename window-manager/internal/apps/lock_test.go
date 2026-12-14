@@ -67,7 +67,7 @@ func TestLock(t *testing.T) {
 	}
 	unlocked := 0
 	r.do(func() { r.Unlocked = func() { unlocked++ }; r.Lock() })
-	if p := r.middle(); p[0] > 20 || p[1] > 30 || p[2] > 30 {
+	if p := r.middle(); p[0] < 100 || p[1] > 30 || p[2] > 30 { // the background, darker
 		t.Errorf("locked, and the screen shows %v", p)
 	}
 	if typed() {
@@ -99,7 +99,7 @@ func TestLock(t *testing.T) {
 		}
 		a.trip()
 	}
-	if p := r.middle(); p[0] > 20 || p[1] > 30 || typed() {
+	if p := r.middle(); p[0] < 100 || p[1] > 30 || p[2] > 30 || typed() {
 		t.Errorf("the lock program crashed, and the screen shows %v", p)
 	}
 	// The next takes over, and unlocks.

@@ -3,7 +3,7 @@
 Our own, from scratch, straight to the graphics card. What it will do and in which order:
 [docs/window-manager.md](../docs/window-manager.md).
 
-Done: steps 1 to 4. Two programs:
+Done: steps 1 to 4, and 5, our own shell. Four programs:
 
 - `coda-display` starts on a bare console, has the screens, the keyboard and the mouse,
   and draws everything, title bars included. It lets other consoles come to the front
@@ -12,6 +12,16 @@ Done: steps 1 to 4. Two programs:
   from its own folder or from PATH. If it ends, or does not answer for 3 seconds, it is
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
+- `coda-shell` is the panel, the launcher, quick settings, notifications, what was copied,
+  pictures of the screen, the tray and the list an app's screen sharing is chosen from. The
+  display starts it, and again if it ends. `coda-shell state` says what it knows, and
+  `coda-shell open launcher` opens one of its cards.
+- `coda-lock` asks for the password, on a locked screen and, as `coda-display -login`, on
+  the login screen that greetd starts. The display keeps the screen locked by itself: if
+  `coda-lock` crashes, nothing is shown until the next one asks.
+
+The last two have a connection of their own to the display, and a line to it for what no
+other app may do (`internal/talk`).
 
 Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
 with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
@@ -43,6 +53,10 @@ Known, and not solved:
 | Workspace 1 to 10 | Super+1 to 0; with Shift the window goes along |
 | Neighbouring workspace, first empty one, away from an empty one | Super+Page Up or Down, Super+N, Super+minus |
 | Next language, previous one | Super+Space, with Shift back |
+| Launcher | Super alone, or Super+D; Super+Space where there is one language only |
+| Quick settings, what was copied, list of keys, leaving | Super+A, Super+V, Super+/, Super+Escape |
+| Lock | Super+L |
+| Picture of the screen, a part, the window | Print, with Shift, with Alt; they go to `Pictures/Screenshots` |
 | Terminal, files, browser, settings | Super+Enter, Super+E, Super+F, Super+comma |
 
 ## Folders
@@ -51,6 +65,11 @@ Known, and not solved:
 |---|---|
 | `cmd/coda-display` | the program that has the screens, the keyboard and the mouse |
 | `cmd/coda-windows` | the program that decides where windows go |
+| `cmd/coda-shell` | the panel and everything it opens |
+| `cmd/coda-lock` | the lock and the login screen |
+| `internal/talk` | what the display, the shell and the lock screen tell each other |
+| `internal/own` | how the two take their own connection to the display |
+| `internal/entries` | the apps that are installed, and their icons |
 | `internal/link` | what the two programs tell each other |
 | `internal/layout` | the decisions themselves, without any screen, so they are tested on their own |
 | `internal/wire` | the connection to each app: reads what it asks, sends what happened |

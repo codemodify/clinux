@@ -363,6 +363,10 @@ func (f *film) paint(v *Screen) (*paint2d.Image, error) {
 			d.drawAlone(c, w, v, f.pointer)
 			return
 		}
+		if d.lock != nil { // nobody else is to see who is asked for a password
+			c.DrawRect(paint2d.XYWH(0, 0, float32(f.size.X), float32(f.size.Y)), paint2d.Fill(paint2d.RGB(.02, .04, .05)))
+			return
+		}
 		d.draw(c, v, area, func(c *paint2d.Context) {
 			if d.Back != nil {
 				d.Back(c, v)

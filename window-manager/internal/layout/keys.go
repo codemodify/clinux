@@ -86,6 +86,12 @@ func shortcuts() []string {
 func (l *Layout) key(name string, a *link.Answer) {
 	if p := programs[name]; p != nil {
 		a.Run = append(a.Run, p)
+		switch {
+		case strings.HasSuffix(name, "Volume") || strings.HasSuffix(name, "AudioMute"):
+			a.Shell = append(a.Shell, "show volume")
+		case strings.Contains(name, "Brightness"):
+			a.Shell = append(a.Shell, "show brightness")
+		}
 		return
 	}
 	if what := shell[name]; what != "" {

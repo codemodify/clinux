@@ -1,7 +1,0 @@
-[Unit]
-Description=Use the machine's keyboard layout on the desktop
-
-[Service]
-Type=oneshot
-# Its settings read the layout. Without a desktop there is nothing to do.
-ExecStart=-/usr/bin/hyprctl --instance 0 reload

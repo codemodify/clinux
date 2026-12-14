@@ -135,6 +135,7 @@ func TestLayerMenu(t *testing.T) {
 	s := b.ask(b.bind("wl_compositor"), "create_surface", nil)
 	x := b.ask(shell, "get_xdg_surface", nil, s)
 	m := b.ask(x, "get_popup", nil, uint32(0), p)
+	b.ask(m, "reposition", p, uint32(1)) // while it is on nothing
 	b.ask(l, "get_popup", m)
 	b.ask(s, "commit")
 	if said := b.trip(); !has(said, "xdg_popup.configure 50 30 100 200") {

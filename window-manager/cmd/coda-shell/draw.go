@@ -1,0 +1,529 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/codemodify/codalinux/window-manager/internal/entries"
+	"goframework.io/desktop-ui/a11y"
+	"goframework.io/desktop-ui/layout"
+	"goframework.io/desktop-ui/platform"
+	"goframework.io/desktop-ui/style"
+	"goframework.io/desktop-ui/widget"
+	paint2d "goframework.io/graphics-paint2d"
+	svg "goframework.io/graphics-svg"
+)
+
+// picture is the picture of an app.
+type picture struct {
+	image  *paint2d.Image
+	vector *svg.Picture
+	plain  bool // one colour, that of the words
+}
+
+// pictures keeps what was read.
+type pictures struct {
+	icons *entries.Icons
+	kept  map[string]*picture
+}
+
+// of is the picture with a name, or nil.
+func (p *pictures) of(name string) *picture {
+	if name == "" {
+		return nil
+	}
+	if have, ok := p.kept[name]; ok {
+		return have
+	}
+	got := open(p.icons.File(name))
+	if p.kept == nil || len(p.kept) > 500 {
+		p.kept = map[string]*picture{}
+	}
+	p.kept[name] = got
+	return got
+}
+
+func open(file string) *picture {
+	if file == "" {
+		return nil
+	}
+	if st, err := os.Stat(file); err != nil || st.Size() > 4<<20 {
+		return nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	if filepath.Ext(file) == ".svg" {
+		v, err := svg.Parse(data)
+		if err != nil {
+			return nil
+		}
+		return &picture{vector: v, plain: strings.HasSuffix(file, "-symbolic.svg")}
+	}
+	img, err := paint2d.DecodePNG(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	return &picture{image: img}
+}
+
+func (p *picture) draw(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Color) {
+	switch {
+	case p.vector != nil:
+		w, h := p.vector.Size()
+		whole := paint2d.XYWH(0, 0, w, h)
+		if p.plain {
+			p.vector.DrawMask(ctx, whole, box, ink)
+		} else {
+			p.vector.DrawInk(ctx, whole, box, ink)
+		}
+	case p.image != nil:
+		// Not square: as large as fits.
+		w, h := float32(p.image.Width), float32(p.image.Height)
+		f := min(box.Dx()/w, box.Dy()/h)
+		at := box.Center()
+		ctx.DrawImageRect(p.image, paint2d.XYWH(0, 0, w, h), paint2d.XYWH(at.X-w*f/2, at.Y-h*f/2, w*f, h*f))
+	}
+}
+
+// tile is something to click: a mark or a picture, and words.
+type tile struct {
+	widget.Base
+	mark    style.ToolIcon
+	picture *picture
+	text    string
+	tip     string
+	strong  bool // bold words
+	on      bool // in use
+	alert   bool
+	faded   bool
+	upright bool    // the mark above the words
+	height  float32 // 0 is the panel's
+	width   float32 // at least
+	widest  float32 // 0 is as wide as the words
+	side    float32 // of the mark, 16 if 0
+	do      func()
+	menu    func(at paint2d.Point)
+	middle  func()
+	wheel   func(up bool)
+	down    bool
+	turned  float32
+}
+
+func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {
+	t := &tile{mark: mark, text: text, tip: tip, do: do}
+	t.Init(t)
+	return t
+}
+
+// set changes what it shows, and lays the window out again only if that is needed.
+func (t *tile) set(mark style.ToolIcon, text, tip string) {
+	if t.mark == mark && t.text == text && t.tip == tip {
+		return
+	}
+	wider := t.text != text || (t.mark == 0) != (mark == 0)
+	t.mark, t.text, t.tip = mark, text, tip
+	if wider {
+		t.RequestLayout()
+	}
+	t.Invalidate()
+}
+
+func (t *tile) flag(which *bool, to bool) {
+	if *which != to {
+		*which = to
+		t.Invalidate()
+	}
+}
+
+func (t *tile) Tooltip() string { return t.tip }
+
+func (t *tile) font() *style.Font {
+	if t.strong {
+		return t.Look().BoldFont()
+	}
+	return t.Look().Font()
+}
+
+func (t *tile) icon() float32 {
+	if t.mark == style.IconNone && t.picture == nil {
+		return 0
+	}
+	side := t.side
+	if side == 0 {
+		side = 16
+	}
+	return style.Dip(t.Look(), side)
+}
+
+const tilePad, tileGap = 8, 6
+
+func (t *tile) Measure(c layout.Constraints) paint2d.Point {
+	lk := t.Look()
+	d := func(v float32) float32 { return style.Dip(lk, v) }
+	words, icon := float32(0), t.icon()
+	if t.text != "" {
+		words = t.font().Advance(t.text) + 1
+	}
+	h := d(28)
+	if t.height > 0 {
+		h = d(t.height)
+	}
+	w := max(words, icon)
+	if !t.upright {
+		w = words + icon
+		if words > 0 && icon > 0 {
+			w += d(tileGap)
+		}
+	}
+	w += 2 * d(tilePad)
+	if t.widest > 0 {
+		w = min(w, d(t.widest))
+	}
+	return c.Constrain(paint2d.Pt(max(w, d(t.width)), h))
+}
+
+func (t *tile) Paint(ctx *paint2d.Context) {
+	lk, b := t.Look(), t.LocalBounds()
+	p := lk.Palette()
+	d := func(v float32) float32 { return style.Dip(lk, v) }
+	ink := p.Text
+	var face paint2d.Color
+	switch {
+	case t.alert:
+		face, ink = p.Danger, style.Contrast(p.Danger)
+	case t.on:
+		face = p.Accent.WithAlpha(0.30)
+	}
+	if t.Hovered() && t.Enabled() && t.do != nil {
+		f := float32(0.10)
+		if t.down {
+			f = 0.18
+		}
+		if face.A > 0 {
+			ctx.DrawRoundRect(b, d(7), d(7), paint2d.Fill(face))
+		}
+		face = p.Text.WithAlpha(f)
+	}
+	if face.A > 0 {
+		ctx.DrawRoundRect(b, d(7), d(7), paint2d.Fill(face))
+	}
+	if t.faded || !t.Enabled() {
+		ink = ink.WithAlpha(0.55)
+	}
+	icon, f := t.icon(), t.font()
+	text, words := "", float32(0)
+	room := b.Dx() - 2*d(tilePad)
+	if !t.upright && icon > 0 {
+		room -= icon + d(tileGap)
+	}
+	if t.text != "" {
+		text = f.Fit(t.text, room+1)
+		words = f.Advance(text)
+	}
+	if t.upright {
+		gap := float32(0)
+		if text != "" {
+			gap = d(tileGap)
+		}
+		y := (b.Dy() - icon - gap - f.Height()) / 2
+		t.paintMark(ctx, paint2d.XYWH((b.Dx()-icon)/2, y, icon, icon), ink)
+		f.Draw(ctx, text, paint2d.Pt((b.Dx()-words)/2, y+icon+gap), ink)
+	} else {
+		x := min(d(tilePad), max((b.Dx()-icon)/2, 0))
+		if t.text == "" || t.widest == 0 && t.width > 0 { // in the middle of a wider one
+			all := icon + words
+			if icon > 0 && text != "" {
+				all += d(tileGap)
+			}
+			x = max(x, (b.Dx()-all)/2)
+		}
+		t.paintMark(ctx, paint2d.XYWH(x, (b.Dy()-icon)/2, icon, icon), ink)
+		if icon > 0 {
+			x += icon + d(tileGap)
+		}
+		f.Draw(ctx, text, paint2d.Pt(x, (b.Dy()-f.Height())/2), ink)
+	}
+	if t.Focused() && t.KeyNav() {
+		lk.DrawFocusRing(ctx, b)
+	}
+}
+
+func (t *tile) paintMark(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Color) {
+	switch {
+	case box.Empty():
+	case t.picture != nil:
+		t.picture.draw(ctx, box, ink)
+	case t.mark != style.IconNone:
+		style.DrawIcon(t.Look(), ctx, box, t.mark, ink)
+	}
+}
+
+func (t *tile) MouseEnter() { t.Base.MouseEnter(); t.Invalidate() }
+func (t *tile) MouseExit()  { t.Base.MouseExit(); t.down = false; t.Invalidate() }
+
+func (t *tile) MousePress(e widget.MouseEvent) bool {
+	switch {
+	case !t.Enabled():
+		return false
+	case e.Button == platform.ButtonRight && t.menu != nil:
+		t.menu(e.Pos)
+	case e.Button == platform.ButtonMiddle && t.middle != nil:
+		t.middle()
+	case e.Button == platform.ButtonLeft && t.do != nil:
+		t.down = true
+		t.Invalidate()
+	default:
+		return false
+	}
+	return true
+}
+
+func (t *tile) MouseRelease(e widget.MouseEvent) bool {
+	if e.Button != platform.ButtonLeft || !t.down {
+		return false
+	}
+	t.down = false
+	t.Invalidate()
+	if t.LocalBounds().Contains(e.Pos) {
+		t.do()
+	}
+	return true
+}
+
+func (t *tile) MouseWheel(e widget.MouseEvent) bool {
+	if t.wheel == nil {
+		return false
+	}
+	by := e.Scroll.Y
+	if e.Precise { // a touchpad: pixels
+		by /= style.Dip(t.Look(), 30)
+	}
+	if t.turned += by; t.turned >= 1 || t.turned <= -1 {
+		t.wheel(t.turned < 0)
+		t.turned = 0
+	}
+	return true
+}
+
+func (t *tile) KeyPress(e widget.KeyEvent) bool {
+	if t.do != nil && t.Enabled() && (e.Key == platform.KeyReturn || e.Key == platform.KeySpace) {
+		t.do()
+		return true
+	}
+	return false
+}
+
+func (t *tile) Describe(n *a11y.Node) {
+	n.Role = a11y.RoleButton
+	n.Actions = n.Actions.With(a11y.ActionDefault)
+	if n.Name = t.text; n.Name == "" {
+		n.Name = t.tip
+	}
+}
+
+func (t *tile) AccessibleAction(_ int, a a11y.Action) bool {
+	if a != a11y.ActionDefault || t.do == nil {
+		return false
+	}
+	t.do()
+	return true
+}
+
+// row is a line of a list.
+type row struct {
+	picture *picture
+	mark    style.ToolIcon
+	title   string
+	detail  string
+	note    string // at the end
+}
+
+// rows is a list with one line chosen. The field above it has the keyboard.
+type rows struct {
+	widget.Base
+	items  []row
+	at     int
+	hot    int
+	top    float32 // how far it is scrolled, in lines
+	tall   float32 // a line
+	shows  int     // how many lines there is room for
+	pick   func(i int)
+	remove func(i int) // nil if they stay
+	down   int
+}
+
+func newRows(tall float32, shows int, pick func(i int)) *rows {
+	r := &rows{tall: tall, shows: shows, pick: pick, hot: -1, down: -1}
+	r.Init(r)
+	return r
+}
+
+func (r *rows) set(items []row) {
+	r.items, r.at, r.top, r.hot = items, 0, 0, -1
+	r.Invalidate()
+}
+
+func (r *rows) line() float32 { return style.Dip(r.Look(), r.tall) }
+
+func (r *rows) Measure(c layout.Constraints) paint2d.Point {
+	w := style.Dip(r.Look(), 200)
+	if c.HasMaxW() {
+		w = c.MaxW
+	}
+	return c.Constrain(paint2d.Pt(w, r.line()*float32(r.shows)))
+}
+
+func (r *rows) scroll(to float32) {
+	r.top = max(0, min(to, float32(len(r.items)-r.shows)))
+	r.Invalidate()
+}
+
+// move chooses another line.
+func (r *rows) move(by int) {
+	if len(r.items) == 0 {
+		return
+	}
+	r.at = max(0, min(r.at+by, len(r.items)-1))
+	if float32(r.at) < r.top {
+		r.top = float32(r.at)
+	}
+	if bottom := float32(r.at + 1 - r.shows); bottom > r.top {
+		r.top = bottom
+	}
+	r.Invalidate()
+}
+
+// key does what keys do to a list, for the field that has them.
+func (r *rows) key(e widget.KeyEvent) bool {
+	switch e.Key {
+	case platform.KeyUp:
+		r.move(-1)
+	case platform.KeyDown:
+		r.move(1)
+	case platform.KeyPageUp:
+		r.move(-r.shows)
+	case platform.KeyPageDown:
+		r.move(r.shows)
+	case platform.KeyReturn:
+		r.choose(r.at)
+	case platform.KeyD:
+		if r.remove == nil || r.at >= len(r.items) || e.Mods&platform.ModCtrl == 0 {
+			return false
+		}
+		r.remove(r.at)
+	default:
+		return false
+	}
+	return true
+}
+
+func (r *rows) KeyPress(e widget.KeyEvent) bool { return r.key(e) }
+
+func (r *rows) choose(i int) {
+	if i >= 0 && i < len(r.items) {
+		r.pick(i)
+	}
+}
+
+func (r *rows) Paint(ctx *paint2d.Context) {
+	lk, b, h := r.Look(), r.LocalBounds(), r.line()
+	p := lk.Palette()
+	d := func(v float32) float32 { return style.Dip(lk, v) }
+	ctx.Save()
+	defer ctx.Restore()
+	ctx.ClipRect(b)
+	f, small := lk.Font(), lk.MutedFont()
+	for i := int(r.top); i < len(r.items); i++ {
+		box := paint2d.XYWH(0, (float32(i)-r.top)*h, b.Dx(), h)
+		if box.Min.Y >= b.Max.Y {
+			break
+		}
+		it := &r.items[i]
+		switch face := box.Inset(d(1)); i {
+		case r.at:
+			ctx.DrawRoundRect(face, d(7), d(7), paint2d.Fill(p.Accent.WithAlpha(0.32)))
+		case r.hot:
+			ctx.DrawRoundRect(face, d(7), d(7), paint2d.Fill(p.Text.WithAlpha(0.07)))
+		}
+		x, side := d(10), min(d(32), h-d(12))
+		mark := paint2d.XYWH(x, box.Min.Y+(h-side)/2, side, side)
+		if it.picture != nil {
+			it.picture.draw(ctx, mark, p.Text)
+		} else if it.mark != style.IconNone {
+			style.DrawIcon(lk, ctx, mark.Inset(side*0.15), it.mark, p.Text)
+		}
+		if it.picture != nil || it.mark != style.IconNone {
+			x += side + d(10)
+		}
+		end := b.Dx() - d(10)
+		if it.note != "" {
+			w := small.Advance(it.note)
+			small.Draw(ctx, it.note, paint2d.Pt(end-w, box.Min.Y+(h-small.Height())/2), p.TextMuted)
+			end -= w + d(10)
+		}
+		if it.detail == "" {
+			f.Draw(ctx, f.Fit(it.title, end-x), paint2d.Pt(x, box.Min.Y+(h-f.Height())/2), p.Text)
+			continue
+		}
+		y := box.Min.Y + (h-f.Height()-small.Height())/2
+		f.Draw(ctx, f.Fit(it.title, end-x), paint2d.Pt(x, y), p.Text)
+		small.Draw(ctx, small.Fit(it.detail, end-x), paint2d.Pt(x, y+f.Height()), p.TextMuted)
+	}
+	if len(r.items) > r.shows { // where in the list we are
+		all := b.Dy() / float32(len(r.items))
+		ctx.DrawRoundRect(paint2d.XYWH(b.Dx()-d(3), r.top*all, d(3), float32(r.shows)*all), d(1.5), d(1.5), paint2d.Fill(p.Text.WithAlpha(0.25)))
+	}
+}
+
+func (r *rows) over(p paint2d.Point) int {
+	if !r.LocalBounds().Contains(p) {
+		return -1
+	}
+	if i := int(p.Y/r.line() + r.top); i < len(r.items) {
+		return i
+	}
+	return -1
+}
+
+func (r *rows) hover(i int) {
+	if r.hot != i {
+		r.hot = i
+		r.Invalidate()
+	}
+}
+
+func (r *rows) MouseMove(e widget.MouseEvent) bool { r.hover(r.over(e.Pos)); return false }
+func (r *rows) MouseExit()                         { r.Base.MouseExit(); r.hover(-1) }
+
+func (r *rows) MousePress(e widget.MouseEvent) bool {
+	if i := r.over(e.Pos); i >= 0 && e.Button == platform.ButtonLeft {
+		r.at, r.down = i, i
+		r.Invalidate()
+		return true
+	}
+	return false
+}
+
+func (r *rows) MouseRelease(e widget.MouseEvent) bool {
+	i := r.down
+	r.down = -1
+	if i >= 0 && r.over(e.Pos) == i {
+		r.choose(i)
+	}
+	return i >= 0
+}
+
+func (r *rows) MouseWheel(e widget.MouseEvent) bool {
+	by := e.Scroll.Y
+	if e.Precise {
+		by /= r.line()
+	}
+	r.scroll(r.top + by)
+	return true
+}
+
+func (r *rows) Describe(n *a11y.Node) { n.Role = a11y.RoleList }
