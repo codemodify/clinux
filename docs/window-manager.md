@@ -31,7 +31,7 @@ and only with the user's permission. Sandboxed apps get no access.
 
 | Step | Done when, in a virtual machine |
 |---|---|
-| 1. A picture | Our program starts on a bare console, draws the wallpaper and a pointer that moves, and gives the screen back |
+| 1. A picture (done 2026-12-14, in a VM) | Our program starts on a bare console, draws the wallpaper and a pointer that moves, and gives the screen back |
 | 2. A first app | A terminal and Commander open, can be typed in and clicked, and close |
 | 3. Windows | Stacked windows, title bars, blur and shadows, snapping, workspaces, Alt+Tab. The window logic is killed, and no app closes |
 | 4. Every app | Sandboxed apps, X11 apps, clipboard, dragging between apps, input languages, scaling, several screens, lock, screen sharing |

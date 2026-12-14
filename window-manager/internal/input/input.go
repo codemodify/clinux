@@ -1,0 +1,293 @@
+// Package input reads keyboards, mice and touchpads through libinput, the library every
+// Linux desktop uses for the feel of touchpads and the speed of mice. It is loaded when
+// the program starts.
+package input
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"runtime"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/codemodify/codalinux/window-manager/internal/seat"
+	dl "goframework.io/system-native-dl"
+)
+
+type Kind int
+
+const (
+	Key     Kind = iota // Code, Pressed
+	Motion              // X, Y: how far
+	Place               // X, Y: where, from 0 to 1 of the screen
+	Button              // Code, Pressed
+	Scroll              // X, Y
+	Devices             // a device came or went
+)
+
+type Event struct {
+	Kind    Kind
+	Time    uint32 // milliseconds
+	Code    uint32
+	Pressed bool
+	X, Y    float64
+	Wheel   bool // Scroll in the steps of a wheel, 120 for each
+}
+
+// Input is the devices of a seat.
+type Input struct {
+	Events chan Event
+
+	seat    *seat.Seat
+	lib     map[string]uintptr
+	udev    uintptr
+	context uintptr
+	fd      int
+	files   map[int]device
+	orders  chan order
+	wake    [2]int
+	done    chan struct{}
+}
+
+type device struct {
+	file         *os.File
+	major, minor uint32
+}
+
+type order struct {
+	fn   func()
+	done chan struct{}
+}
+
+// libinput keeps this address: the functions it opens and closes devices with.
+var functions [2]uintptr
+
+// The one reader; libinput's calls back into Go find it here.
+var current *Input
+
+var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat", "libinput_unref",
+	"libinput_get_fd", "libinput_dispatch", "libinput_get_event", "libinput_event_destroy", "libinput_event_get_type",
+	"libinput_suspend", "libinput_resume",
+	"libinput_event_get_keyboard_event", "libinput_event_keyboard_get_time", "libinput_event_keyboard_get_key",
+	"libinput_event_keyboard_get_key_state", "libinput_event_keyboard_get_seat_key_count",
+	"libinput_event_get_pointer_event", "libinput_event_pointer_get_time", "libinput_event_pointer_get_dx",
+	"libinput_event_pointer_get_dy", "libinput_event_pointer_get_absolute_x_transformed",
+	"libinput_event_pointer_get_absolute_y_transformed", "libinput_event_pointer_get_button",
+	"libinput_event_pointer_get_button_state", "libinput_event_pointer_get_seat_button_count",
+	"libinput_event_pointer_has_axis", "libinput_event_pointer_get_scroll_value", "libinput_event_pointer_get_scroll_value_v120"}
+
+// Open starts reading every device of the seat.
+func Open(s *seat.Seat) (*Input, error) {
+	if current != nil {
+		return nil, errors.New("input is already open")
+	}
+	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
+		orders: make(chan order), done: make(chan struct{})}
+	library, err := dl.Open("libinput.so.10")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if in.lib[name] = library.Symbol(name); in.lib[name] == 0 {
+			return nil, fmt.Errorf("libinput has no %s", name)
+		}
+	}
+	udev, err := dl.Open("libudev.so.1")
+	if err != nil {
+		return nil, err
+	}
+	if functions[0], err = dl.NewCallback(func(a *dl.CallbackArgs) {
+		a.R1 = uintptr(current.open(dl.GoString(a.Ints[0]), int(int32(a.Ints[1]))))
+	}); err != nil {
+		return nil, err
+	}
+	if functions[1], err = dl.NewCallback(func(a *dl.CallbackArgs) { current.close(int(int32(a.Ints[0]))) }); err != nil {
+		return nil, err
+	}
+	if err := syscall.Pipe2(in.wake[:], syscall.O_CLOEXEC|syscall.O_NONBLOCK); err != nil {
+		return nil, err
+	}
+	in.udev = dl.Call(udev.Symbol("udev_new"))
+	current = in
+	ready := make(chan error)
+	go in.read(ready)
+	if err := <-ready; err != nil {
+		current = nil
+		return nil, err
+	}
+	return in, nil
+}
+
+func (in *Input) call(name string, args ...uintptr) uintptr { return dl.Call(in.lib[name], args...) }
+
+func (in *Input) number(name string, args ...uintptr) float64 {
+	f := dl.Frame{Fn: in.lib[name]}
+	copy(f.Ints[:], args)
+	f.Call()
+	return f.Float64()
+}
+
+func (in *Input) open(path string, flags int) int32 {
+	major, minor, err := seat.Number(path)
+	if err != nil {
+		return -int32(syscall.ENODEV)
+	}
+	file, _, err := in.seat.Take(path)
+	if err != nil {
+		log.Printf("input: %v", err)
+		return -int32(syscall.EACCES)
+	}
+	fd := int(file.Fd())
+	syscall.SetNonblock(fd, flags&syscall.O_NONBLOCK != 0)
+	in.files[fd] = device{file, major, minor}
+	return int32(fd)
+}
+
+func (in *Input) close(fd int) {
+	d, ok := in.files[fd]
+	if !ok {
+		return
+	}
+	delete(in.files, fd)
+	d.file.Close()
+	if err := in.seat.Return(d.major, d.minor); err != nil {
+		log.Printf("input: give back a device: %v", err)
+	}
+}
+
+type pollFD struct {
+	fd      int32
+	events  int16
+	revents int16
+}
+
+// read owns libinput, which is not made for several threads.
+func (in *Input) read(ready chan error) {
+	runtime.LockOSThread()
+	defer close(in.done)
+	in.context = in.call("libinput_udev_create_context", uintptr(unsafe.Pointer(&functions)), 0, in.udev)
+	if in.context == 0 {
+		ready <- errors.New("libinput did not start")
+		return
+	}
+	name := dl.CString("seat0")
+	if int32(in.call("libinput_udev_assign_seat", in.context, uintptr(unsafe.Pointer(name)))) != 0 {
+		ready <- errors.New("libinput found no seat")
+		return
+	}
+	runtime.KeepAlive(name)
+	in.fd = int(int32(in.call("libinput_get_fd", in.context)))
+	ready <- nil
+	const readable = 1
+	for {
+		in.drain()
+		fds := [2]pollFD{{int32(in.fd), readable, 0}, {int32(in.wake[0]), readable, 0}}
+		_, _, e := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds)), 2, 0, 0, 0, 0)
+		if e != 0 && e != syscall.EINTR {
+			log.Printf("input: wait: %v", e)
+			return
+		}
+		if fds[1].revents != 0 {
+			var b [16]byte
+			syscall.Read(in.wake[0], b[:])
+			select {
+			case o := <-in.orders:
+				o.fn()
+				close(o.done)
+				if in.context == 0 {
+					return
+				}
+			case <-time.After(time.Second):
+			}
+		}
+	}
+}
+
+// do runs fn where libinput is used.
+func (in *Input) do(fn func()) {
+	syscall.Write(in.wake[1], []byte{0})
+	o := order{fn, make(chan struct{})}
+	select {
+	case in.orders <- o:
+		<-o.done
+	case <-in.done:
+	}
+}
+
+// Suspend gives all devices back while another console is in front.
+func (in *Input) Suspend() { in.do(func() { in.call("libinput_suspend", in.context) }) }
+
+// Resume takes them again.
+func (in *Input) Resume() { in.do(func() { in.call("libinput_resume", in.context) }) }
+
+// Close ends reading.
+func (in *Input) Close() {
+	in.do(func() {
+		in.call("libinput_unref", in.context)
+		in.context = 0
+	})
+	current = nil
+}
+
+func (in *Input) drain() {
+	in.call("libinput_dispatch", in.context)
+	for {
+		e := in.call("libinput_get_event", in.context)
+		if e == 0 {
+			return
+		}
+		if event, ok := in.event(e); ok {
+			in.Events <- event
+		}
+		in.call("libinput_event_destroy", e)
+	}
+}
+
+func (in *Input) event(e uintptr) (Event, bool) {
+	kind := int32(in.call("libinput_event_get_type", e))
+	switch {
+	case kind == 1 || kind == 2:
+		return Event{Kind: Devices}, true
+	case kind == 300:
+		k := in.call("libinput_event_get_keyboard_event", e)
+		pressed := int32(in.call("libinput_event_keyboard_get_key_state", k)) == 1
+		held := uint32(in.call("libinput_event_keyboard_get_seat_key_count", k))
+		// The same key on two keyboards counts once.
+		return Event{Kind: Key, Time: uint32(in.call("libinput_event_keyboard_get_time", k)),
+			Code: uint32(in.call("libinput_event_keyboard_get_key", k)), Pressed: pressed}, pressed && held == 1 || !pressed && held == 0
+	case kind < 400 || kind > 406:
+		return Event{}, false
+	}
+	p := in.call("libinput_event_get_pointer_event", e)
+	ev := Event{Time: uint32(in.call("libinput_event_pointer_get_time", p))}
+	switch kind {
+	case 400:
+		ev.Kind, ev.X, ev.Y = Motion, in.number("libinput_event_pointer_get_dx", p), in.number("libinput_event_pointer_get_dy", p)
+	case 401:
+		ev.Kind = Place
+		ev.X = in.number("libinput_event_pointer_get_absolute_x_transformed", p, 1)
+		ev.Y = in.number("libinput_event_pointer_get_absolute_y_transformed", p, 1)
+	case 402:
+		ev.Kind, ev.Code = Button, uint32(in.call("libinput_event_pointer_get_button", p))
+		ev.Pressed = int32(in.call("libinput_event_pointer_get_button_state", p)) == 1
+		held := uint32(in.call("libinput_event_pointer_get_seat_button_count", p))
+		return ev, ev.Pressed && held == 1 || !ev.Pressed && held == 0
+	case 404, 405, 406:
+		ev.Kind, ev.Wheel = Scroll, kind == 404
+		value := "libinput_event_pointer_get_scroll_value"
+		if ev.Wheel {
+			value = "libinput_event_pointer_get_scroll_value_v120"
+		}
+		for axis, to := range []*float64{&ev.Y, &ev.X} {
+			if int32(in.call("libinput_event_pointer_has_axis", p, uintptr(axis))) != 0 {
+				*to = in.number(value, p, uintptr(axis))
+			}
+		}
+	default:
+		return ev, false // the older form of scrolling, sent beside the new one
+	}
+	return ev, true
+}

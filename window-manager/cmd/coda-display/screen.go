@@ -1,0 +1,167 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"syscall"
+
+	"github.com/codemodify/codalinux/window-manager/internal/kms"
+	paint2d "goframework.io/graphics-paint2d"
+	gles "goframework.io/graphics-paint2d-gpu-gles"
+)
+
+// screen paints one screen and shows what it painted.
+type screen struct {
+	*kms.Screen
+	card    *kms.Card
+	device  *gles.Device
+	context *paint2d.Context
+	w, h    int
+	scale   float32
+
+	damage   []paint2d.Rect // what must be painted again
+	waiting  bool           // a picture is on its way to the screen
+	shown    *paint2d.FrameBuffer
+	next     *paint2d.FrameBuffer
+	pictures map[uint64]*kms.Picture
+	own      [2]*kms.Picture // where the painter has no buffers the card can show
+	turn     int
+	missed   [2][]paint2d.Rect
+	frames   int
+}
+
+func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
+	s := &screen{Screen: k, card: card, w: int(k.Mode.Width), h: int(k.Mode.Height), pictures: map[uint64]*kms.Picture{}}
+	var formats []paint2d.FrameFormat
+	for _, f := range k.Formats {
+		if f.Fourcc == paint2d.FourccXRGB8888 {
+			formats = append(formats, f)
+		}
+	}
+	var err error
+	s.device, err = gles.NewDeviceFrames(paint2d.FramesOptions{Width: s.w, Height: s.h, Formats: formats, DeviceFD: card.FD(), Presenter: s})
+	if err != nil {
+		return nil, fmt.Errorf("paint for %s: %w", k.Name, err)
+	}
+	s.context = paint2d.NewContextDevice(s.device)
+	s.damageAll()
+	return s, nil
+}
+
+func (s *screen) damageAll() {
+	s.damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+}
+
+// PresentBuffer shows a frame that is already in the card's memory.
+func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence int) error {
+	if fence >= 0 {
+		defer syscall.Close(fence)
+	}
+	p := s.pictures[b.ID]
+	if p == nil {
+		var err error
+		if p, err = s.card.Import(b); err != nil {
+			log.Printf("%s: %v; copying pictures instead", s.Name, err)
+			return err
+		}
+		s.pictures[b.ID] = p
+	}
+	if err := s.Show(p, fence); err != nil {
+		return err
+	}
+	s.next, s.waiting = b, true
+	return nil
+}
+
+// PresentImage shows a frame by copying what changed into the card's memory.
+func (s *screen) PresentImage(img *paint2d.Image, damage []paint2d.Rect) error {
+	if damage == nil {
+		damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+	}
+	for i := range s.missed {
+		s.missed[i] = append(s.missed[i], damage...)
+	}
+	p := s.own[s.turn]
+	if p == nil {
+		var err error
+		if p, err = s.card.NewPicture(s.w, s.h); err != nil {
+			return err
+		}
+		s.own[s.turn] = p
+		s.missed[s.turn] = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+	}
+	stride := img.Stride
+	if stride == 0 {
+		stride = img.Width * 4
+	}
+	for _, r := range s.missed[s.turn] {
+		x0, y0 := max(0, int(r.Min.X)), max(0, int(r.Min.Y))
+		x1, y1 := min(s.w, int(r.Max.X+.999)), min(s.h, int(r.Max.Y+.999))
+		for y := y0; y < y1; y++ {
+			from, to := img.Pix[y*stride+x0*4:y*stride+x1*4], p.Pix[y*p.Stride+x0*4:]
+			for i := 0; i+3 < len(from); i += 4 { // the card's order is blue, green, red
+				to[i], to[i+1], to[i+2], to[i+3] = from[i+2], from[i+1], from[i], 255
+			}
+		}
+	}
+	s.missed[s.turn] = nil
+	if err := s.Show(p, -1); err != nil {
+		return err
+	}
+	s.turn, s.waiting = 1-s.turn, true
+	return nil
+}
+
+// flipped is called when the last picture has reached the screen.
+func (s *screen) flipped() {
+	s.waiting = false
+	if s.shown != nil && s.shown != s.next {
+		s.device.ReleaseBuffer(s.shown)
+	}
+	s.shown = s.next
+}
+
+// paint draws what changed, unless the last picture is still on its way.
+func (s *screen) paint(draw func(*paint2d.Context, paint2d.Rect)) error {
+	if s.waiting || len(s.damage) == 0 {
+		return nil
+	}
+	whole := paint2d.XYWH(0, 0, float32(s.w), float32(s.h))
+	if err := s.device.BeginFrame(); err != nil {
+		return err
+	}
+	for _, r := range s.damage {
+		s.context.Save()
+		s.context.ClipDeviceRect(r)
+		draw(s.context, whole)
+		s.context.Restore()
+	}
+	if err := s.device.EndFrame(); err != nil {
+		return err
+	}
+	s.device.SetPresentDamage(s.damage)
+	err := s.device.Present()
+	if errors.Is(err, paint2d.ErrFrameBusy) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.damage = s.damage[:0]
+	s.frames++
+	return nil
+}
+
+func (s *screen) close() {
+	s.Dark()
+	for _, p := range s.pictures {
+		p.Close()
+	}
+	for _, p := range s.own {
+		if p != nil {
+			p.Close()
+		}
+	}
+	s.device.Close()
+}
