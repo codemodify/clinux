@@ -168,8 +168,7 @@ func (d *display) wanted(a seat.Ask) {
 		d.darken(false)
 		d.desk.Touched(time.Now())
 		for _, s := range d.screens { // whatever the firmware did to them
-			s.Forget()
-			s.damageAll()
+			s.renew()
 		}
 		d.stale = true
 	}

@@ -194,15 +194,24 @@ func (s *screen) paint(draw func(c *paint2d.Context, area paint2d.Rect)) (bool, 
 	return true, nil
 }
 
+// renew makes the pictures it copies to anew with the next paint. The card of a virtual
+// machine loses them while the machine sleeps.
+func (s *screen) renew() {
+	for i, p := range s.own {
+		if p != nil {
+			p.Close()
+			s.own[i] = nil
+		}
+	}
+	s.Forget()
+	s.damageAll()
+}
+
 func (s *screen) close() {
 	s.Dark()
 	for _, p := range s.pictures {
 		p.Close()
 	}
-	for _, p := range s.own {
-		if p != nil {
-			p.Close()
-		}
-	}
+	s.renew()
 	s.device.Close()
 }
