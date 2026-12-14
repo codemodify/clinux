@@ -14,6 +14,11 @@ build="$root/build"
 packages="${CODA_PACKAGES:-$build/packages}"
 mkdir -p "$build/sources" "$packages"
 
+# The settings window builds against the local goframework and Baseline until they are published.
+framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
+python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
+(cd "$root/settings" && go work use "$(realpath "${BASELINE:-$root/../baselinelinux}")/system-config")
+
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
 cp "$root/packaging/codalinux-desktop/PKGBUILD" "$work/"

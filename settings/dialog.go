@@ -1,0 +1,298 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/codemodify/baselinelinux/system-config/settings"
+	widgets "goframework.io/desktop-ui-widgets"
+	"goframework.io/desktop-ui/layout"
+	"goframework.io/desktop-ui/widget"
+)
+
+// dialog is a card over the window with a button to accept and one to leave.
+type dialog struct {
+	overlay *widgets.Overlay
+	panel   *widgets.Panel
+	accept  *widgets.Button
+	leave   *widgets.Button
+	closed  bool
+}
+
+// showDialog opens one. accepted does not close it; leaving does, then runs left,
+// which may be nil. An empty accept leaves that button out.
+func (w *window) showDialog(title string, body widget.Component, accept, leave string, accepted, left func()) *dialog {
+	d := &dialog{}
+	away := func() {
+		if !d.closed {
+			d.close()
+			if left != nil {
+				left()
+			}
+		}
+	}
+	box := widgets.NewButtonBox()
+	d.leave = widgets.NewButton(leave, away)
+	d.accept = widgets.NewButton(accept, accepted)
+	d.accept.Primary = true
+	if accept != "" {
+		box.AddButton(d.accept, widgets.RoleAccept)
+	}
+	box.AddButton(d.leave, widgets.RoleReject)
+	content := widgets.DialogContent(body, box)
+	if s := widgets.DialogScroll(content); s != nil {
+		s.ShrinkWidth, s.MaxWidth = true, 860
+	}
+	d.panel = widgets.NewPanel(title, content)
+	d.panel.Window, d.panel.OnClose = true, away
+	d.overlay = widgets.NewOverlay(d.panel)
+	d.overlay.Modal, d.overlay.MinCardW = true, 420
+	d.overlay.OnClose = func() { // Escape
+		if !d.closed {
+			d.closed = true
+			if left != nil {
+				left()
+			}
+		}
+	}
+	widget.ShowOverlay(w.root, d.overlay)
+	return d
+}
+
+func (d *dialog) close() {
+	if !d.closed {
+		d.closed = true
+		widget.DismissOverlay(d.panel)
+	}
+}
+
+// entry is one field of a form: what shows it and how its value is read.
+type entry struct {
+	field settings.Field
+	shown widget.Component
+	wrong *widgets.Label
+	value func() (string, error)
+}
+
+// Choices of more options than this can be typed, to find one.
+const manyOptions = 12
+
+func newEntry(f settings.Field, value string) *entry {
+	e := &entry{field: f, wrong: widgets.NewLabel("")}
+	e.wrong.Tone, e.wrong.Wrap = widgets.ToneDanger, true
+	e.wrong.SetVisible(false)
+	switch f.Kind {
+	case settings.Switch:
+		s := widgets.NewSwitch("", value == settings.On, nil)
+		s.SetAccessibleName(f.Title)
+		e.shown, e.value = s, func() (string, error) { return settings.SwitchValue(s.On), nil }
+	case settings.Secret:
+		s := widgets.NewSecretField("")
+		s.SetAccessibleName(f.Title)
+		s.PreferredWidth = 320
+		e.shown, e.value = s, func() (string, error) { return string(s.Bytes()), nil }
+	case settings.Choice:
+		labels, chosen := make([]string, len(f.Options)), -1
+		for i, o := range f.Options {
+			labels[i] = o.Label()
+			if o.Value == value {
+				chosen = i
+			}
+		}
+		c := widgets.NewComboBox(labels, chosen, nil)
+		c.Placeholder, c.MinWidth, c.MaxWidth = "Choose…", 320, 420
+		c.SetAccessibleName(f.Title)
+		e.shown = c
+		if len(labels) <= manyOptions {
+			e.value = func() (string, error) {
+				if c.Selected < 0 || c.Selected >= len(f.Options) {
+					return "", nil
+				}
+				return f.Options[c.Selected].Value, nil
+			}
+			break
+		}
+		c.SetEditable(true)
+		if chosen >= 0 {
+			c.SetText(labels[chosen])
+		}
+		e.value = func() (string, error) {
+			text := strings.TrimSpace(c.Text())
+			if text == "" {
+				return "", nil
+			}
+			for _, o := range f.Options {
+				if strings.EqualFold(o.Label(), text) {
+					return o.Value, nil
+				}
+			}
+			return "", settings.Errorf(f.ID, "%q is not in the list", text)
+		}
+	default:
+		// A number is typed as text, because it may also be left out.
+		t := widgets.NewTextField(value, "", nil)
+		t.PreferredWidth = 320
+		t.SetAccessibleName(f.Title)
+		e.shown, e.value = t, func() (string, error) {
+			text := strings.TrimSpace(t.Text)
+			if f.Kind == settings.Number && text != "" {
+				if _, err := strconv.ParseInt(text, 10, 64); err != nil {
+					return "", settings.Errorf(f.ID, "%s must be a number", f.Title)
+				}
+			}
+			return text, nil
+		}
+	}
+	return e
+}
+
+func (e *entry) component() widget.Component {
+	c := widgets.NewColumn(e.shown).WithGap(3).WithAlign(layout.AlignStart)
+	if e.field.Help != "" {
+		c.Add(widgets.NewWidthBox(320, muted(e.field.Help)))
+	}
+	c.Add(e.wrong)
+	return c
+}
+
+func (e *entry) say(text string) {
+	e.wrong.SetText(text)
+	e.wrong.SetVisible(text != "")
+	e.wrong.RequestLayout()
+}
+
+// ask shows fields and applies what is entered. The form stays until the change is
+// made, so that a mistake can be corrected.
+func (w *window) ask(title, submit string, fields []settings.Field, values settings.Values, request settings.Request, long bool) {
+	grid := widgets.NewForm()
+	var entries []*entry
+	for _, f := range fields {
+		if !f.ReadOnly {
+			e := newEntry(f, values[f.ID])
+			entries = append(entries, e)
+			grid.AddRow(f.Title, e.component())
+		}
+	}
+	var d *dialog
+	showError := func(err error) bool {
+		var known *settings.Error
+		if !errors.As(err, &known) || known.Field == "" {
+			return false
+		}
+		for _, e := range entries {
+			if e.field.ID == known.Field {
+				e.say(sentence(known.Message))
+				widget.FocusFirstIn(e.shown)
+				return true
+			}
+		}
+		return false
+	}
+	d = w.showDialog(title, grid, submit, "Cancel", func() {
+		if !d.accept.Enabled() {
+			return
+		}
+		request.Values = settings.Values{}
+		for _, e := range entries {
+			e.say("")
+		}
+		for _, e := range entries {
+			value, err := e.value()
+			if err == nil && (value != "" || e.field.Required) {
+				err = e.field.Check(value)
+			}
+			if err != nil {
+				showError(err)
+				return
+			}
+			request.Values[e.field.ID] = value
+		}
+		if long {
+			d.close()
+			w.apply(request, title, true, nil)
+			return
+		}
+		d.accept.SetEnabled(false)
+		w.apply(request, title, false, func(err error) bool {
+			d.accept.SetEnabled(true)
+			if err == nil {
+				d.close()
+				return true
+			}
+			return showError(err)
+		})
+	}, nil)
+}
+
+// progress is the output of something that takes minutes.
+type progress struct {
+	*dialog
+	text  *widgets.TextArea
+	lines []string
+	rest  string
+}
+
+// The newest lines are enough to follow along.
+const progressLines = 500
+
+func (w *window) showProgress(title string) *progress {
+	p := &progress{text: widgets.NewMonoTextView("", "Starting…")}
+	p.text.SetAccessibleName("Progress")
+	p.dialog = w.showDialog(title, widgets.NewWidthBox(640, widgets.NewHeightBox(320, p.text)), "", "Continue in the background", nil, nil)
+	return p
+}
+
+func (p *progress) add(text string) {
+	all := strings.Split(p.rest+text, "\n")
+	p.rest = all[len(all)-1]
+	for _, line := range all[:len(all)-1] {
+		// A program redraws a line by starting it over; the last state counts.
+		line = strings.TrimSuffix(line, "\r")
+		p.lines = append(p.lines, line[strings.LastIndexByte(line, '\r')+1:])
+	}
+	if extra := len(p.lines) - progressLines; extra > 0 {
+		p.lines = p.lines[extra:]
+	}
+	p.text.SetText(strings.Join(p.lines, "\n"))
+	p.text.ScrollTo(1e9)
+}
+
+func (p *progress) finish(title string) {
+	p.panel.SetTitle(title)
+	p.leave.Text = "Close"
+	p.leave.RequestLayout()
+	p.leave.Invalidate()
+}
+
+// askPassword answers the policy service, from a goroutine of its own.
+func (w *window) askPassword(ctx context.Context, question string) ([]byte, bool) {
+	answer := make(chan []byte, 1)
+	opened := make(chan *dialog, 1)
+	w.post(func() {
+		input := widgets.NewSecretField("")
+		input.SetAccessibleName(question)
+		input.PreferredWidth = 360
+		var d *dialog
+		send := func() {
+			password := append([]byte{}, input.Bytes()...)
+			d.close()
+			answer <- password
+		}
+		input.OnSubmit = func(*widgets.SecretField) { send() }
+		why := widgets.NewLabel("Changing the machine's settings needs an administrator.")
+		why.Wrap = true
+		d = w.showDialog("Approval", widgets.NewColumn(why, widgets.NewLabel(strings.TrimRight(question, ": ")+":"), input).WithGap(10),
+			"Approve", "Cancel", send, func() { answer <- nil })
+		input.RequestFocus()
+		opened <- d
+	})
+	select {
+	case password := <-answer:
+		return password, password != nil
+	case <-ctx.Done():
+		w.post(func() { (<-opened).close() })
+		return nil, false
+	}
+}

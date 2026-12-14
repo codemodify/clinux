@@ -1,6 +1,6 @@
 # The CodaLinux desktop: Hyprland's settings, the panel, the login screen and the
 # tools they call. Run by scripts/build-packages.sh, which sets CODA_SOURCE and
-# CODA_VERSION. Everything lives in /usr, which is read-only on a running system.
+# CODA_VERSION and prepares settings/go.work. Everything lives in /usr, which is read-only on a running system.
 pkgname=codalinux-desktop
 pkgver=${CODA_VERSION:?}
 pkgrel=1
@@ -102,6 +102,9 @@ EOF
   cp -r "$CODA_SOURCE/desktop/ags" "$srcdir/panel"
   "$srcdir/tools/ags" bundle --gtk 4 "$srcdir/panel/app.tsx" "$srcdir/coda-panel"
 
+  (cd "$CODA_SOURCE/settings" && GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0 \
+    go build -ldflags='-s -w' -o "$srcdir/coda-settings" .)
+
   local version; version="$(pkg-config --modversion hyprland)"
   if [[ "$version" != "$_hyprland".* ]]; then
     echo "Hyprland is $version, and the title bar plugin is pinned for $_hyprland. Update _plugins and _hyprland." >&2
@@ -118,10 +121,11 @@ package() {
 
   install -Dm755 "$srcdir/coda-panel" "$pkgdir/usr/lib/codalinux/coda-panel"
   install -Dm755 "$srcdir/hyprland-plugins-$_plugins/hyprbars/hyprbars.so" "$pkgdir/usr/lib/codalinux/hyprbars.so"
-  install -Dm755 -t "$pkgdir/usr/bin" "$here"/bin/* "$from"/scripts/coda-hypr-ws
+  install -Dm755 -t "$pkgdir/usr/bin" "$here"/bin/* "$from"/scripts/coda-hypr-ws "$srcdir/coda-settings"
   install -Dm644 -t "$pkgdir/usr/share/codalinux/hypr" "$from"/desktop/hypr/{hyprland.lua,hypridle.conf,hyprlock.conf,hyprpaper.conf}
   install -Dm644 "$from/desktop/share/input-help.txt" "$pkgdir/usr/share/codalinux/input-help.txt"
   install -Dm644 "$from/branding/wallpapers/default.png" "$pkgdir/usr/share/backgrounds/codalinux/default.png"
+  install -Dm644 "$here/look.json" "$pkgdir/usr/share/codalinux/look.json"
   install -Dm644 "$here/coda-settings.desktop" "$pkgdir/usr/share/applications/coda-settings.desktop"
 
   # The login screen, started by graphical.target.

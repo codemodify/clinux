@@ -1,0 +1,564 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/codemodify/baselinelinux/system-config/engine"
+	"github.com/codemodify/baselinelinux/system-config/rpc"
+	"github.com/codemodify/baselinelinux/system-config/settings"
+	widgets "goframework.io/desktop-ui-widgets"
+	"goframework.io/desktop-ui/layout"
+	"goframework.io/desktop-ui/widget"
+)
+
+// window is the areas at the left and the chosen one's page at the right.
+type window struct {
+	service rpc.Service
+	post    func(func()) // runs work on the window's thread
+	root    *widgets.FlexBox
+	areas   []settings.Area
+	list    *widgets.ListView
+	title   *widgets.Label
+	help    *widgets.Label
+	status  *widgets.Label
+	page    *widgets.FlexBox
+	scroll  *widgets.ScrollView
+	shown   settings.Area
+	current string // the area shown, or to show first
+	asked   int    // counts pages asked for, so that a late one is dropped
+	working int    // changes on their way
+	waiting bool   // the question whether to keep a change shows
+}
+
+// Rows wider than this are hard to follow from their name to their button.
+const pageWidth = 960
+
+func newWindow(post func(func())) *window {
+	w := &window{post: post, title: widgets.NewTitle("Settings"), help: widgets.NewLabel(""), status: widgets.NewLabel("")}
+	w.list = widgets.NewListView(0, func(i int) string { return w.areas[i].Title }, func(i int) { w.show(w.areas[i].ID) })
+	w.list.Sidebar, w.list.Frameless = true, true
+	w.list.SetAccessibleName("Areas")
+	w.help.Tone, w.status.Tone = widgets.ToneMuted, widgets.ToneMuted
+	w.help.Wrap = true
+	w.page = widgets.NewColumn().WithGap(22).WithPadding(24, 4, 24, 24).WithAlign(layout.AlignStretch)
+	w.scroll = widgets.NewScrollView(widgets.NewColumn(widgets.NewWidthBoxShare(pageWidth, 1, w.page)).WithAlign(layout.AlignStart))
+	changes := widgets.NewButton("Changes…", w.history)
+	changes.Tip = "See what was changed, and undo it"
+	heading := widgets.NewColumn(w.title, w.help).WithGap(2)
+	top := widgets.NewRow().WithGap(12).WithPadding(24, 18, 24, 12).WithAlign(layout.AlignCenter)
+	top.AddFlex(heading, 1)
+	top.Add(w.status)
+	top.Add(changes)
+	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
+	right.AddFlex(w.scroll, 1)
+	left := widgets.NewColumn().WithPadding(8, 14, 8, 8).WithAlign(layout.AlignStretch)
+	left.AddFlex(w.list, 1)
+	w.root = widgets.NewRow(widgets.NewWidthBoxShare(240, 0.35, left)).WithAlign(layout.AlignStretch)
+	w.root.AddFlex(right, 1)
+	return w
+}
+
+// background works off the window's thread, then shows the result on it.
+func (w *window) background(work func() func()) {
+	go func() {
+		if show := work(); show != nil {
+			w.post(show)
+		}
+	}()
+}
+
+func (w *window) start() {
+	w.say("Reading…")
+	w.background(func() func() {
+		areas, err := w.service.Areas(context.Background())
+		_, pending, _ := w.service.History(context.Background())
+		return func() {
+			w.say("")
+			if err != nil {
+				w.message(settings.Area{Title: "Settings"}, sentence(err.Error()))
+				return
+			}
+			w.areas = areas
+			chosen := 0
+			for i, a := range areas {
+				if a.ID == w.current {
+					chosen = i
+				}
+			}
+			w.list.Count, w.list.Selected = len(areas), chosen
+			w.list.RequestLayout()
+			w.list.Invalidate()
+			if len(areas) > 0 {
+				w.show(areas[chosen].ID)
+			}
+			w.settle(pending)
+		}
+	})
+}
+
+func (w *window) say(text string) { w.status.SetText(text) }
+
+func (w *window) refresh() { w.show(w.current) }
+
+// show reads an area and draws its page.
+func (w *window) show(area string) {
+	if area == "" {
+		return
+	}
+	w.current = area
+	w.asked++
+	asked := w.asked
+	if w.working == 0 {
+		w.say("Reading…")
+	}
+	if area != w.shown.ID {
+		// The page of another area must not stay under this one's name.
+		for _, known := range w.areas {
+			if known.ID == area {
+				w.message(known, "")
+			}
+		}
+		w.scroll.OffsetY = 0
+	}
+	w.background(func() func() {
+		a, err := w.service.Read(context.Background(), area)
+		return func() {
+			if asked != w.asked {
+				return
+			}
+			if w.working == 0 {
+				w.say("")
+			}
+			if err != nil {
+				for _, known := range w.areas {
+					if known.ID == area {
+						a = known
+					}
+				}
+				w.message(a, sentence(err.Error()))
+				return
+			}
+			w.draw(a)
+		}
+	})
+}
+
+func (w *window) message(a settings.Area, text string) {
+	w.title.SetText(a.Title)
+	w.help.SetText(a.Help)
+	w.shown = a
+	w.page.ClearChildren()
+	l := widgets.NewLabel(text)
+	l.Wrap = true
+	w.page.Add(l)
+	w.page.RequestLayout()
+}
+
+// draw replaces the page, which stays where it was scrolled.
+func (w *window) draw(a settings.Area) {
+	if len(a.Sections) == 0 {
+		w.message(a, "This machine has nothing to set here.")
+		return
+	}
+	w.title.SetText(a.Title)
+	w.help.SetText(a.Help)
+	w.shown = a
+	w.page.ClearChildren()
+	for _, s := range a.Sections {
+		w.page.Add(w.section(a, s))
+	}
+	w.page.RequestLayout()
+}
+
+func muted(text string) *widgets.Label {
+	l := widgets.NewLabel(text)
+	l.Tone, l.Wrap = widgets.ToneMuted, true
+	return l
+}
+
+func (w *window) section(a settings.Area, s settings.Section) widget.Component {
+	column := widgets.NewColumn().WithGap(8).WithAlign(layout.AlignStretch)
+	if s.Title != a.Title {
+		title := widgets.NewLabel(s.Title)
+		title.Bold = true
+		column.Add(title)
+	}
+	if s.Help != "" {
+		column.Add(muted(s.Help))
+	}
+	var buttons []widget.Component
+	if s.List {
+		w.records(column, a, s)
+	} else if len(s.Records) > 0 {
+		r := s.Records[0]
+		grid := widgets.NewForm()
+		asks := false // whether something needs more than a switch
+		for _, f := range s.Fields {
+			if f.Kind == settings.Switch && !f.ReadOnly {
+				grid.AddRow(f.Title, w.toggle(a, s, r, f))
+				continue
+			}
+			asks = asks || !f.ReadOnly
+			if f.Kind == settings.Secret || f.ReadOnly && r.Values[f.ID] == "" {
+				continue
+			}
+			value := widgets.NewLabel(f.Show(r.Values[f.ID]))
+			value.Wrap = true
+			grid.AddRow(f.Title, value)
+		}
+		column.Add(grid)
+		if asks {
+			buttons = append(buttons, widgets.NewButton("Change…", func() { w.change(a, s, r) }))
+		}
+		for _, action := range r.Actions {
+			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+		}
+	}
+	for _, action := range s.Actions {
+		b := widgets.NewButton(action.Title, func() { w.do(a, s, settings.Record{}, action) })
+		b.Tip = action.Help
+		buttons = append(buttons, b)
+	}
+	if len(buttons) > 0 {
+		column.Add(widgets.NewWrap(buttons...))
+	}
+	return column
+}
+
+// toggle is a switch that applies at once.
+func (w *window) toggle(a settings.Area, s settings.Section, r settings.Record, f settings.Field) *widgets.Switch {
+	t := widgets.NewSwitch("", r.Values[f.ID] == settings.On, nil)
+	t.SetAccessibleName(f.Title)
+	t.SetAccessibleDescription(f.Help)
+	t.OnInput = func(on bool) {
+		request := settings.Request{Area: a.ID, Section: s.ID, Key: r.Key, Values: settings.Values{f.ID: settings.SwitchValue(on)}}
+		w.apply(request, f.Title, false, nil)
+	}
+	return t
+}
+
+// Lists longer than this are a table.
+const manyRecords = 12
+
+func (w *window) records(column *widgets.FlexBox, a settings.Area, s settings.Section) {
+	if len(s.Records) == 0 {
+		column.Add(muted("None"))
+		return
+	}
+	if len(s.Records) > manyRecords {
+		column.Add(w.table(a, s))
+		return
+	}
+	for _, r := range s.Records {
+		name := widgets.NewLabel(r.Title)
+		words := widgets.NewColumn(name).WithGap(2)
+		if about := summary(s, r); about != "" {
+			words.Add(muted(about))
+		}
+		row := widgets.NewRow().WithGap(12).WithAlign(layout.AlignCenter)
+		row.AddFlex(words, 1)
+		if items := w.options(a, s, r); len(items) == 1 {
+			row.Add(widgets.NewButton(items[0].Text, items[0].OnClick))
+		} else if len(items) > 1 {
+			b := widgets.NewTextMenuButton("Options", items...)
+			b.SetAccessibleName("Options for " + r.Title)
+			row.Add(b)
+		}
+		column.Add(row)
+		column.Add(widgets.NewSeparator())
+	}
+}
+
+// summary says a record's values in one line. Switches count only when on.
+func summary(s settings.Section, r settings.Record) string {
+	var parts []string
+	for _, f := range s.Fields {
+		value := r.Values[f.ID]
+		switch {
+		case value == "" || f.Kind == settings.Secret || f.Show(value) == r.Title:
+		case f.Kind == settings.Switch:
+			if value == settings.On {
+				parts = append(parts, f.Title)
+			}
+		default:
+			parts = append(parts, f.Title+": "+f.Show(value))
+		}
+	}
+	return strings.Join(parts, "  ·  ")
+}
+
+func (w *window) options(a settings.Area, s settings.Section, r settings.Record) []*widgets.MenuItem {
+	var items []*widgets.MenuItem
+	if s.Settable() {
+		items = append(items, widgets.Item("Change…", func() { w.change(a, s, r) }))
+	}
+	for _, action := range r.Actions {
+		items = append(items, widgets.Item(action.Title, func() { w.do(a, s, r, action) }))
+	}
+	return items
+}
+
+// table shows many records, with one menu for the row chosen.
+func (w *window) table(a settings.Area, s settings.Section) widget.Component {
+	columns := []widgets.TableColumn{{Title: "Name", MinWidth: 160}}
+	var fields []settings.Field
+	for _, f := range s.Fields {
+		if f.Kind != settings.Secret {
+			fields = append(fields, f)
+			columns = append(columns, widgets.TableColumn{Title: f.Title, MinWidth: 70})
+		}
+	}
+	options := widgets.NewTextMenuButton("Options")
+	options.SetEnabled(false)
+	t := widgets.NewTableView(columns, len(s.Records), func(row, column int) string {
+		r := s.Records[row]
+		if column == 0 {
+			return r.Title
+		}
+		f := fields[column-1]
+		if f.Kind == settings.Switch {
+			return map[string]string{settings.On: "Yes"}[r.Values[f.ID]]
+		}
+		return f.Show(r.Values[f.ID])
+	}, func(row int) {
+		if row >= 0 && row < len(s.Records) {
+			options.Items = w.options(a, s, s.Records[row])
+			options.SetEnabled(len(options.Items) > 0)
+		}
+	})
+	t.Selected = -1
+	t.SetAccessibleName(s.Title)
+	t.OnActivate = func(row int) {
+		if s.Settable() {
+			w.change(a, s, s.Records[row])
+		}
+	}
+	return widgets.NewColumn(widgets.NewHeightBox(480, t), widgets.NewRow(options)).WithGap(8).WithAlign(layout.AlignStretch)
+}
+
+func (w *window) change(a settings.Area, s settings.Section, r settings.Record) {
+	title := s.Title
+	if s.List {
+		title = r.Title
+	}
+	w.ask(title, "Apply", s.Fields, r.Values, settings.Request{Area: a.ID, Section: s.ID, Key: r.Key}, false)
+}
+
+func (w *window) do(a settings.Area, s settings.Section, r settings.Record, action settings.Action) {
+	request := settings.Request{Area: a.ID, Section: s.ID, Key: r.Key, Action: action.ID}
+	next := func() {
+		if len(action.Fields) == 0 {
+			w.apply(request, action.Title, action.Long, nil)
+			return
+		}
+		w.ask(action.Title, action.Title, action.Fields, nil, request, action.Long)
+	}
+	if action.Confirm == "" {
+		next()
+		return
+	}
+	widgets.Confirm(w.root, action.Title, action.Confirm, func(yes bool) {
+		if yes {
+			next()
+		}
+	}, widgets.ButtonLabels(action.Title, "Cancel"), widgets.DefaultButton(widgets.ResultNo))
+}
+
+// apply makes a change. handled, which may be nil, hears how it went and reports
+// whether it showed an error itself.
+func (w *window) apply(request settings.Request, title string, long bool, handled func(error) bool) {
+	var p *progress
+	if long {
+		p = w.showProgress(title)
+	}
+	w.working++
+	w.say("Working…")
+	w.background(func() func() {
+		// Closing the window must not stop a change half way.
+		pending, err := w.service.Apply(context.Background(), request, func(text string) {
+			if p != nil {
+				w.post(func() { p.add(text) })
+			}
+		})
+		return func() {
+			if w.working--; w.working == 0 {
+				w.say("")
+			}
+			shown := handled != nil && handled(err)
+			var known *settings.Error
+			switch {
+			case err == nil && long:
+				p.finish(title + ": done")
+				widgets.ShowToast(w.root, title+": done", widgets.ToastSuccess, 0)
+			case err == nil || shown:
+			case errors.As(err, &known) && known.Code == settings.ByHand:
+				if p != nil {
+					p.close()
+				}
+				widgets.Confirm(w.root, "Changed by hand", known.Message+".\n\nReplace it?", func(yes bool) {
+					if yes {
+						request.Replace = true
+						w.apply(request, title, long, handled)
+					} else {
+						w.refresh()
+					}
+				}, widgets.ButtonLabels("Replace", "Leave it"), widgets.DefaultButton(widgets.ResultNo))
+				return
+			default:
+				if p != nil {
+					p.finish(title + ": stopped")
+				}
+				widgets.Warn(w.root, title, sentence(err.Error()), nil)
+			}
+			w.refresh()
+			w.settle(pending)
+		}
+	})
+}
+
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+	s = strings.ToUpper(s[:1]) + s[1:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
+}
+
+// settle asks whether a risky change is kept. Without an answer it is reversed.
+func (w *window) settle(pending *engine.Pending) {
+	if pending == nil || w.waiting {
+		return
+	}
+	w.waiting = true
+	left := func() int { return max(0, int(time.Until(pending.Until).Round(time.Second).Seconds())) }
+	text := func() string {
+		return fmt.Sprintf("Does everything still work? Without an answer this is reversed in %d seconds.", left())
+	}
+	countdown := widgets.NewLabel(text())
+	countdown.Wrap = true
+	what := widgets.NewLabel(pending.Title)
+	what.Wrap = true
+	stop := make(chan struct{})
+	var d *dialog
+	answer := func(work func(context.Context) error) {
+		if !w.waiting {
+			return
+		}
+		w.waiting = false
+		close(stop)
+		d.close()
+		w.background(func() func() {
+			err := work(context.Background())
+			return func() {
+				if err != nil {
+					widgets.Warn(w.root, "Settings", sentence(err.Error()), nil)
+				}
+				w.refresh()
+			}
+		})
+	}
+	reverse := func(ctx context.Context) error { return w.service.Undo(ctx, pending.ID, true) }
+	d = w.showDialog("Keep this change?", widgets.NewColumn(what, countdown).WithGap(10), "Keep", "Reverse it",
+		func() { answer(w.service.Keep) }, func() { answer(reverse) })
+	go func() {
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				w.post(func() {
+					if !w.waiting {
+						return
+					}
+					countdown.SetText(text())
+					if left() == 0 {
+						w.waiting = false
+						close(stop)
+						d.close()
+						widgets.ShowToast(w.root, "Reversed: "+pending.Title, widgets.ToastWarning, 0)
+						w.refresh()
+					}
+				})
+			}
+		}
+	}()
+}
+
+// history lists the changes, and undoes the one chosen.
+func (w *window) history() {
+	w.background(func() func() {
+		all, _, err := w.service.History(context.Background())
+		return func() {
+			if err != nil {
+				widgets.Warn(w.root, "Changes", sentence(err.Error()), nil)
+				return
+			}
+			if len(all) == 0 {
+				widgets.Info(w.root, "Changes", "Nothing was changed yet.", nil)
+				return
+			}
+			var d *dialog
+			t := widgets.NewTableView([]widgets.TableColumn{{Title: "When", Width: 160}, {Title: "Who", Width: 90}, {Title: "What"}, {Title: "", Width: 80}},
+				len(all), func(row, column int) string {
+					e := all[row]
+					switch column {
+					case 0:
+						return e.Time.Local().Format("2006-01-02 15:04")
+					case 1:
+						return e.User
+					case 2:
+						return e.Title
+					}
+					switch {
+					case e.Undone:
+						return "undone"
+					case e.Undo == nil:
+						return "final"
+					}
+					return ""
+				}, func(row int) { d.accept.SetEnabled(row >= 0 && all[row].Undo != nil && !all[row].Undone) })
+			t.Selected = -1
+			t.SetAccessibleName("Changes")
+			d = w.showDialog("Changes", widgets.NewWidthBoxShare(820, 1, widgets.NewHeightBox(300, t)), "Undo", "Close", func() {
+				if t.Selected >= 0 {
+					d.close()
+					w.undo(all[t.Selected].ID, false)
+				}
+			}, nil)
+			d.accept.SetEnabled(false)
+			t.OnActivate = func(int) {}
+		}
+	})
+}
+
+func (w *window) undo(id int, replace bool) {
+	w.background(func() func() {
+		err := w.service.Undo(context.Background(), id, replace)
+		return func() {
+			var known *settings.Error
+			if errors.As(err, &known) && known.Code == settings.ByHand && !replace {
+				widgets.Confirm(w.root, "Undo", sentence(known.Message)+"\n\nUndo it anyway?", func(yes bool) {
+					if yes {
+						w.undo(id, true)
+					}
+				}, widgets.ButtonLabels("Undo", "Cancel"), widgets.DefaultButton(widgets.ResultNo))
+				return
+			}
+			if err != nil {
+				widgets.Warn(w.root, "Undo", sentence(err.Error()), nil)
+			} else {
+				widgets.ShowToast(w.root, "Undone", widgets.ToastSuccess, 0)
+			}
+			w.refresh()
+		}
+	})
+}

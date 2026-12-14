@@ -1,3 +1,0 @@
-#!/bin/sh
-# Settings in a terminal window, until CodaLinux has its graphical one.
-exec foot --app-id=coda-settings --title=Settings system-config-tui
