@@ -170,7 +170,7 @@ func (w *window) ask(title, submit string, fields []settings.Field, values setti
 	var entries []*entry
 	for _, f := range fields {
 		if !f.ReadOnly {
-			e := newEntry(f, values[f.ID])
+			e := newEntry(f, f.Start(values))
 			entries = append(entries, e)
 			grid.AddRow(f.Title, e.component())
 		}

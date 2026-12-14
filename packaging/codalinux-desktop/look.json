@@ -1,4 +1,5 @@
 {
   "version": 2,
-  "theme": "breeze6-night"
+  "theme": "breeze6",
+  "followDesktop": true
 }

@@ -47,6 +47,8 @@ tar -xf /run/coda-try.tar -C $tree.new usr; rm /run/coda-try.tar
 echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.coda-try
 rm -rf $tree; mv $tree.new $tree
 systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
+# What the package manager would do after an installation.
+if glib-compile-schemas --targetdir=$tree/usr/share/glib-2.0/schemas /usr/share/glib-2.0/schemas; then systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1; fi
 systemctl enable systemd-sysext.service 2>&1
 systemctl daemon-reload
 pkill -x gjs || true

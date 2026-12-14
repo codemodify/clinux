@@ -55,6 +55,7 @@ depends=(
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
+  dconf gsettings-desktop-schemas
   adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji otf-font-awesome
 )
 
@@ -130,6 +131,7 @@ package() {
   install -Dm644 "$from/desktop/share/input-help.txt" "$pkgdir/usr/share/codalinux/input-help.txt"
   install -Dm644 "$from/branding/wallpapers/default.png" "$pkgdir/usr/share/backgrounds/codalinux/default.png"
   install -Dm644 "$here/look.json" "$pkgdir/usr/share/codalinux/look.json"
+  install -Dm644 "$here/codalinux.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/90_codalinux.gschema.override"
   install -Dm644 "$here/coda-settings.desktop" "$pkgdir/usr/share/applications/coda-settings.desktop"
 
   # The login screen, started by graphical.target.
