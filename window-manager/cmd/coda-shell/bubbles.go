@@ -238,6 +238,41 @@ func (s *shell) levelBubble(sound bool) {
 	})
 }
 
+// arrangements are what a workspace can be arranged as, in words.
+var arrangements = map[string][2]string{
+	"stack":  {"Stacked", "Windows lie where they are put"},
+	"tile":   {"Tiled", "One large, the others beside it"},
+	"strip":  {"Strip", "Side by side, going on past the screen"},
+	"stages": {"Stages", "One group in front, the others at the side"},
+}
+
+// arrangementBubble says for a moment how the windows are arranged now.
+func (s *shell) arrangementBubble(name string) {
+	say, ok := arrangements[name]
+	if !ok || s.state.Locked {
+		return
+	}
+	if old := s.level; old != nil {
+		old.stop()
+		old.win.Close()
+	}
+	col := column(2, heading(say[0]), muted(say[1]))
+	on := s.screen().Area
+	w, err := s.window("level", link.Rect{X: on.X + (on.W-360)/2, Y: on.Y + on.H - 140, W: 360, H: 80}, s.frame(col, round), round, false)
+	if err != nil {
+		log.Printf("the arrangement: %v", err)
+		return
+	}
+	b := &bubble{win: w}
+	s.level = b
+	b.stop = w.AfterFunc(1300*time.Millisecond, func() {
+		if s.level == b {
+			s.level = nil
+		}
+		w.Close()
+	})
+}
+
 // words is a text of a few lines at most.
 type words struct {
 	widget.Base

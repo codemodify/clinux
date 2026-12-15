@@ -255,6 +255,17 @@ func (d *Desk) Key(time, code uint32, pressed bool) {
 	if pressed && (d.switches(code) || d.shortcut(code)) {
 		return
 	}
+	if pressed && d.overview != nil && d.Report != nil && d.lock == nil { // every key is the overview's
+		if names := k.names(code); len(names) > 0 {
+			k.ours = append(k.ours, code)
+			name := names[0]
+			if k.holds(modShift) {
+				name = "Shift+" + name
+			}
+			d.Report(link.Report{Key: name})
+			return
+		}
+	}
 	const escape = 1
 	if d.carry != nil && code == escape && pressed {
 		d.carry.stop()

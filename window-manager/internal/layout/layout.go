@@ -33,6 +33,15 @@ type window struct {
 	Side       int   // edges it is snapped to: one for a half, two for a quarter
 	Away       *away `json:",omitempty"`
 	Keep       int   // edges that stay when the app takes another size
+
+	Sticky bool     `json:",omitempty"` // on every workspace
+	Above  bool     `json:",omitempty"` // kept above the others
+	Float  bool     `json:",omitempty"` // loose where the others are tiled
+	Group  uint32   `json:",omitempty"` // the first of the windows it shares a frame with, as tabs
+	Tabs   []uint32 `json:",omitempty"` // of the first: all of them, in order
+	Front  uint32   `json:",omitempty"` // of the first: the one that is shown
+	Stage  int      `json:",omitempty"`
+	Width  int      `json:",omitempty"` // in a strip, in hundredths of the screen
 }
 
 func (w *window) loose() bool { return !w.Maximized && !w.Fullscreen && w.Side == 0 }
@@ -46,6 +55,13 @@ type drag struct {
 	side   int         // where it goes when let go; -1 for full size
 	over   link.Screen // and on which screen
 	guided bool
+
+	zone  *link.Rect // where it goes in, while Ctrl is held
+	tile  bool       // it is one of the tiles, and changes place with another
+	now   link.Rect  // where a tile is while it is dragged
+	swap  uint32     // the tile it changes place with
+	ratio bool       // the edge between the large tile and the others is dragged
+	width bool       // the edge of a window in a strip
 }
 
 // Layout is the whole state.
@@ -60,6 +76,15 @@ type Layout struct {
 	drag   *drag
 	choice []uint32
 	at     int
+
+	modes    [spaces]string // how each workspace is arranged
+	ratio    [spaces]int    // how much of the screen the large tile has, in hundredths
+	stage    [spaces]int    // the stage in front
+	stages   int            // the last stage given
+	line     []uint32       // the order of the tiles and of the strip
+	scroll   map[string]int // how far each strip is moved along
+	overview bool
+	seen     int // the window chosen in the overview
 }
 
 // note is what the display keeps for us.
@@ -68,9 +93,15 @@ type note struct {
 	Recent  []uint32
 	Space   int
 	Screens []link.Screen
+	Modes   [spaces]string
+	Ratio   [spaces]int
+	Stage   [spaces]int
+	Stages  int
+	Line    []uint32
+	Scroll  map[string]int
 }
 
-func New() *Layout { return &Layout{windows: map[uint32]*window{}} }
+func New() *Layout { return &Layout{windows: map[uint32]*window{}, scroll: map[string]int{}} }
 
 // Handle takes a report and gives the answer to it.
 func (l *Layout) Handle(r link.Report) link.Answer {
@@ -92,7 +123,10 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	case r.Press != nil:
 		l.press(*r.Press)
 	case r.Drag != nil:
-		l.move(r.Drag.X, r.Drag.Y)
+		l.move(r.Drag.X, r.Drag.Y, r.Zones)
+	case r.Pick != 0:
+		l.overview = false
+		l.activate(r.Pick)
 	case r.Drop:
 		l.drop()
 	case r.Visit != 0:
@@ -102,7 +136,7 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	case r.Let:
 		l.choose()
 	}
-	if w := l.windows[l.focus]; w != nil && !l.visible(w) {
+	if l.keepStage() || l.windows[l.focus] != nil && !l.visible(l.windows[l.focus]) {
 		l.refocus() // nobody types into a window that is not there
 	}
 	a.Scene = l.scene()
@@ -115,6 +149,8 @@ func (l *Layout) hello(h *link.Hello) {
 	var n note
 	if json.Unmarshal(h.Note, &n) == nil {
 		l.space = min(max(n.Space, 0), spaces-1)
+		l.modes, l.ratio, l.stage, l.stages = n.Modes, n.Ratio, n.Stage, n.Stages
+		maps.Copy(l.scroll, n.Scroll)
 	}
 	for _, is := range h.Windows {
 		w := n.Windows[is.ID]
@@ -144,6 +180,14 @@ func (l *Layout) hello(h *link.Hello) {
 		l.screens = n.Screens
 		l.rescreen(h.Screens)
 	}
+	l.tidy()
+	for _, id := range append(n.Line, l.order...) {
+		w := l.windows[id]
+		if w == nil || l.parent(w) != nil || w.Group != 0 && w.Group != id || slices.Contains(l.line, id) {
+			continue // tabs have the place of their first
+		}
+		l.line = append(l.line, id)
+	}
 	l.refocus()
 }
 
@@ -171,8 +215,25 @@ func (l *Layout) visible(w *window) bool {
 			return false
 		}
 	}
-	return w.Space == l.space
+	root := l.root(w)
+	if g := l.windows[root.Group]; g != nil && g.Front != root.is.ID {
+		return false // a tab behind another
+	}
+	if root.Sticky {
+		return true
+	}
+	return w.Space == l.space && (l.modes[l.space] != "stages" || root.Stage == l.stage[l.space])
 }
+
+// root is the window that a dialog belongs to, or the window itself.
+func (l *Layout) root(w *window) *window {
+	for p := l.parent(w); p != nil; p = l.parent(w) {
+		w = p
+	}
+	return w
+}
+
+func (l *Layout) parent(w *window) *window { return l.windows[w.is.Parent] }
 
 func (l *Layout) open(is link.Window, at *link.Point) {
 	is = l.checked(is)
@@ -210,6 +271,19 @@ func (l *Layout) open(is link.Window, at *link.Point) {
 		x, y = x+barHeight, y+barHeight
 		w.Normal = place(x, y)
 	}
+	if parent != nil {
+		w.Stage = parent.Stage
+	} else {
+		l.stages++
+		w.Stage = l.stages
+		at := len(l.line)
+		if f := l.windows[l.focus]; f != nil && l.modes[w.Space] == "strip" {
+			if i := slices.Index(l.line, l.slot(l.root(f))); i >= 0 {
+				at = i + 1 // beside the one in use
+			}
+		}
+		l.line = slices.Insert(l.line, at, is.ID)
+	}
 	l.windows[is.ID] = w
 	l.order = append(l.order, is.ID)
 	l.activate(is.ID)
@@ -222,7 +296,15 @@ func (l *Layout) change(is link.Window) {
 		return
 	}
 	w.is = l.checked(is)
-	if dragged := l.drag != nil && l.drag.id == is.ID; !w.loose() || dragged {
+	// It may have become a dialog of another window, or stopped being one.
+	if inLine := slices.Contains(l.line, is.ID); l.parent(w) != nil {
+		l.part(w)
+		l.line = slices.DeleteFunc(l.line, func(o uint32) bool { return o == is.ID })
+	} else if !inLine && w.Group == 0 {
+		l.line = append(l.line, is.ID)
+	}
+	// A tile has the size the tiles give it, and keeps its own for later.
+	if dragged := l.drag != nil && l.drag.id == is.ID; !w.loose() || dragged || l.takesPart(w) {
 		return
 	}
 	if w.Keep&link.Right != 0 {
@@ -250,7 +332,9 @@ func (l *Layout) close(id uint32) {
 		return
 	}
 	same := func(o uint32) bool { return o == id }
+	l.part(w)
 	delete(l.windows, id)
+	l.line = slices.DeleteFunc(l.line, same)
 	l.order, l.recent = slices.DeleteFunc(l.order, same), slices.DeleteFunc(l.recent, same)
 	if i := slices.Index(l.choice, id); i >= 0 {
 		l.choice = slices.Delete(l.choice, i, i+1)
@@ -291,14 +375,20 @@ func (l *Layout) activate(id uint32) {
 	for p := w; p != nil; p = l.windows[p.is.Parent] {
 		p.Minimized = false
 	}
-	l.space, l.focus = w.Space, id
+	root := l.root(w)
+	if g := l.windows[root.Group]; g != nil && g.Front != root.is.ID {
+		l.show(g, root)
+	}
+	if !root.Sticky {
+		l.space = w.Space
+		if l.modes[w.Space] == "stages" {
+			l.stage[w.Space] = root.Stage
+		}
+	}
+	l.focus = id
 	l.recent = append([]uint32{id}, slices.DeleteFunc(l.recent, func(o uint32) bool { return o == id })...)
 	// The window it belongs to comes along, and everything that belongs to that.
-	root := id
-	for l.windows[l.windows[root].is.Parent] != nil {
-		root = l.windows[root].is.Parent
-	}
-	family := map[uint32]bool{root: true}
+	family := map[uint32]bool{root.is.ID: true}
 	for grown := true; grown; {
 		grown = false
 		for _, o := range l.order {
@@ -381,42 +471,93 @@ func part(r link.Rect, side int) link.Rect {
 }
 
 func (l *Layout) rect(w *window) link.Rect {
+	if d := l.drag; d != nil && d.tile && d.id == w.is.ID {
+		return d.now
+	}
+	room := l.room(w.Space, w.Screen)
 	switch {
 	case w.Fullscreen:
 		return l.full(w.Screen)
 	case w.Maximized:
-		return l.area(w.Screen)
-	case w.Side != 0:
-		return part(l.area(w.Screen), w.Side)
+		return room
 	}
-	return w.Normal
+	if t, ok := l.tiles()[w.is.ID]; ok {
+		return t.Rect
+	}
+	if w.Side != 0 {
+		return part(room, w.Side)
+	}
+	n := w.Normal
+	if p := l.parent(w); p != nil && l.takesPart(l.root(p)) && w.loose() {
+		over := l.rect(p) // its tiled window has moved: it comes along
+		n.X, n.Y = over.X+(over.W-n.W)/2, over.Y+(over.H-n.H)/2
+		return inside(n, room)
+	}
+	if n.X < room.X { // out of the way of the stages
+		n.X = room.X
+	}
+	return n
 }
 
 func (l *Layout) scene() *link.Scene {
+	l.reveal()
 	s := &link.Scene{Focus: l.focus, Windows: []link.Place{}}
+	tiles := l.tiles()
+	var above []link.Place
 	for _, id := range l.order {
 		w := l.windows[id]
 		if !l.visible(w) {
 			continue
 		}
-		p := link.Place{ID: id, Rect: l.rect(w), Maximized: w.Maximized, Fullscreen: w.Fullscreen, Tiled: w.Side}
-		if w.loose() {
+		root := l.root(w)
+		p := link.Place{ID: id, Rect: l.rect(w), Maximized: w.Maximized, Fullscreen: w.Fullscreen, Tiled: w.Side, Over: root.Above, All: root.Sticky}
+		t, tiled := tiles[id]
+		if tiled && !w.Maximized && !w.Fullscreen {
+			if t.out {
+				continue // past the edge of the screen, in a strip
+			}
+			p.Tiled, p.Clip = link.Top|link.Bottom|link.Left|link.Right, t.clip
+		} else if w.loose() {
 			p.Keep = w.Keep
 		}
-		s.Windows = append(s.Windows, p)
+		if g := l.windows[w.Group]; g != nil {
+			p.Tabs = slices.Clone(g.Tabs)
+		}
+		if root.Above {
+			above = append(above, p)
+		} else {
+			s.Windows = append(s.Windows, p)
+		}
 	}
-	if l.drag != nil && l.drag.guided {
-		r := part(l.drag.over.Area, l.drag.side)
+	s.Windows = append(s.Windows, above...)
+	if d := l.drag; d != nil && d.zone != nil {
+		s.Guide = d.zone
+	} else if d != nil && d.swap != 0 && l.windows[d.swap] != nil {
+		r := l.rect(l.windows[d.swap])
+		s.Guide = &r
+	} else if d != nil && d.guided {
+		r := part(d.over.Area, d.side)
 		s.Guide = &r
 	}
+	s.Mode = l.modes[l.space]
+	if l.overview {
+		s.Overview = &link.Overview{Cells: l.cells()}
+		l.seen = min(max(l.seen, 0), max(len(s.Overview.Cells)-1, 0))
+		s.Overview.At = l.seen
+	}
+	s.Stages = l.cards()
 	if len(l.choice) > 0 {
 		s.Choice = &link.Choice{Windows: l.choice, At: l.at}
 	}
 	s.Space, s.All = l.space+1, []link.Where{}
 	for _, id := range slices.Sorted(maps.Keys(l.windows)) {
 		w := l.windows[id]
-		s.All = append(s.All, link.Where{ID: id, Space: w.Space + 1, Screen: w.Screen, Minimized: w.Minimized})
+		space := w.Space + 1
+		if l.root(w).Sticky {
+			space = l.space + 1
+		}
+		s.All = append(s.All, link.Where{ID: id, Space: space, Screen: w.Screen, Minimized: w.Minimized})
 	}
-	s.Note, _ = json.Marshal(note{l.windows, l.recent, l.space, l.screens})
+	s.Note, _ = json.Marshal(note{l.windows, l.recent, l.space, l.screens, l.modes, l.ratio, l.stage, l.stages, l.line, l.scroll})
 	return s
 }

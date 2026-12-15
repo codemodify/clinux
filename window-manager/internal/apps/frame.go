@@ -44,6 +44,8 @@ type spot struct {
 	bar     bool
 	button  int
 	edge    int
+	tab     uint32 // the tab on a title bar
+	stage   int    // a stage at the side, from 1
 }
 
 // find says what is at a place of the screen.
@@ -61,15 +63,18 @@ func (d *Desk) find(p image.Point) spot {
 			}
 		}
 	}
+	if d.overview != nil {
+		return spot{} // all of the screen is the overview's
+	}
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		w := d.windows[i]
-		if !w.visible {
+		if !w.visible || !w.clip.Empty() && !p.In(w.clip) {
 			continue
 		}
 		if s, _ := w.at(p); s != nil {
 			return spot{window: w, surface: s}
 		}
-		if !w.ours || w.fullscreen {
+		if w.bar() == 0 {
 			continue
 		}
 		f := w.frame()
@@ -79,8 +84,13 @@ func (d *Desk) find(p image.Point) spot {
 				at.button = n
 			} else if p.Y < f.Min.Y+3 && !w.maximized && w.tiled == 0 {
 				return spot{window: w, edge: link.Top}
+			} else if w.tabbed() {
+				at.tab = w.tabAt(f, p.X)
 			}
 			return at
+		}
+		if !w.ours {
+			continue
 		}
 		if !w.maximized && p.In(f.Inset(-grip)) {
 			at := spot{window: w}
@@ -98,6 +108,11 @@ func (d *Desk) find(p image.Point) spot {
 			return at
 		}
 	}
+	for i, s := range d.stages {
+		if p.In(s.area) {
+			return spot{stage: i + 1}
+		}
+	}
 	return spot{}
 }
 
@@ -106,10 +121,28 @@ func (d *Desk) find(p image.Point) spot {
 func (d *Desk) press(time, code uint32) bool {
 	const left, right, middle = 272, 273, 274
 	at, p := d.find(round(d.point.x, d.point.y)), &d.point
+	if d.Report != nil && at.surface == nil && d.overview != nil {
+		d.pickOverview(round(p.x, p.y))
+		return true
+	}
+	if d.Report != nil && at.stage > 0 && at.stage <= len(d.stages) {
+		ws := d.stages[at.stage-1].windows
+		d.Report(link.Report{Pick: ws[len(ws)-1].id})
+		return true
+	}
 	if at.window == nil || d.Report == nil {
 		return false
 	}
 	w := at.window
+	if at.tab != 0 && at.tab != w.id {
+		if t := d.window(at.tab); t != nil && code == middle {
+			t.Close()
+			return true
+		} else if t != nil && code == left {
+			d.wish(t, "activate", true)
+			return true
+		}
+	}
 	if d.keys.holds(modSuper) && !w.fullscreen && (code == left || code == right) {
 		if code == left {
 			d.begin(w, "bar", 0, false)
@@ -196,6 +229,15 @@ func (w *Window) rounding() float32 {
 // seen says whether something behind the window's content shows through it.
 func (w *Window) seen() bool { return w.ours && !w.surface.solid }
 
+// tabAt is the tab at x on the title bar of a frame.
+func (w *Window) tabAt(f image.Rectangle, x int) uint32 {
+	room := f.Dx() - 3*buttonWidth
+	if room <= 0 || len(w.tabs) == 0 {
+		return 0
+	}
+	return w.tabs[min(max((x-f.Min.X)*len(w.tabs)/room, 0), len(w.tabs)-1)]
+}
+
 // blurred are the parts of the screen that are drawn blurred, from bottom to top.
 func (d *Desk) blurred(fn func(image.Rectangle)) {
 	part := func(s *Surface, at image.Point) {
@@ -224,6 +266,11 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 	d.eachPanel(part)
 	if d.choice != nil {
 		fn(d.choice.area)
+	}
+	if d.overview != nil {
+		for _, s := range d.screens {
+			fn(s.area)
+		}
 	}
 }
 
@@ -265,7 +312,7 @@ func (d *Desk) TakeDamage() []image.Rectangle {
 
 // covers says whether the window hides all that is behind it in area, on a screen.
 func (w *Window) covers(area image.Rectangle, on *Screen) bool {
-	if !w.visible || !w.surface.drawn() || !w.surface.solid {
+	if !w.visible || !w.surface.drawn() || !w.surface.solid || !w.clip.Empty() {
 		return false
 	}
 	at := w.origin()
@@ -313,8 +360,10 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	}
 	if d.lowest(area) < 0 {
 		back(c)
+		d.drawStages(c, area)
 	}
 	d.drawWindows(c, area)
+	d.drawOverview(c, on, area)
 	d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	d.drawChoice(c, area)
 	d.eachPanel(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
@@ -335,8 +384,29 @@ func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {
 }
 
 func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
+	if !w.clip.Empty() {
+		if area = area.Intersect(w.clip); area.Empty() {
+			return
+		}
+		c.Save()
+		defer c.Restore()
+		c.ClipRect(box(w.clip))
+	}
 	draw := func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) }
-	if !w.ours || w.fullscreen {
+	if w.fullscreen || !w.ours && !w.tabbed() {
+		w.each(draw)
+		return
+	}
+	if !w.ours { // tabs over a window that draws its own frame
+		f := w.frame()
+		bar := image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight)
+		if area.Overlaps(bar) {
+			c.Save()
+			c.ClipRect(d.grid(bar, image.Point{}))
+			c.BackdropBlur(d.grid(bar, image.Point{}), blur)
+			d.drawBar(c, w, bar)
+			c.Restore()
+		}
 		w.each(draw)
 		return
 	}
@@ -384,7 +454,9 @@ func (d *Desk) drawBar(c *paint2d.Context, w *Window, bar image.Rectangle) {
 	if title == "" {
 		title = w.App
 	}
-	if room > 20 {
+	if w.tabbed() {
+		d.drawTabs(c, w, bar)
+	} else if room > 20 {
 		d.text(c, title, float32(bar.Min.X)+float32(bar.Dx())/2, float32(bar.Min.Y)+barHeight/2, room, text)
 	}
 	for b := buttonClose; b <= buttonMinimize; b++ {

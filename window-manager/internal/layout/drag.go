@@ -1,6 +1,10 @@
 package layout
 
-import "github.com/codemodify/codalinux/window-manager/internal/link"
+import (
+	"slices"
+
+	"github.com/codemodify/codalinux/window-manager/internal/link"
+)
 
 func (l *Layout) press(p link.Press) {
 	w := l.windows[p.Window]
@@ -9,6 +13,10 @@ func (l *Layout) press(p link.Press) {
 	}
 	l.choice = nil
 	l.activate(p.Window)
+	if root := l.root(w); root == w && l.takesPart(w) && !w.Maximized && p.On != "window" {
+		l.pressTile(w, p)
+		return
+	}
 	switch {
 	case p.On == "bar" && p.Twice:
 		l.wish(link.Wish{Window: p.Window, What: "turn"})
@@ -28,12 +36,68 @@ func (l *Layout) press(p link.Press) {
 	}
 }
 
-func (l *Layout) move(x, y int) {
+// pressTile begins to drag a tile, or the edge between tiles.
+func (l *Layout) pressTile(w *window, p link.Press) {
+	l.reveal() // it has the keyboard now, so the strip shows it
+	from := l.reach(l.rect(w))
+	d := &drag{id: p.Window, x: p.X, y: p.Y, from: from, now: from}
+	switch {
+	case p.On == "bar" && p.Twice:
+		w.Float = true // out of the tiles, where it was
+		w.Normal = l.reach(from)
+		return
+	case p.On == "bar":
+		d.tile = true
+	case l.modes[w.Space] == "strip" && p.Edge&(link.Left|link.Right) != 0:
+		d.width, d.edge = true, p.Edge
+	case l.modes[w.Space] == "tile":
+		ws := l.members(w.Space, w.Screen)
+		first := len(ws) > 1 && ws[0] == w
+		if !(first && p.Edge&link.Right != 0 || !first && len(ws) > 1 && p.Edge&link.Left != 0) {
+			return
+		}
+		d.ratio, d.edge = true, p.Edge
+	default:
+		return
+	}
+	l.drag = d
+}
+
+// moveTile follows the pointer while a tile or the edge of one is dragged.
+func (l *Layout) moveTile(w *window, d *drag, x, y int) {
+	a := l.area(w.Screen)
+	switch {
+	case d.tile:
+		d.now = d.from
+		d.now.X, d.now.Y = d.from.X+x-d.x, d.from.Y+y-d.y
+		d.now = l.reach(d.now)
+		d.swap, d.over = 0, l.screenAt(x, y)
+		for _, o := range l.members(w.Space, d.over.Name) {
+			if r := l.rect(o); o != w && x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+				d.swap = o.is.ID
+			}
+		}
+	case d.ratio:
+		l.ratio[w.Space] = min(max((x-a.X)*100/max(a.W, 1), 20), 80)
+	case d.width:
+		size := x - d.from.X
+		if d.edge&link.Left != 0 {
+			size = d.from.X + d.from.W - x
+		}
+		w.Width = min(max((size+2*gap)*100/max(a.W, 1), 15), 100)
+	}
+}
+
+func (l *Layout) move(x, y int, zones bool) {
 	d := l.drag
 	if d == nil {
 		return
 	}
 	w := l.windows[d.id]
+	if d.tile || d.ratio || d.width {
+		l.moveTile(w, d, x, y)
+		return
+	}
 	dx, dy := x-d.x, y-d.y
 	if d.edge != 0 {
 		l.resize(w, d, dx, dy)
@@ -64,6 +128,11 @@ func (l *Layout) move(x, y int) {
 	l.settle(w)
 	d.over = l.screenAt(x, y)
 	d.side, d.guided = target(d.over.Area, x, y)
+	d.zone = nil
+	if zones {
+		z := zoneAt(l.room(w.Space, d.over.Name), x, y)
+		d.zone, d.guided = &z, false
+	}
 }
 
 func near(a, b int) bool { return a-b < magnet && b-a < magnet }
@@ -121,6 +190,16 @@ func (l *Layout) drop() {
 		return
 	}
 	w := l.windows[d.id]
+	switch {
+	case d.tile && d.swap != 0 && l.windows[d.swap] != nil:
+		l.swap(w, l.windows[d.swap])
+		w.Screen = l.windows[d.swap].Screen
+	case d.tile && d.over.Name != "" && d.over.Name != w.Screen:
+		w.Screen = d.over.Name // the last on that screen
+		l.line = append(slices.DeleteFunc(l.line, func(id uint32) bool { return id == l.slot(w) }), l.slot(w))
+	case d.zone != nil:
+		w.Normal, w.Screen, w.Side, w.Maximized, w.Keep = *d.zone, d.over.Name, 0, false, 0
+	}
 	if d.guided {
 		w.Normal, w.Screen = inside(w.Normal, d.over.Area), d.over.Name
 		if d.side < 0 {

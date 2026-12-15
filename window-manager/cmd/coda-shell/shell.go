@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/entries"
@@ -178,6 +179,8 @@ func (s *shell) do(what string) bool {
 		s.pictureArea()
 	case "show volume", "show brightness":
 		s.showLevel(what)
+	case "show arrangement stack", "show arrangement tile", "show arrangement strip", "show arrangement stages":
+		s.arrangementBubble(strings.TrimPrefix(what, "show arrangement "))
 	default:
 		return false
 	}

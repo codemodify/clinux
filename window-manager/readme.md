@@ -3,7 +3,7 @@
 Our own, from scratch, straight to the graphics card. What it will do and in which order:
 [docs/window-manager.md](../docs/window-manager.md).
 
-Done: steps 1 to 4, and 5, our own shell. Four programs:
+Done: steps 1 to 5, our own shell, and 6, ways to arrange windows. Four programs:
 
 - `coda-display` starts on a bare console, has the screens, the keyboard and the mouse,
   and draws everything, title bars included. It lets other consoles come to the front
@@ -22,6 +22,13 @@ Done: steps 1 to 4, and 5, our own shell. Four programs:
 
 The last two have a connection of their own to the display, and a line to it for what no
 other app may do (`internal/talk`).
+
+Step 6 arranges a workspace in one of four ways, chosen with Super+T: stacked as before;
+tiled, one large window and the others beside it; a strip of windows side by side that goes
+on past the edge of the screen; or stages, where one group of windows is in front and the
+others wait as small pictures at the side. Every way keeps the windows' own places, so going
+back to stacked puts them where they were. Besides that: zones, tabs, windows on every
+workspace or above the others, and an overview of all windows.
 
 Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
 with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
@@ -60,6 +67,17 @@ Known, and not solved:
 | Lock | Super+L |
 | Picture of the screen, a part, the window | Print, with Shift, with Alt; they go to `Pictures/Screenshots` |
 | Terminal, files, browser, settings | Super+Enter, Super+E, Super+F, Super+comma |
+| Stacked, tiled, strip, stages | Super+T goes to the next |
+| All windows side by side | Super+W; arrows, Enter or a click to choose, Escape to leave |
+| When tiled or in a strip: the next window, changing places | Super+arrows, Super+Ctrl+arrows |
+| When tiled: a larger share for the large one; in a strip: wider | Super+R, or drag the edge between them |
+| When tiled: out of the tiles, and back | Super+Shift+T, or double click on the title bar |
+| When tiled: changing places with the mouse | Drag a title bar onto another window |
+| Into a third of the screen, or two thirds | Hold Ctrl while dragging; near where two thirds meet it takes both |
+| A tab of the window used before, out of the tabs | Super+G, Super+Shift+G |
+| The tab before or after | Super+[ and ], or a click on the tab; the middle button closes it |
+| On every workspace, above the others | Super+P, Super+O |
+| With stages: into the stage used before, a stage of its own | Super+J, Super+Shift+J; a click on a stage at the side brings it to the front |
 
 ## Folders
 

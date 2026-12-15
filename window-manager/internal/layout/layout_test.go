@@ -174,7 +174,7 @@ func TestAgain(t *testing.T) {
 
 // Whatever happens in whatever order: what is shown is on the screen and known.
 func TestAnything(t *testing.T) {
-	all := shortcuts()
+	all := append(shortcuts(), "Escape", "Return", "Left", "Right", "Up", "Down", "Tab")
 	for seed := range int64(60) {
 		r, l, next := rand.New(rand.NewSource(seed)), begin(), uint32(1)
 		for range 400 {
@@ -199,10 +199,14 @@ func TestAnything(t *testing.T) {
 				p.Press = &link.Press{Window: id, On: []string{"bar", "edge", "window"}[r.Intn(3)], Edge: r.Intn(11), X: r.Intn(2000) - 100, Y: r.Intn(1800) - 900, Twice: r.Intn(5) == 0}
 			case 5, 6:
 				p.Drag = &link.Point{X: r.Intn(2000) - 100, Y: r.Intn(1800) - 900}
+				p.Zones = r.Intn(3) == 0
 			case 7:
 				p.Key = all[r.Intn(len(all))]
 			case 8:
 				p.Let, p.Drop = r.Intn(2) == 0, true
+				if r.Intn(4) == 0 {
+					p = link.Report{Pick: id}
+				}
 			}
 			s := l.Handle(p).Scene
 			shown := ids(*s)

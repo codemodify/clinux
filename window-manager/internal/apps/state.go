@@ -10,7 +10,7 @@ import (
 
 // State is what the shell is told.
 func (d *Desk) State() say.State {
-	s := say.State{Space: max(d.space, 1), Language: d.language, Films: d.Films(), Locked: d.lock != nil, Used: d.used().Name}
+	s := say.State{Space: max(d.space, 1), Mode: d.mode, Language: d.language, Films: d.Films(), Locked: d.lock != nil, Used: d.used().Name}
 	for _, o := range d.screens {
 		s.Screens = append(s.Screens, say.Screen{Name: o.Name, Area: link.From(o.area), Scale: o.Scale})
 	}

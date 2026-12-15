@@ -52,8 +52,10 @@ type Report struct {
 	Wish    *Wish    `json:",omitempty"`
 	Press   *Press   `json:",omitempty"`
 	Drag    *Point   `json:",omitempty"`
+	Zones   bool     `json:",omitempty"` // with Drag: Ctrl is held, so the window goes into a zone
 	Drop    bool     `json:",omitempty"`
-	Key     string   `json:",omitempty"` // a shortcut
+	Key     string   `json:",omitempty"` // a shortcut; while the overview is shown, any key
+	Pick    uint32   `json:",omitempty"` // a window chosen in the overview or among the stages
 	Visit   int      `json:",omitempty"` // a workspace chosen on the panel, from 1
 	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
 }
@@ -110,7 +112,29 @@ type Scene struct {
 	Choice  *Choice `json:",omitempty"`
 	All     []Where // in the order they came
 	Space   int     // the workspace on the screens, from 1
-	Note    json.RawMessage
+	Mode    string  `json:",omitempty"` // how its windows are arranged: "", "tile", "strip", "stages"
+	// Overview shows every window of the workspace side by side; the display then sends
+	// every key, and a press on a window as Pick.
+	Overview *Overview `json:",omitempty"`
+	Stages   []Stage   `json:",omitempty"` // the groups of windows that are not in front
+	Note     json.RawMessage
+}
+
+// Overview is where each window is shown, small, and which one is chosen.
+type Overview struct {
+	Cells []Cell
+	At    int
+}
+
+type Cell struct {
+	ID uint32
+	Rect
+}
+
+// Stage is a group of windows shown small at the side, bottom to top.
+type Stage struct {
+	Rect
+	Windows []uint32
 }
 
 // Where says where a window is, also one that is not shown.
@@ -128,6 +152,12 @@ type Place struct {
 	Maximized  bool `json:",omitempty"`
 	Fullscreen bool `json:",omitempty"`
 	Tiled      int  `json:",omitempty"` // edges that touch something
+	// Clip is the part of the screen it may be seen in: a window in a strip goes on past
+	// the edge of its screen.
+	Clip *Rect    `json:",omitempty"`
+	Tabs []uint32 `json:",omitempty"` // the windows that share its frame, as tabs, itself too
+	Over bool     `json:",omitempty"` // it is kept above the others
+	All  bool     `json:",omitempty"` // it is on every workspace
 }
 
 // Choice is the list shown while going through windows.

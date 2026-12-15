@@ -154,12 +154,32 @@ class Desktop(base.Settings):
         self.key("meta_l", "1")
         self.until("going back", lambda: self.state()["Space"] == 1)
 
+        self.step("arranging: tiled, the overview, tabs")
+        self.key("meta_l", "t")
+        self.until("tiled", lambda: self.state().get("Mode") == "tile")
+        tall = lambda app: abs(self.window(app)["Place"]["H"] - (full["H"] - 16)) < 3
+        self.until("side by side", lambda: tall("foot") and tall("coda-settings") and
+                   self.window("foot")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
+        self.screen("tiled")
+        self.key("meta_l", "w")
+        time.sleep(2)
+        self.screen("overview")
+        self.key("esc")
+        self.key("meta_l", "g")
+        time.sleep(2)
+        self.screen("tabs")
+        self.key("meta_l", "shift", "g")
+
         self.step("the panel and the window logic are killed, and no app closes")
         for name in ("coda-shell", "coda-windows"):
             first = self.running(name)
             self.guest("pkill -9 -x " + name)
             self.until("a new " + name, lambda: self.running(name) not in ("", first))
             self.until("the same windows", lambda: self.window("foot") and self.window("coda-settings") and self.state()["Panels"])
+        assert self.state().get("Mode") == "tile", "the window logic forgot how the windows are arranged"
+        for _ in range(3):
+            self.key("meta_l", "t")
+        self.until("stacked again", lambda: not self.state().get("Mode"))
         self.no_crashes()
 
         self.step("lock and unlock")

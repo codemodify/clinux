@@ -111,7 +111,7 @@ func (d *Desk) bindBarsKDE(o *wire.Object) {
 
 // bar is the height of the title bar we draw.
 func (w *Window) bar() int {
-	if w.ours && !w.fullscreen {
+	if (w.ours || w.tabbed()) && !w.fullscreen {
 		return barHeight
 	}
 	return 0
@@ -181,6 +181,8 @@ func (d *Desk) Detach() {
 	d.shortcuts, d.armed = nil, false
 	d.setGuide(nil)
 	d.setChoice(nil)
+	d.setOverview(nil)
+	d.setStages(nil)
 	for _, w := range slices.Clone(d.windows) {
 		if !w.placed {
 			w.alone()
@@ -217,7 +219,7 @@ func (d *Desk) window(id uint32) *Window {
 
 func (d *Desk) arrange(s *link.Scene) {
 	d.note = append(json.RawMessage(nil), s.Note...)
-	d.all, d.space, d.News = s.All, s.Space, true
+	d.all, d.space, d.mode, d.News = s.All, s.Space, s.Mode, true
 	order := make([]*Window, 0, len(d.windows))
 	for _, p := range s.Windows {
 		if w := d.window(p.ID); w != nil && !slices.Contains(order, w) {
@@ -273,14 +275,25 @@ func (d *Desk) arrange(s *link.Scene) {
 	d.rescreen()
 	d.setGuide(s.Guide)
 	d.setChoice(s.Choice)
+	d.setOverview(s.Overview)
+	d.setStages(s.Stages)
 	d.settle()
 }
 
 // put brings the window to a place, after the app has drawn it in the new size if that
 // differs.
 func (w *Window) put(p link.Place) {
+	clip := image.Rectangle{}
+	if p.Clip != nil {
+		clip = p.Clip.Image()
+	}
+	if clip != w.clip || !slices.Equal(p.Tabs, w.tabs) {
+		w.desk.damageShell(w.shell)
+		w.clip, w.tabs = clip, slices.Clone(p.Tabs)
+		w.desk.damageShell(w.shell)
+	}
 	area := p.Image()
-	if w.ours && !p.Fullscreen {
+	if (w.ours || len(p.Tabs) > 1) && !p.Fullscreen {
 		area.Min.Y += barHeight
 	}
 	to := target{area, p.Keep}
@@ -343,7 +356,7 @@ func (d *Desk) TellDrag() {
 	if d.dragged && d.Report != nil {
 		d.dragged = false
 		p := round(d.point.x, d.point.y)
-		d.Report(link.Report{Drag: &link.Point{X: p.X, Y: p.Y}})
+		d.Report(link.Report{Drag: &link.Point{X: p.X, Y: p.Y}, Zones: d.keys.holds(modCtrl)})
 	}
 }
 

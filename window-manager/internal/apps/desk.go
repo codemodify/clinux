@@ -45,11 +45,14 @@ type Desk struct {
 		time   uint32
 		x, y   float64
 	}
-	guide  image.Rectangle
-	choice *choice
-	faces  map[float32]*glyphs.Face // for each scale
-	shadow *paint2d.Image
-	stamps map[any]*paint2d.Image
+	guide    image.Rectangle
+	choice   *choice
+	overview *overview
+	stages   []stageCard
+	mode     string                   // how the windows of the workspace are arranged
+	faces    map[float32]*glyphs.Face // for each scale
+	shadow   *paint2d.Image
+	stamps   map[any]*paint2d.Image
 
 	card        Card // nil if apps cannot share its memory
 	formats     *os.File

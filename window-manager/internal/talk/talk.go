@@ -29,6 +29,7 @@ type State struct {
 	Screens   []Screen // the main one first
 	Used      string   // the screen with the pointer
 	Space     int      // the workspace on the screens, from 1
+	Mode      string   `json:",omitempty"` // how its windows are arranged: "", "tile", "strip", "stages"
 	Windows   []Window // in the order they came
 	Languages []string // that can be typed in
 	Language  int      // the one in use, from 0

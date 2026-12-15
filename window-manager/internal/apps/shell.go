@@ -296,7 +296,12 @@ type Window struct {
 	later      *link.Place     // for when the app has drawn the last one
 	told       link.Window     // what the logic knows
 	normal     image.Rectangle // before it was maximized
+	clip       image.Rectangle // where it may be seen, if not everywhere
+	tabs       []uint32        // the windows that share its frame, itself too
 }
+
+// tabbed says whether it shares its frame with others, as tabs.
+func (w *Window) tabbed() bool { return len(w.tabs) > 1 }
 
 func (d *Desk) newWindow(s *shell, o *wire.Object) {
 	d.ids++

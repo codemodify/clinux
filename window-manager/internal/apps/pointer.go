@@ -175,17 +175,17 @@ func (d *Desk) locate(time uint32) {
 // setHover shows what a press would do, on what we draw ourselves.
 func (d *Desk) setHover(at spot) {
 	at.surface = nil
-	if at.button == 0 && at.edge == 0 {
+	if at.button == 0 && at.edge == 0 && at.tab == 0 {
 		at = spot{}
 	}
 	if old := d.hover; old != at {
 		d.damagePointer()
 		d.hover = at
 		d.damagePointer()
-		if old.button != 0 {
+		if old.button != 0 || old.tab != 0 {
 			d.damageBar(old.window)
 		}
-		if at.button != 0 {
+		if at.button != 0 || at.tab != 0 {
 			d.damageBar(at.window)
 		}
 	}
