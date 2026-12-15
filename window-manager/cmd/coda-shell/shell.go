@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -127,6 +128,24 @@ func (s *shell) start(a entries.App) {
 
 func (s *shell) run(command ...string) { s.send(talk.Order{Run: command}) }
 
+// startWindowApp starts the app whose windows call themselves id, for a window that was
+// open when the session ended.
+func (s *shell) startWindowApp(id string) {
+	go func() { // the apps may not have been read yet
+		a := entries.Of(entries.Apps(), id)
+		s.app.Post(func() {
+			switch path, err := exec.LookPath(id); {
+			case a != nil:
+				s.run(a.Command()...)
+			case err == nil:
+				s.run(path)
+			default:
+				log.Printf("no app makes windows called %q", id)
+			}
+		})
+	}()
+}
+
 // hear takes in what the display says.
 func (s *shell) hear(n talk.News) {
 	if n.State != nil {
@@ -154,6 +173,10 @@ func (s *shell) hear(n talk.News) {
 
 // do is what shortcuts, and coda-shell open, are for.
 func (s *shell) do(what string) bool {
+	if id, ok := strings.CutPrefix(what, "start "); ok {
+		s.startWindowApp(id)
+		return true
+	}
 	switch what {
 	case "launcher":
 		s.toggle(what, s.launcher)
@@ -180,7 +203,10 @@ func (s *shell) do(what string) bool {
 	case "show volume", "show brightness":
 		s.showLevel(what)
 	case "show arrangement stack", "show arrangement tile", "show arrangement strip", "show arrangement stages":
-		s.arrangementBubble(strings.TrimPrefix(what, "show arrangement "))
+		say := arrangements[strings.TrimPrefix(what, "show arrangement ")]
+		s.sayBubble(say[0], say[1])
+	case "show saved set":
+		s.sayBubble("Saved", "Super+Alt+R puts the windows of this workspace back like this")
 	default:
 		return false
 	}

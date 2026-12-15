@@ -246,17 +246,16 @@ var arrangements = map[string][2]string{
 	"stages": {"Stages", "One group in front, the others at the side"},
 }
 
-// arrangementBubble says for a moment how the windows are arranged now.
-func (s *shell) arrangementBubble(name string) {
-	say, ok := arrangements[name]
-	if !ok || s.state.Locked {
+// sayBubble says something for a moment: how the windows are arranged now.
+func (s *shell) sayBubble(title, words string) {
+	if s.state.Locked {
 		return
 	}
 	if old := s.level; old != nil {
 		old.stop()
 		old.win.Close()
 	}
-	col := column(2, heading(say[0]), muted(say[1]))
+	col := column(2, heading(title), muted(words))
 	on := s.screen().Area
 	w, err := s.window("level", link.Rect{X: on.X + (on.W-360)/2, Y: on.Y + on.H - 140, W: 360, H: 80}, s.frame(col, round), round, false)
 	if err != nil {

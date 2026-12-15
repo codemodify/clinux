@@ -3,7 +3,7 @@
 Our own, from scratch, straight to the graphics card. What it will do and in which order:
 [docs/window-manager.md](../docs/window-manager.md).
 
-Done: steps 1 to 5, our own shell, and 6, ways to arrange windows. Four programs:
+Done: steps 1 to 5, our own shell, 6, ways to arrange windows, and 7, order and ways around. Four programs:
 
 - `coda-display` starts on a bare console, has the screens, the keyboard and the mouse,
   and draws everything, title bars included. It lets other consoles come to the front
@@ -29,6 +29,16 @@ on past the edge of the screen; or stages, where one group of windows is in fron
 others wait as small pictures at the side. Every way keeps the windows' own places, so going
 back to stacked puts them where they were. Besides that: zones, tabs, windows on every
 workspace or above the others, and an overview of all windows.
+
+Step 7: when a session begins, the apps of the one before start again and their windows
+go where they were (`~/.local/state/codalinux/windows-session.json`). A workspace can be
+saved and put back. Rules in `~/.config/codalinux/rules.json` say where the windows of an
+app go, for example `[{"App": "pavucontrol", "Space": 4, "Float": true, "Size": [600, 400],
+"Corner": "top-right"}]`; App, Title (a part of it), Space, Screen, Size, Corner, Float,
+Above, Sticky, Maximized and Fullscreen. A video taken out of a web page stays small and
+above, in a corner. A terminal drops down from the top, windows are found by typing in the
+overview, changes are undone, every window can be moved with keys alone, the screen can be
+made larger around the pointer, and the bottom corners show all windows or the desktop.
 
 Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
 with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
@@ -78,6 +88,13 @@ Known, and not solved:
 | The tab before or after | Super+[ and ], or a click on the tab; the middle button closes it |
 | On every workspace, above the others | Super+P, Super+O |
 | With stages: into the stage used before, a stage of its own | Super+J, Super+Shift+J; a click on a stage at the side brings it to the front |
+| The terminal that drops down from the top | Super+` |
+| Undo a change to the windows, and again | Super+Z, Super+Shift+Z |
+| Move the window with keys, change its size | Super+Alt+arrows, with Shift |
+| Larger around the pointer, smaller, as it is | Super+Alt+=, Super+Alt+minus, Super+Alt+0 |
+| Save this workspace, put it back as saved | Super+Alt+S, Super+Alt+R |
+| Find a window | Super+W, then type a part of its name |
+| All windows, the desktop | Push the pointer into the bottom left or bottom right corner |
 
 ## Folders
 

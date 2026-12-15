@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,7 +27,7 @@ type shell struct {
 	begun    time.Time
 	failures int
 	line     *line
-	shortcut string // pressed while it was not there yet
+	waiting  []string // asked for while it was not there yet
 }
 
 // line is the connection to a program of ours.
@@ -139,11 +141,11 @@ func (d *display) startShell() {
 	}
 	d.shell.line = l
 	d.desk.News = true
-	if d.shell.shortcut != "" {
+	for _, what := range d.shell.waiting {
 		d.tellState()
-		l.tell(talk.News{Do: d.shell.shortcut})
-		d.shell.shortcut = ""
+		l.tell(talk.News{Do: what})
 	}
+	d.shell.waiting = nil
 	go func() { d.shell.ended <- c.Wait() }()
 }
 
@@ -169,7 +171,11 @@ func (d *display) ask(what string) {
 	case what == "lock":
 		d.lock()
 	case d.shell.line == nil:
-		d.shell.shortcut = what
+		// Apps of the session before, and one shortcut: pressed twice it is not meant twice.
+		if !strings.HasPrefix(what, "start ") {
+			d.shell.waiting = slices.DeleteFunc(d.shell.waiting, func(w string) bool { return !strings.HasPrefix(w, "start ") })
+		}
+		d.shell.waiting = append(d.shell.waiting, what)
 	default:
 		d.tellState()
 		d.shell.line.tell(talk.News{Do: what})

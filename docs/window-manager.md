@@ -37,7 +37,7 @@ and only with the user's permission. Sandboxed apps get no access.
 | 4. Every app (done 2026-12-14, in a VM; sharing has a known fault, see the [readme](../window-manager/readme.md)) | Sandboxed apps, X11 apps, clipboard, dragging between apps, input languages, scaling, several screens, lock, screen sharing |
 | 5. Our shell | Panel, launcher, notifications, login and lock screen. It has replaced Hyprland |
 | 6. Arranging (done 2026-12-15, in a VM) | Tiling, scrolling strip, zones, windows that stick, tabs, overview, stages |
-| 7. Order and ways around | Drop-down windows, saved sets, restored session, rules, finding by typing, undo, shortcut guide, corners, keyboard only, zoom |
+| 7. Order and ways around (done 2026-12-15, in a VM) | Drop-down windows, saved sets, restored session, rules, finding by typing, undo, shortcut guide, corners, keyboard only, zoom |
 | 8. Extras | Commands and add-ons, private windows while sharing, own effects, wobbly windows and the cube, windows in depth, games and HDR |
 
 Hyprland was the desktop until step 5; `scripts/qemu-desktop-test.py` now tests ours.

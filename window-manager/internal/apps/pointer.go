@@ -112,6 +112,7 @@ func (d *Desk) Point(time uint32, x, y float64) {
 		return
 	}
 	d.locate(time)
+	d.pushed()
 }
 
 // locate tells apps when the pointer comes over them or leaves.

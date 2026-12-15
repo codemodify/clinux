@@ -595,7 +595,7 @@ func (l *Layout) cells() []link.Cell {
 			if l.parent(w) != nil || w.Screen != s.Name && len(l.screens) > 1 {
 				continue
 			}
-			if g := l.windows[w.Group]; g != nil && g.Front != id {
+			if g := l.windows[w.Group]; g != nil && g.Front != id || !l.matches(w) {
 				continue
 			}
 			if r := l.root(w); r.Sticky || w.Space == l.space {
@@ -634,7 +634,7 @@ func (l *Layout) cells() []link.Cell {
 // toggleOverview shows the overview, beginning with the window that has the keyboard, or
 // hides it.
 func (l *Layout) toggleOverview() {
-	l.overview, l.choice, l.drag = !l.overview, nil, nil
+	l.overview, l.choice, l.drag, l.search = !l.overview, nil, nil, ""
 	if !l.overview {
 		return
 	}
@@ -666,7 +666,7 @@ func (l *Layout) inOverview(name string) bool {
 	switch name {
 	case "Escape":
 		l.overview = false
-	case "Return", "KP_Enter", "space":
+	case "Return", "KP_Enter":
 		l.overview = false
 		if l.seen < len(cells) {
 			l.activate(cells[l.seen].ID)

@@ -54,7 +54,7 @@ type Report struct {
 	Drag    *Point   `json:",omitempty"`
 	Zones   bool     `json:",omitempty"` // with Drag: Ctrl is held, so the window goes into a zone
 	Drop    bool     `json:",omitempty"`
-	Key     string   `json:",omitempty"` // a shortcut; while the overview is shown, any key
+	Key     string   `json:",omitempty"` // a shortcut; while the overview is shown, any key; "Corner bottom-left" and the like
 	Pick    uint32   `json:",omitempty"` // a window chosen in the overview or among the stages
 	Visit   int      `json:",omitempty"` // a workspace chosen on the panel, from 1
 	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
@@ -102,6 +102,7 @@ type Answer struct {
 	Close     []uint32   `json:",omitempty"`
 	Run       [][]string `json:",omitempty"`
 	Shell     []string   `json:",omitempty"` // what the shell is to do: "launcher"
+	Zoom      string     `json:",omitempty"` // "in", "out" or "off": the screen made larger around the pointer
 }
 
 // Scene is the whole arrangement.
@@ -122,8 +123,9 @@ type Scene struct {
 
 // Overview is where each window is shown, small, and which one is chosen.
 type Overview struct {
-	Cells []Cell
-	At    int
+	Cells  []Cell
+	At     int
+	Search string `json:",omitempty"` // what was typed, to find windows by
 }
 
 type Cell struct {

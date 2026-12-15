@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 )
@@ -42,6 +43,7 @@ type window struct {
 	Front  uint32   `json:",omitempty"` // of the first: the one that is shown
 	Stage  int      `json:",omitempty"`
 	Width  int      `json:",omitempty"` // in a strip, in hundredths of the screen
+	Fixed  bool     `json:",omitempty"` // its size was given to it, and the app does not change it
 }
 
 func (w *window) loose() bool { return !w.Maximized && !w.Fullscreen && w.Side == 0 }
@@ -84,7 +86,19 @@ type Layout struct {
 	line     []uint32       // the order of the tiles and of the strip
 	scroll   map[string]int // how far each strip is moved along
 	overview bool
-	seen     int // the window chosen in the overview
+	seen     int    // the window chosen in the overview
+	search   string // typed in the overview
+
+	// Store keeps the session, the saved sets and the rules; Now says the time. Both may be nil.
+	Store   Store
+	Now     func() time.Time
+	waiting []waiting // places for windows of apps that are being started again
+	session []byte    // as it was last kept
+	begun   bool
+	undone  [][]byte // how the windows were, the last change last
+	redone  [][]byte
+	pressed []byte   // how they were when a drag began
+	cleared []uint32 // moved out of the way to show the desktop
 }
 
 // note is what the display keeps for us.
@@ -106,10 +120,21 @@ func New() *Layout { return &Layout{windows: map[uint32]*window{}, scroll: map[s
 // Handle takes a report and gives the answer to it.
 func (l *Layout) Handle(r link.Report) link.Answer {
 	a := link.Answer{N: r.N}
+	undoable := r.Key != "" && !l.overview && r.Key != "Super+z" && r.Key != "Super+Shift+z" ||
+		r.Wish != nil && r.Wish.What != "activate" || r.Press != nil && r.Press.Twice
+	var before []byte
+	if undoable {
+		before = l.mark()
+	}
 	switch {
 	case r.Hello != nil:
+		fresh := len(r.Hello.Windows) == 0 && len(r.Hello.Note) == 0
 		l.hello(r.Hello)
 		a.Shortcuts = shortcuts()
+		if fresh {
+			l.restore(&a)
+		}
+		l.begun = true
 	case r.Opened != nil:
 		l.open(*r.Opened, r.At)
 	case r.Screens != nil:
@@ -121,6 +146,7 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	case r.Wish != nil:
 		l.wish(*r.Wish)
 	case r.Press != nil:
+		l.pressed = l.mark()
 		l.press(*r.Press)
 	case r.Drag != nil:
 		l.move(r.Drag.X, r.Drag.Y, r.Zones)
@@ -129,6 +155,10 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 		l.activate(r.Pick)
 	case r.Drop:
 		l.drop()
+		if l.pressed != nil {
+			l.remember(l.pressed)
+			l.pressed = nil
+		}
 	case r.Visit != 0:
 		l.visit(r.Visit - 1)
 	case r.Key != "":
@@ -139,12 +169,18 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	if l.keepStage() || l.windows[l.focus] != nil && !l.visible(l.windows[l.focus]) {
 		l.refocus() // nobody types into a window that is not there
 	}
+	if before != nil {
+		l.remember(before)
+	}
 	a.Scene = l.scene()
+	l.keepSession()
 	return a
 }
 
 func (l *Layout) hello(h *link.Hello) {
+	store, now := l.Store, l.Now
 	*l = *New()
+	l.Store, l.Now = store, now
 	l.screens = h.Screens
 	var n note
 	if json.Unmarshal(h.Note, &n) == nil {
@@ -286,7 +322,11 @@ func (l *Layout) open(is link.Window, at *link.Point) {
 	}
 	l.windows[is.ID] = w
 	l.order = append(l.order, is.ID)
-	l.activate(is.ID)
+	if l.arrive(w) {
+		l.activate(is.ID)
+	} else {
+		l.recent = append(l.recent, is.ID) // on another workspace, where a rule put it
+	}
 }
 
 // change takes up what the app has changed by itself: its size, its name.
@@ -306,6 +346,9 @@ func (l *Layout) change(is link.Window) {
 	// A tile has the size the tiles give it, and keeps its own for later.
 	if dragged := l.drag != nil && l.drag.id == is.ID; !w.loose() || dragged || l.takesPart(w) {
 		return
+	}
+	if w.Fixed {
+		return // the app answers the size it was given in a moment
 	}
 	if w.Keep&link.Right != 0 {
 		w.Normal.X += w.Normal.W - is.Place.W
@@ -541,7 +584,7 @@ func (l *Layout) scene() *link.Scene {
 	}
 	s.Mode = l.modes[l.space]
 	if l.overview {
-		s.Overview = &link.Overview{Cells: l.cells()}
+		s.Overview = &link.Overview{Cells: l.cells(), Search: l.search}
 		l.seen = min(max(l.seen, 0), max(len(s.Overview.Cells)-1, 0))
 		s.Overview.At = l.seen
 	}

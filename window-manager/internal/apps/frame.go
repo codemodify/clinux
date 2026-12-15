@@ -349,6 +349,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	c.Save()
 	defer c.Restore()
 	c.Transform(on.matrix())
+	area = d.zoomed(c, area)
 	if d.lock != nil {
 		back(c)
 		d.drawLock(c, on, area)

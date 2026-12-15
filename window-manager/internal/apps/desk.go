@@ -50,6 +50,8 @@ type Desk struct {
 	overview *overview
 	stages   []stageCard
 	mode     string                   // how the windows of the workspace are arranged
+	zoom     float64                  // how much larger the screen is shown around the pointer; 0 or 1: not
+	corner   string                   // the corner of the screen the pointer was pushed into
 	faces    map[float32]*glyphs.Face // for each scale
 	shadow   *paint2d.Image
 	stamps   map[any]*paint2d.Image
@@ -280,6 +282,9 @@ func (d *Desk) damageShell(s *shell) {
 }
 
 func (d *Desk) damage(r image.Rectangle) {
+	if d.zoom > 1 { // what is where on the screen changes with the pointer
+		r = d.whole()
+	}
 	if r = r.Intersect(d.whole()); r.Empty() {
 		return
 	}

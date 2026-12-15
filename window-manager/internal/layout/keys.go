@@ -69,32 +69,48 @@ var actions = map[string]func(*Layout, *link.Answer){
 			l.down()
 		}
 	},
-	"Super+Ctrl+Left":    func(l *Layout, _ *link.Answer) { l.trade(-1, 0) },
-	"Super+Ctrl+Right":   func(l *Layout, _ *link.Answer) { l.trade(1, 0) },
-	"Super+Ctrl+Up":      func(l *Layout, _ *link.Answer) { l.trade(0, -1) },
-	"Super+Ctrl+Down":    func(l *Layout, _ *link.Answer) { l.trade(0, 1) },
-	"Super+t":            (*Layout).mode,
-	"Super+Shift+t":      func(l *Layout, _ *link.Answer) { l.float() },
-	"Super+r":            func(l *Layout, _ *link.Answer) { l.wider() },
-	"Super+w":            func(l *Layout, _ *link.Answer) { l.toggleOverview() },
-	"Super+g":            func(l *Layout, _ *link.Answer) { l.join() },
-	"Super+Shift+g":      func(l *Layout, _ *link.Answer) { l.leaveTabs() },
-	"Super+bracketright": func(l *Layout, _ *link.Answer) { l.flip(1) },
-	"Super+bracketleft":  func(l *Layout, _ *link.Answer) { l.flip(-1) },
-	"Super+p":            func(l *Layout, _ *link.Answer) { l.stick() },
-	"Super+o":            func(l *Layout, _ *link.Answer) { l.keepAbove() },
-	"Super+j":            func(l *Layout, _ *link.Answer) { l.joinStage() },
-	"Super+Shift+j":      func(l *Layout, _ *link.Answer) { l.leaveStage() },
-	"Super+Shift+Left":   func(l *Layout, _ *link.Answer) { l.carry(-1, 0) },
-	"Super+Shift+Right":  func(l *Layout, _ *link.Answer) { l.carry(1, 0) },
-	"Super+Shift+Up":     func(l *Layout, _ *link.Answer) { l.carry(0, -1) },
-	"Super+Shift+Down":   func(l *Layout, _ *link.Answer) { l.carry(0, 1) },
-	"Super+F11":          (*Layout).keyFullscreen,
-	"Super+n":            func(l *Layout, _ *link.Answer) { l.empty() },
-	"Super+equal":        func(l *Layout, _ *link.Answer) { l.empty() },
-	"Super+minus":        func(l *Layout, _ *link.Answer) { l.leave() },
-	"Super+Prior":        func(l *Layout, _ *link.Answer) { l.visit(l.space - 1) },
-	"Super+Next":         func(l *Layout, _ *link.Answer) { l.visit(l.space + 1) },
+	"Super+Ctrl+Left":       func(l *Layout, _ *link.Answer) { l.trade(-1, 0) },
+	"Super+Ctrl+Right":      func(l *Layout, _ *link.Answer) { l.trade(1, 0) },
+	"Super+Ctrl+Up":         func(l *Layout, _ *link.Answer) { l.trade(0, -1) },
+	"Super+Ctrl+Down":       func(l *Layout, _ *link.Answer) { l.trade(0, 1) },
+	"Super+t":               (*Layout).mode,
+	"Super+Shift+t":         func(l *Layout, _ *link.Answer) { l.float() },
+	"Super+r":               func(l *Layout, _ *link.Answer) { l.wider() },
+	"Super+w":               func(l *Layout, _ *link.Answer) { l.toggleOverview() },
+	"Super+g":               func(l *Layout, _ *link.Answer) { l.join() },
+	"Super+Shift+g":         func(l *Layout, _ *link.Answer) { l.leaveTabs() },
+	"Super+bracketright":    func(l *Layout, _ *link.Answer) { l.flip(1) },
+	"Super+bracketleft":     func(l *Layout, _ *link.Answer) { l.flip(-1) },
+	"Super+p":               func(l *Layout, _ *link.Answer) { l.stick() },
+	"Super+o":               func(l *Layout, _ *link.Answer) { l.keepAbove() },
+	"Super+j":               func(l *Layout, _ *link.Answer) { l.joinStage() },
+	"Super+Shift+j":         func(l *Layout, _ *link.Answer) { l.leaveStage() },
+	"Super+grave":           (*Layout).dropDown,
+	"Super+z":               func(l *Layout, _ *link.Answer) { l.back(&l.undone, &l.redone) },
+	"Super+Shift+z":         func(l *Layout, _ *link.Answer) { l.back(&l.redone, &l.undone) },
+	"Super+Alt+Left":        func(l *Layout, _ *link.Answer) { l.nudge(-1, 0, false) },
+	"Super+Alt+Right":       func(l *Layout, _ *link.Answer) { l.nudge(1, 0, false) },
+	"Super+Alt+Up":          func(l *Layout, _ *link.Answer) { l.nudge(0, -1, false) },
+	"Super+Alt+Down":        func(l *Layout, _ *link.Answer) { l.nudge(0, 1, false) },
+	"Super+Alt+Shift+Left":  func(l *Layout, _ *link.Answer) { l.nudge(-1, 0, true) },
+	"Super+Alt+Shift+Right": func(l *Layout, _ *link.Answer) { l.nudge(1, 0, true) },
+	"Super+Alt+Shift+Up":    func(l *Layout, _ *link.Answer) { l.nudge(0, -1, true) },
+	"Super+Alt+Shift+Down":  func(l *Layout, _ *link.Answer) { l.nudge(0, 1, true) },
+	"Super+Alt+equal":       func(_ *Layout, a *link.Answer) { a.Zoom = "in" },
+	"Super+Alt+minus":       func(_ *Layout, a *link.Answer) { a.Zoom = "out" },
+	"Super+Alt+0":           func(_ *Layout, a *link.Answer) { a.Zoom = "off" },
+	"Super+Alt+s":           (*Layout).saveSet,
+	"Super+Alt+r":           (*Layout).loadSet,
+	"Super+Shift+Left":      func(l *Layout, _ *link.Answer) { l.carry(-1, 0) },
+	"Super+Shift+Right":     func(l *Layout, _ *link.Answer) { l.carry(1, 0) },
+	"Super+Shift+Up":        func(l *Layout, _ *link.Answer) { l.carry(0, -1) },
+	"Super+Shift+Down":      func(l *Layout, _ *link.Answer) { l.carry(0, 1) },
+	"Super+F11":             (*Layout).keyFullscreen,
+	"Super+n":               func(l *Layout, _ *link.Answer) { l.empty() },
+	"Super+equal":           func(l *Layout, _ *link.Answer) { l.empty() },
+	"Super+minus":           func(l *Layout, _ *link.Answer) { l.leave() },
+	"Super+Prior":           func(l *Layout, _ *link.Answer) { l.visit(l.space - 1) },
+	"Super+Next":            func(l *Layout, _ *link.Answer) { l.visit(l.space + 1) },
 }
 
 func shortcuts() []string {
@@ -116,7 +132,11 @@ func shortcuts() []string {
 }
 
 func (l *Layout) key(name string, a *link.Answer) {
-	if l.overview && l.inOverview(name) {
+	if l.overview && (l.inOverview(name) || l.typed(name)) {
+		return
+	}
+	if strings.HasPrefix(name, "Corner ") {
+		l.corner(name)
 		return
 	}
 	if p := programs[name]; p != nil {

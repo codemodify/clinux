@@ -9,8 +9,9 @@ import (
 
 // overview shows every window of the workspace side by side.
 type overview struct {
-	cells []overviewCell
-	at    int
+	cells  []overviewCell
+	at     int
+	search string
 }
 
 type overviewCell struct {
@@ -21,7 +22,7 @@ type overviewCell struct {
 func (d *Desk) setOverview(to *link.Overview) {
 	var now *overview
 	if to != nil {
-		now = &overview{at: -1}
+		now = &overview{at: -1, search: to.Search}
 		for i, c := range to.Cells {
 			if w := d.window(c.ID); w != nil {
 				if i == to.At {
@@ -62,6 +63,14 @@ func (d *Desk) drawOverview(c *paint2d.Context, on *Screen, area image.Rectangle
 	}
 	c.BackdropBlur(box(on.area), 2*blur)
 	c.DrawRect(box(on.area), paint2d.Fill(paint2d.RGBA(.05, .07, .09, .55)))
+	words, tone := "Type to find a window", inkFaint
+	if o.search != "" {
+		words, tone = o.search, ink
+		if len(o.cells) == 0 {
+			words += " — no window has that name"
+		}
+	}
+	d.text(c, words, float32(on.area.Min.X)+float32(on.area.Dx())/2, float32(on.area.Min.Y)+60, float32(on.area.Dx()-80), tone)
 	for i, cell := range o.cells {
 		r := cell.area
 		if !area.Overlaps(r.Inset(-shadowSize - shadowDrop - wordsHeight)) {
@@ -199,4 +208,70 @@ func (d *Desk) drawTabs(c *paint2d.Context, w *Window, bar image.Rectangle) {
 		}
 		d.text(c, name(t), float32(cell.Min.X)+float32(cell.Dx())/2, float32(cell.Min.Y)+barHeight/2, float32(cell.Dx()-16), text)
 	}
+}
+
+// Zoom.
+
+// setZoom makes the screen larger around the pointer, smaller again, or as it is.
+func (d *Desk) setZoom(how string) {
+	z := max(d.zoom, 1)
+	switch how {
+	case "in":
+		z = min(z*1.5, 8)
+	case "out":
+		z = z / 1.5
+	default:
+		z = 1
+	}
+	if z < 1.1 {
+		z = 1
+	}
+	d.zoom = 1.01 // all of it is painted again, now and as it was
+	d.damage(d.whole())
+	d.zoom = z
+}
+
+// zoomed makes what is drawn larger around the pointer, and says which part of the screen
+// is then seen of area.
+func (d *Desk) zoomed(c *paint2d.Context, area image.Rectangle) image.Rectangle {
+	if d.zoom <= 1 {
+		return area
+	}
+	px, py, z := d.point.x, d.point.y, d.zoom
+	c.Translate(float32(px), float32(py))
+	c.Scale(float32(z), float32(z))
+	c.Translate(float32(-px), float32(-py))
+	at := func(v int, p float64) int { return int(p + (float64(v)-p)/z) }
+	return image.Rect(at(area.Min.X, px)-1, at(area.Min.Y, py)-1, at(area.Max.X, px)+1, at(area.Max.Y, py)+1)
+}
+
+// Corners.
+
+// pushed tells the logic when the pointer has been pushed into a corner of the screens.
+func (d *Desk) pushed() {
+	if d.Report == nil || d.lock != nil || d.point.held > 0 {
+		return
+	}
+	on := d.used()
+	if on == nil {
+		return
+	}
+	const near = 2
+	r, x, y := on.area, int(d.point.x), int(d.point.y)
+	name := ""
+	switch {
+	case x <= r.Min.X+near && y >= r.Max.Y-1-near:
+		name, x, y = "Corner bottom-left", r.Min.X-near, r.Max.Y+near
+	case x >= r.Max.X-1-near && y >= r.Max.Y-1-near:
+		name, x, y = "Corner bottom-right", r.Max.X+near, r.Max.Y+near
+	}
+	for _, s := range d.screens { // the corner of a screen beside another is no corner
+		if image.Pt(x, y).In(s.area) {
+			name = ""
+		}
+	}
+	if name != "" && name != d.corner {
+		d.Report(link.Report{Key: name})
+	}
+	d.corner = name
 }

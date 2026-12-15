@@ -206,6 +206,9 @@ func (d *Desk) Apply(a link.Answer) {
 	if a.Scene != nil {
 		d.arrange(a.Scene)
 	}
+	if a.Zoom != "" {
+		d.setZoom(a.Zoom)
+	}
 }
 
 func (d *Desk) window(id uint32) *Window {

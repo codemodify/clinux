@@ -24,6 +24,7 @@ func (l *Layout) press(p link.Press) {
 		l.drag = &drag{id: p.Window, x: p.X, y: p.Y, from: l.rect(w), stuck: !w.loose()}
 	case p.On == "edge" && p.Edge != 0 && !w.Maximized && !w.Fullscreen:
 		from := l.rect(w)
+		w.Fixed = false
 		w.Normal, w.Side = from, 0
 		l.drag = &drag{id: p.Window, edge: p.Edge, x: p.X, y: p.Y, from: from}
 		w.Keep = 0
