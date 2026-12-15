@@ -6,6 +6,10 @@
   scripts/try-vm.py start | stop      the machine keeps its disk in build/try
   scripts/try-vm.py change            build our packages and put them in the running machine
   scripts/try-vm.py shot FILE.png     a picture of its screen
+  scripts/try-vm.py simple            give a machine from `new` the easy login
+
+A machine from `new` gets the easy login at once: the disk password is 1, and the
+account is "user" with the password 1. It is for trying only, never for real use.
 
 `change` lays the new files over /usr as a system extension, which survives restarts
 of the machine. The system below it stays as it was installed. BASELINE is the
@@ -30,6 +34,9 @@ OUT = ROOT / "build/try"
 spec = importlib.util.spec_from_file_location("baseline_qemu", BASELINE / "scripts/qemu-test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
+spec = importlib.util.spec_from_file_location("baseline_settings_e2e", BASELINE / "scripts/qemu-settings-e2e.py")
+tests = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tests)
 
 WINDOW = {
     # With the pointer in the window every key goes to the machine, the Super key too.
@@ -56,6 +63,36 @@ systemd-tmpfiles --create codalinux.conf 2>&1 || true
 pkill -x coda-shell || true
 '''
 
+# Runs in the machine: the desktop test's login becomes the easy one. The old disk
+# password comes on standard input.
+SIMPLE = r'''
+set -e
+old=$(cat)
+for disk in $(blkid -t TYPE=crypto_LUKS -o device); do
+    printf %s "$old" > /run/coda-old; printf 1 > /run/coda-new
+    cryptsetup luksChangeKey --batch-mode --key-file=/run/coda-old $disk /run/coda-new || echo "The disk password of $disk was not changed."
+    rm -f /run/coda-old /run/coda-new
+done
+if id ann >/dev/null 2>&1; then
+    loginctl terminate-user ann 2>/dev/null || true
+    for i in $(seq 20); do pgrep -u ann >/dev/null || break; sleep 0.5; done
+    pkill -9 -u ann || true; sleep 1
+    usermod -l user -d /home/user -m ann
+    groupmod -n user ann
+    sed -i 's/^ann:/user:/' /etc/subuid /etc/subgid
+    if [ -f /var/lib/codalinux-login/last ]; then sed -i 's/\bann\b/user/' /var/lib/codalinux-login/last; fi
+fi
+echo user:1 | chpasswd
+echo "The disk password is 1; the account is user, password 1."
+'''
+
+
+def simplify(vm):
+    code, out, err = vm.execute(["/bin/bash", "-c", SIMPLE], data=tests.PASSWORD.encode())
+    print((out + err).decode(errors="replace").strip())
+    if code:
+        sys.exit(code)
+
 
 if os.environ.get("HIDDEN"):
     WINDOW["display"] = "none"
@@ -71,7 +108,7 @@ def configure(vm, **more):
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "install", "start", "stop", "change", "shot"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("new", "install", "start", "stop", "change", "shot", "simple"):
         sys.exit(__doc__)
     command, vm = sys.argv[1], fixture.VM(OUT)
     if command in ("new", "install"):
@@ -85,7 +122,10 @@ def main():
         runtime = tempfile.mkdtemp(prefix="coda-try-")
         shutil.copyfile(source / "vm.json", OUT / "vm.json")
         configure(vm, runtime=runtime, qga=runtime + "/qga.sock", qmp=runtime + "/qmp.sock", cpus=6)
+        vm = tests.Settings(OUT).vm  # it types the test's disk password once
         vm.start()
+        vm.wait()
+        simplify(vm)
     elif command == "install":
         # create() starts the machine, so give it the window first.
         begin, vm.start = vm.start, lambda iso: (configure(vm), begin(iso=iso))
@@ -94,6 +134,8 @@ def main():
         Path(vm.config()["runtime"]).mkdir(mode=0o700, exist_ok=True)
         configure(vm)
         vm.start()
+    elif command == "simple":
+        simplify(vm)
     elif command == "stop":
         vm.stop()
     elif command == "shot":
