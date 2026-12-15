@@ -46,7 +46,9 @@ the screen is shared or a picture of it is taken, a dark box saying "Private" is
 its place, and the panel shows the app's name, not the window's title. Effects are settings
 of the display (`"effects": {"fade": true, "slide": true, "cube": false, "wobbly": false}`
 through its settings socket; fade and slide are on at first): new windows fade in,
-workspaces slide or turn as the sides of a cube, and a dragged window wobbles.
+workspaces slide or turn as the sides of a cube, and a dragged window wobbles. They are
+set in Settings, on the Look page, which keeps them with the other settings of the
+display (Baseline's system-config).
 `CODA_SLOW=10` shows them ten times slower. Scripts and add-ons work through
 `coda-shell key NAME` (does what a shortcut does, as if it was pressed: `coda-shell key
 Super+t`) and `coda-shell watch` (the state as JSON, one line on each change); a program
