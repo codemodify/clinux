@@ -373,6 +373,15 @@ func (d *display) event(e input.Event) {
 		d.desk.Scroll(e)
 	case input.Gesture:
 		d.desk.Gesture(e)
+	case input.Devices:
+		if e.Tablet.ID != 0 {
+			d.desk.Unplugged(e.Tablet.ID)
+		}
+	case input.Pen:
+		if len(d.screens) > 0 { // a tablet is the main screen
+			x, y := d.screens[0].is.Onto(e.X, e.Y)
+			d.desk.Pen(e, x, y)
+		}
 	case input.Key:
 		if !d.shortcut(e) {
 			d.desk.Key(e.Time, e.Code, e.Pressed)

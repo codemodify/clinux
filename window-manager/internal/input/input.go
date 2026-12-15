@@ -30,6 +30,16 @@ const (
 	Scroll              // X, Y
 	Devices             // a device came or went
 	Gesture             // Gesture, Phase, Fingers; X, Y how far; Scale, Angle of a pinch
+	Pen                 // Pen, Tool, Tablet; X, Y where, from 0 to 1 of the screen
+)
+
+// What a pen did: came near or went (Pressed), touched or left (Pressed), moved, or a
+// button of its own (Code, Pressed).
+const (
+	PenNear = iota
+	PenTip
+	PenMoved
+	PenButton
 )
 
 // Gestures, and their phases.
@@ -62,6 +72,30 @@ type Event struct {
 	Cancelled  bool    // of End: the fingers did something else after all
 	Scale      float64 // of a pinch: how far apart the fingers are, from 1 at the beginning
 	Angle      float64 // of a pinch: degrees turned since the last update
+	Pen        int     // of Pen: PenNear, PenTip, PenMoved or PenButton
+	Tool       Tool
+	Tablet     Tablet
+	Pressure   float64 // from 0 to 1
+	Distance   float64 // from 0 to 1
+	TiltX      float64 // degrees
+	TiltY      float64
+}
+
+// Tool is what touches a tablet: a pen, its eraser, a brush and the like.
+type Tool struct {
+	ID       uintptr // the same for the same tool
+	Type     int     // as tablet-v2 counts: 0x140 a pen, 0x141 an eraser, and so on
+	Serial   uint64
+	Pressure bool
+	Tilt     bool
+	Distance bool
+}
+
+// Tablet is the device it is used on.
+type Tablet struct {
+	ID              uintptr
+	Name            string
+	Vendor, Product uint32
 }
 
 const (
@@ -124,7 +158,14 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_device_config_accel_set_speed", "libinput_device_led_update",
 	"libinput_event_get_gesture_event", "libinput_event_gesture_get_time", "libinput_event_gesture_get_finger_count",
 	"libinput_event_gesture_get_cancelled", "libinput_event_gesture_get_dx", "libinput_event_gesture_get_dy",
-	"libinput_event_gesture_get_scale", "libinput_event_gesture_get_angle_delta"}
+	"libinput_event_gesture_get_scale", "libinput_event_gesture_get_angle_delta",
+	"libinput_event_get_tablet_tool_event", "libinput_event_tablet_tool_get_time", "libinput_event_tablet_tool_get_x_transformed",
+	"libinput_event_tablet_tool_get_y_transformed", "libinput_event_tablet_tool_get_pressure", "libinput_event_tablet_tool_get_distance",
+	"libinput_event_tablet_tool_get_tilt_x", "libinput_event_tablet_tool_get_tilt_y", "libinput_event_tablet_tool_get_proximity_state",
+	"libinput_event_tablet_tool_get_tip_state", "libinput_event_tablet_tool_get_button", "libinput_event_tablet_tool_get_button_state",
+	"libinput_event_tablet_tool_get_tool", "libinput_tablet_tool_get_type", "libinput_tablet_tool_get_serial",
+	"libinput_tablet_tool_has_pressure", "libinput_tablet_tool_has_tilt", "libinput_tablet_tool_has_distance",
+	"libinput_device_get_name", "libinput_device_get_id_vendor", "libinput_device_get_id_product"}
 
 // Open starts reading every device of the seat.
 func Open(s *seat.Seat) (*Input, error) {
@@ -361,14 +402,15 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		in.configure(d)
 		return Event{Kind: Devices}, true
 	case kind == 2:
-		if d := in.call("libinput_event_get_device", e); in.known[d] {
+		d := in.call("libinput_event_get_device", e)
+		if in.known[d] {
 			if in.pad(d) {
 				in.pads.Add(-1)
 			}
 			delete(in.known, d)
 			in.call("libinput_device_unref", d)
 		}
-		return Event{Kind: Devices}, true
+		return Event{Kind: Devices, Tablet: Tablet{ID: d}}, true // Tablet: what went
 	case kind == 300:
 		k := in.call("libinput_event_get_keyboard_event", e)
 		pressed := int32(in.call("libinput_event_keyboard_get_key_state", k)) == 1
@@ -378,6 +420,8 @@ func (in *Input) event(e uintptr) (Event, bool) {
 			Code: uint32(in.call("libinput_event_keyboard_get_key", k)), Pressed: pressed}, pressed && held == 1 || !pressed && held == 0
 	case kind >= 800 && kind <= 807:
 		return in.gesture(e, int(kind-800)), true
+	case kind >= 600 && kind <= 603:
+		return in.pen(e, int(kind-600)), true
 	case kind < 400 || kind > 406:
 		return Event{}, false
 	}
@@ -436,5 +480,37 @@ func (in *Input) gesture(e uintptr, n int) Event {
 			ev.Scale, ev.Angle = in.number("libinput_event_gesture_get_scale", g), in.number("libinput_event_gesture_get_angle_delta", g)
 		}
 	}
+	return ev
+}
+
+// pen reads a tablet's tool; n is libinput's kind: moved, near, tip, button.
+func (in *Input) pen(e uintptr, n int) Event {
+	t := in.call("libinput_event_get_tablet_tool_event", e)
+	ev := Event{Kind: Pen, Time: uint32(in.call("libinput_event_tablet_tool_get_time", t)),
+		Pen: []int{PenMoved, PenNear, PenTip, PenButton}[n]}
+	ev.X = in.number("libinput_event_tablet_tool_get_x_transformed", t, 1)
+	ev.Y = in.number("libinput_event_tablet_tool_get_y_transformed", t, 1)
+	ev.Pressure = in.number("libinput_event_tablet_tool_get_pressure", t)
+	ev.Distance = in.number("libinput_event_tablet_tool_get_distance", t)
+	ev.TiltX = in.number("libinput_event_tablet_tool_get_tilt_x", t)
+	ev.TiltY = in.number("libinput_event_tablet_tool_get_tilt_y", t)
+	switch ev.Pen {
+	case PenNear:
+		ev.Pressed = int32(in.call("libinput_event_tablet_tool_get_proximity_state", t)) == 1
+	case PenTip:
+		ev.Pressed = int32(in.call("libinput_event_tablet_tool_get_tip_state", t)) == 1
+	case PenButton:
+		ev.Code = uint32(in.call("libinput_event_tablet_tool_get_button", t))
+		ev.Pressed = int32(in.call("libinput_event_tablet_tool_get_button_state", t)) == 1
+	}
+	tool := in.call("libinput_event_tablet_tool_get_tool", t)
+	types := []int{0x140, 0x140, 0x141, 0x142, 0x143, 0x144, 0x146, 0x147, 0x140} // libinput's, from 1, as tablet-v2's
+	kind := int(int32(in.call("libinput_tablet_tool_get_type", tool)))
+	ev.Tool = Tool{ID: tool, Type: types[min(max(kind, 0), len(types)-1)], Serial: uint64(in.call("libinput_tablet_tool_get_serial", tool)),
+		Pressure: in.call("libinput_tablet_tool_has_pressure", tool)&1 != 0, Tilt: in.call("libinput_tablet_tool_has_tilt", tool)&1 != 0,
+		Distance: in.call("libinput_tablet_tool_has_distance", tool)&1 != 0}
+	d := in.call("libinput_event_get_device", e)
+	ev.Tablet = Tablet{ID: d, Name: dl.GoString(in.call("libinput_device_get_name", d)),
+		Vendor: uint32(in.call("libinput_device_get_id_vendor", d)), Product: uint32(in.call("libinput_device_get_id_product", d))}
 	return ev
 }

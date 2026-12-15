@@ -70,6 +70,7 @@ type Desk struct {
 	keys    *keyboard
 	point   pointer
 	gesture gestures
+	pen     pens
 	grabs   []*Menu
 	copies  board
 	marks   board
@@ -133,6 +134,7 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("zxdg_output_manager_v1", 3, d.bindPlaces)
 	s.Add("wl_seat", 8, d.bindSeat)
 	s.Add("zwp_pointer_gestures_v1", 3, d.bindGestures)
+	s.Add("zwp_tablet_manager_v2", 1, d.bindTablets)
 	s.Add("xdg_wm_base", 5, d.bindShell)
 	s.Add("wl_data_device_manager", 3, d.bindClipboard)
 	s.Add("zwp_primary_selection_device_manager_v1", 1, d.bindMarks)

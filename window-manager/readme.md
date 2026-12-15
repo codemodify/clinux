@@ -73,10 +73,11 @@ Known, and not solved:
   order without a swap where the watcher takes it. Handing them over in the graphics
   card's memory waits on goframework (R855).
 - One graphics card is used, even where there are two.
-- Drawing tablets do not reach apps as pens yet, and the pointer is drawn into the
-  picture instead of by the screen's own hardware. Touchpad gestures do: pinches and
-  two-finger holds go to the app under the pointer; tried with a touchpad made in a
-  virtual machine, never a real one.
+- The pointer is drawn into the picture instead of by the screen's own hardware.
+- Touchpad gestures and drawing tablets were tried only with devices made in a virtual
+  machine, never real ones. Pinches and holds go to the app under the pointer; a pen goes
+  as a pen, with its pressure and tilt, to an app that knows tablets, and as the mouse
+  to any other.
 - CodaLinux types in English only for now: its package leaves out Fcitx, the input method,
   and text in every language is still shown. With Fcitx installed, Chinese, Korean and
   Russian were proven; Japanese was not.
