@@ -16,6 +16,12 @@ on a real machine, and nothing is pushed.
 1. Screen sharing that never freezes and is light: the freeze after the first picture
    fixed, and pictures no longer copied by the processor. If the fault is in
    xdg-desktop-portal-wlr, our own small portal in Go takes its place.
+   *Where it stands (2026-12-15):* no freeze in Firefox over 3 minutes; the stop was
+   the sandbox, which kept apps from the portal (Baseline b915289). Firefox and Chromium
+   share from their sandboxes with no question asked. Pictures in the display's own
+   colour order are copied without a swap (6c01a2c). Handing pictures over in the
+   graphics card's memory waits on the framework: R855, and R854 for the blur, both
+   after goframework v0.0.7. xdg-desktop-portal-wlr stays: the fault was not there.
 2. The everyday gaps of the window manager: touchpad gestures and drawing tablets,
    screens plugged in and out with mixed scales, drag and drop between apps, old X11
    apps, more than one graphics card.
