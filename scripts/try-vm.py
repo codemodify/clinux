@@ -14,8 +14,10 @@ account is "user" with the password 1. It is for trying only, never for real use
 `change` lays the new files over /usr as a system extension, which survives restarts
 of the machine. The system below it stays as it was installed. BASELINE is the
 baselinelinux folder, by default next to this repository. With HIDDEN=1 the machine
-starts without its window. With SCREENS=2 it has sockets for two screens; the second is
-plugged in with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine.
+starts without its window. Where this machine's QEMU has a 3D card (virtio-vga-gl, with
+virglrenderer) the machine gets one backed by the real card; GL=0 keeps the plain one.
+With SCREENS=2 it has sockets for two screens; the second is plugged in
+with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine.
 """
 from __future__ import annotations
 
@@ -99,7 +101,21 @@ if os.environ.get("HIDDEN"):
     WINDOW["devices"] = WINDOW["devices"][:4]
 
 
-WINDOW["video"] = f"virtio-vga,id=video,max_outputs={int(os.environ.get('SCREENS', 1))},xres=1920,yres=1080"
+def offers(kind, name):
+    """Whether this machine's QEMU has a device or a display of that name."""
+    found = subprocess.run(["qemu-system-x86_64", f"-{kind}", "help"], capture_output=True, text=True).stdout
+    return f'"{name}"' in found or f"\n{name}\n" in found
+
+
+# A 3D card backed by this machine's graphics card, where QEMU has one: the display then
+# paints with the card, as on real hardware. GL=0 keeps the plain one.
+video = "virtio-vga"
+if os.environ.get("GL", "1") != "0" and offers("device", "virtio-vga-gl"):
+    if WINDOW["display"] == "none" and offers("display", "egl-headless"):
+        video, WINDOW["display"] = "virtio-vga-gl", "egl-headless"
+    elif WINDOW["display"] != "none":
+        video, WINDOW["display"] = "virtio-vga-gl", WINDOW["display"] + ",gl=on"
+WINDOW["video"] = f"{video},id=video,max_outputs={int(os.environ.get('SCREENS', 1))},xres=1920,yres=1080"
 
 
 def configure(vm, **more):
