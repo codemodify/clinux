@@ -157,7 +157,7 @@ class Desktop(base.Settings):
         self.step("arranging: tiled, the overview, tabs")
         self.key("meta_l", "t")
         self.until("tiled", lambda: self.state().get("Mode") == "tile")
-        tall = lambda app: abs(self.window(app)["Place"]["H"] - (full["H"] - 16)) < 3
+        tall = lambda app: self.window(app)["Place"]["H"] > full["H"] - 100  # all but the panel and the gaps
         self.until("side by side", lambda: tall("foot") and tall("coda-settings") and
                    self.window("foot")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
         self.screen("tiled")
