@@ -45,10 +45,38 @@ COMMANDER_VERSION="$(for name in "${!commander[@]}"; do
 done | sort | tail -1)"
 export COMMANDER_VERSION
 
+# The other apps of the goframework suite, the default apps, are worked on elsewhere too.
+# Each is built from its commit by its own build-all.sh, and packed from its App Katalog
+# manifest (packaging/suite). The office apps build with office-shared beside them.
+# Move a commit, and test the app again on this desktop.
+declare -A suite=(
+  [comms-chat-lan]=3a231a4 [comms-chat-team]=e0a0a34 [comms-mail]=eaf109c
+  [media-player-image]=f4c8a01 [media-player-music]=7a120c8 [media-player-podcast]=9994862
+  [media-player-video]=fb1e1b4 [office-calculator]=7542f9c [office-documents]=b5b3494
+  [office-present]=5bfb66e [office-sheets]=3aa927c [secretvault]=2ab0fbb
+)
+declare -A libraries=([office-shared]=2c69477)
+export SUITE_SOURCE="$work/suite"
+for name in "${!suite[@]}" "${!libraries[@]}"; do
+  mkdir -p "$SUITE_SOURCE/$name"
+  git -C "$apps/$name" archive "${suite[$name]:-${libraries[$name]}}" | tar -x -C "$SUITE_SOURCE/$name"
+done
+
 for name in codalinux-desktop codalinux-installer commander; do
   mkdir "$work/$name"
   cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
   (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
+    BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+done
+
+for name in "${!suite[@]}"; do
+  python3 "$framework/tools/app-workspace.py" "$SUITE_SOURCE/$name" >/dev/null
+  # A module inside the app (a gui/ with a go.mod of its own) joins its workspace.
+  (cd "$SUITE_SOURCE/$name" && find . -mindepth 2 -name go.mod -not -path './e2e/*' -printf '%h\n' | xargs -r go work use)
+  mkdir "$work/$name"
+  cp "$root/packaging/suite/PKGBUILD" "$work/$name/"
+  app_version="$(git -C "$apps/$name" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "${suite[$name]}")"
+  (cd "$work/$name" && CODA_SOURCE="$root" SUITE_APP="$name" SUITE_VERSION="$app_version" SRCDEST="$build/sources" PKGDEST="$work/out" \
     BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
 done
 

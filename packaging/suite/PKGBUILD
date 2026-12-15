@@ -1,0 +1,25 @@
+# One app of the goframework suite: its programs, menu entries and icon, as its App
+# Katalog manifest (appkatalog-app.json) lists them. Run by scripts/build-packages.sh
+# once for each app, which sets SUITE_APP, SUITE_SOURCE (the committed sources, each app
+# in a folder of its name, with go.work files) and SUITE_VERSION.
+pkgname=${SUITE_APP:?}
+pkgver=${SUITE_VERSION:?}
+pkgrel=1
+pkgdesc="$(python3 -I "$CODA_SOURCE/packaging/suite/manifest.py" summary "$SUITE_SOURCE/$SUITE_APP")"
+arch=(x86_64)
+url=https://github.com/codemodify/$SUITE_APP
+license=(custom)
+options=(!debug !strip)
+depends=($(python3 -I "$CODA_SOURCE/packaging/suite/manifest.py" depends "$SUITE_SOURCE/$SUITE_APP"))
+makedepends=(go)
+
+build() {
+  # The app's own release build, for this machine only.
+  cd "$SUITE_SOURCE/$SUITE_APP"
+  rm -rf dist
+  env GOPROXY=off GOTOOLCHAIN=local PLATFORMS=linux/amd64 VERSION="$pkgver" sh ./build-all.sh
+}
+
+package() {
+  python3 -I "$CODA_SOURCE/packaging/suite/manifest.py" install "$SUITE_SOURCE/$SUITE_APP" "$pkgdir"
+}

@@ -2,7 +2,12 @@
   "format": 1,
   "id": "codalinux",
   "name": "CodaLinux",
-  "packages": ["pipewire-jack", "codalinux-desktop", "commander"],
+  "packages": [
+    "pipewire-jack", "codalinux-desktop", "commander",
+    "comms-mail", "comms-chat-team", "comms-chat-lan", "media-player-music",
+    "media-player-video", "media-player-image", "media-player-podcast", "office-documents",
+    "office-sheets", "office-present", "office-calculator", "secretvault"
+  ],
   "start": "graphical",
   "installer": { "packages": ["codalinux-installer"], "command": "coda-install-session" },
   "disk": { "system_gib": 16 },

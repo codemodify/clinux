@@ -22,6 +22,13 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 
+# The apps of the goframework suite that distro.json installs, and how many windows they
+# have in the menu.
+DEFAULT_APPS = [p for p in json.loads((ROOT / "distro.json").read_text())["packages"]
+                if (ROOT.parent / p / "appkatalog-app.json").is_file() and p != "commander"]
+GUIS = [c["name"] for p in DEFAULT_APPS for c in json.loads((ROOT.parent / p / "appkatalog-app.json").read_text())["commands"]
+        if "menu" in c and not c["menu"].get("terminal")]
+
 MACHINE = {
     "video": "virtio-vga,xres=1920,yres=1080",
     # Fixed slots: the disk must stay where the firmware found it.
@@ -213,6 +220,57 @@ class Desktop(base.Settings):
         assert self.run(f"ls /home/{base.USER}/leaked")[0], "keys reached the desktop while it was locked"
         self.unlock("again")
 
+    def install(self):
+        """The image's own installer window, with keys only, as Baseline's test does with
+        the one in text. Its log tells when it is done."""
+        self.step("install with the installer window")
+        log = "/tmp/coda-install.log"
+        self.until("the installer window", lambda: self.run(f"pgrep -x coda-install && grep -q 'painted by' {log}")[0] == 0, 180)
+        time.sleep(5)
+        self.screen("installer")
+        self.key("tab"), self.key("tab"), self.key("ctrl", "a")  # the time zone
+        self.type("Europe/Lisbon\t")
+        self.key("ctrl", "a")
+        self.type("attic\t" + base.USER + "\t" + base.PASSWORD + "\t" + base.PASSWORD)
+        for _ in range(4):  # the disk, encryption, Quit, Install
+            self.key("tab")
+        self.key("ret")
+        time.sleep(2)
+        self.screen("erase")
+        self.key("ret")  # the safe answer
+        time.sleep(2)
+        assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
+        self.key("ret"), time.sleep(2)
+        self.key("shift", "tab"), self.key("ret")
+        def done():
+            if self.run(f"grep -q 'coda-install: the installation stopped' {log}")[0] == 0:
+                raise RuntimeError("the installation stopped: " + self.guest(f"tail -40 {log}").decode(errors="replace"))
+            return self.run(f"grep -q 'coda-install: installed' {log}")[0] == 0
+        self.until("the installation", done, 900)
+        self.screen("installed")
+        self.vm.stop()
+        self.vm.start()
+        self.vm.wait(420)
+
+    def apps(self):
+        self.step("every default app opens its window, and opens its file types")
+        entries = self.user("grep -l '^Terminal=false' /usr/share/applications/*.desktop | xargs grep -h '^Exec=' | cut -d= -f2 | cut -d' ' -f1")
+        programs = [p for p in entries.split() if p not in ("coda-settings", "commander-gui", "thunar", "foot", "nwg-look")]
+        programs = [p for p in programs if self.run("pacman -Qoq /usr/bin/" + p)[1].decode().strip() in DEFAULT_APPS]
+        assert len(programs) == len(GUIS), f"the default apps' windows: {programs}"
+        for program in programs:
+            before = len(self.state()["Windows"] or [])
+            self.user(f"setsid -f {program} >/tmp/{program}.log 2>&1")
+            self.until(program + "'s window", lambda: len(self.state()["Windows"] or []) > before, 60)
+            time.sleep(2)
+            self.screen("app-" + program)
+            self.user(f"pkill -x {program[:15]}")  # the kernel keeps 15 letters of a name
+            self.until(program + " to close", lambda: len(self.state()["Windows"] or []) == before)
+        for mime, entry in (("image/png", "media-player-image.desktop"), ("audio/mpeg", "media-player-music.desktop"),
+                            ("video/mp4", "media-player-video.desktop"), ("application/vnd.oasis.opendocument.text", "office-documents-gui.desktop")):
+            found = self.user(f"XDG_CURRENT_DESKTOP=CodaLinux xdg-mime query default {mime}").strip()
+            assert found == entry, f"{mime} opens with {found!r}, not {entry}"
+
     def no_crashes(self):
         assert self.run("coredumpctl list --no-legend --no-pager | grep .")[0], self.guest("coredumpctl list --no-pager").decode()
 
@@ -266,7 +324,7 @@ def main():
         test.vm.create(args.iso, "64G", "6G", 4)
         test.vm.wait(300)
     try:
-        for name in ["install", "check", "login", "session", "check", "logout"] if args.only is None else args.only:
+        for name in ["install", "check", "login", "session", "apps", "check", "logout"] if args.only is None else args.only:
             getattr(test, name)()
         print("desktop-test: passed")
     finally:

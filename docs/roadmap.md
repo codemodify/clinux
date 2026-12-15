@@ -32,6 +32,15 @@ on a real machine, and nothing is pushed.
    and two cards of different makers.
 3. Our own apps as the default set: the goframework suite (mail, music, video, images,
    office, calculator, chat, secrets) packaged, sandboxed and installed by default.
+   *Where it stands (2026-12-15):* twelve apps come installed: mail, team chat, LAN
+   chat, music, videos, pictures, podcasts, documents, sheets, presentations, the
+   calculator and secretvault, each built from a tested commit by its own build script,
+   and packed from its App Katalog manifest (`packaging/suite`). Pictures, music, videos
+   and office files open with them. The desktop test installs a machine and opens each
+   one. Not confined yet: Baseline's sandbox installs from Arch's mirrors only, so our
+   packages need our own repository first (B6); confinement comes with B7. App Katalog
+   itself is not among them: its window needs the browser runtime (CEF), and its use is
+   for installing more apps once there are published releases.
 4. A graphical installer on goframework, on the engine of Baseline's installer.
    *Where it stands (2026-12-15):* done. The installer image shows `coda-install` alone
    on our display (`coda-display -alone`); it asks Baseline's questions from the

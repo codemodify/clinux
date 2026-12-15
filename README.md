@@ -16,7 +16,7 @@ install it on a disk whose contents matter.
 | `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
 | `installer/` | The installer window. The installer image shows it alone on our own display; Baseline's installer does the work |
-| `packaging/` | The packages `codalinux-desktop`, `codalinux-installer` (on the installer image only) and `commander`, the file manager |
+| `packaging/` | The packages `codalinux-desktop`, `codalinux-installer` (on the installer image only) and `commander`, the file manager; `suite/` packs every other default app from its App Katalog manifest |
 | `branding/` | The wallpaper |
 | `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
@@ -34,8 +34,19 @@ cd ../baselinelinux
 scripts/build-iso.sh --distro ../codalinux/distro.json --packages ../codalinux/build/packages
 ```
 
-The desktop and Commander also need goframework and Commander beside it; the
-top of `scripts/build-packages.sh` says where they are expected.
+The desktop and its apps also need goframework, Commander and the other apps of the
+goframework suite beside it; `scripts/build-packages.sh` names them, and the commit of
+each that was tested on this desktop.
+
+## The default apps
+
+Mail, team chat, LAN chat, music, videos, pictures, podcasts, documents, sheets,
+presentations, the calculator and secretvault come installed: the goframework suite, each
+built from its own commit with its own build script. Their menu entries, icons and file
+types come from each app's App Katalog manifest; the desktop opens pictures, music,
+videos and office files with them. They are not confined yet: Baseline's sandbox takes
+its packages from Arch's mirrors, and ours have no place there until our own package
+repository (roadmap B6) and confinement in real launches (B7).
 
 ## Test and try
 

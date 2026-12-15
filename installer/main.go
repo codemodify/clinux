@@ -38,6 +38,7 @@ func run() error {
 	}
 	w := newWindow(app.Post, distro, install.Live{SetKeyboard: install.Graphical})
 	w.quit = win.Close
+	w.log = func(s string) { os.Stderr.WriteString(s) }
 	win.SetMaximized(true) // it is alone on the screen
 	win.SetContent(w.root)
 	w.start()

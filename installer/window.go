@@ -27,13 +27,14 @@ type window struct {
 	entries []*entry
 	choices install.Choices
 	busy    bool // installing: nothing may stop it
+	log     func(string)
 }
 
 // Rows wider than this are hard to follow from their name to their field.
 const pageWidth = 760
 
 func newWindow(post func(func()), d install.Distro, m install.Machine) *window {
-	w := &window{post: post, quit: func() {}, distro: d, machine: m}
+	w := &window{post: post, quit: func() {}, distro: d, machine: m, log: func(string) {}}
 	w.page = widgets.NewColumn().WithGap(18).WithPadding(32, 28, 32, 16).WithAlign(layout.AlignStretch)
 	scroll := widgets.NewScrollView(widgets.NewColumn(widgets.NewWidthBoxShare(pageWidth, 1, w.page)).WithAlign(layout.AlignCenter))
 	w.buttons = widgets.NewRow().WithGap(12).WithPadding(32, 12, 32, 20).WithAlign(layout.AlignCenter)
@@ -200,15 +201,20 @@ func (w *window) install(v settings.Values) {
 	w.setButtons(waiting)
 	p := &progress{text: text}
 	go func() {
-		err := w.machine.Install(context.Background(), v, func(s string) { w.post(func() { p.add(s) }) })
+		err := w.machine.Install(context.Background(), v, func(s string) {
+			w.log(s) // the session's log has it too, for whoever looks from elsewhere
+			w.post(func() { p.add(s) })
+		})
 		w.post(func() {
 			w.busy = false
 			if err != nil {
+				w.log("coda-install: the installation stopped: " + err.Error() + "\n")
 				w.title.SetText("The installation stopped")
 				w.help.SetText("The messages below say why. Nothing starts from the disk yet; you can try again.")
 				w.setButtons(widgets.NewButton("Quit", w.leave), widgets.NewButton("Try again", w.start))
 				return
 			}
+			w.log("coda-install: installed\n")
 			w.title.SetText("Installed")
 			w.help.SetText(w.distro.Name + " is installed. Remove the installer medium when the machine restarts, then log in as " + v["user"] + ".")
 			restart := widgets.NewButton("Restart now", func() {

@@ -57,6 +57,11 @@ package() {
   install -Dm644 -t "$share/codalinux" "$here/look.json" "$here/portal.conf"
   install -Dm644 "$here/codalinux.gschema.override" "$share/glib-2.0/schemas/90_codalinux.gschema.override"
   install -Dm644 -t "$share/applications" "$here/coda-settings.desktop"
+  # The default apps open the file types they say they open (packaging/suite).
+  if [[ -n "${SUITE_SOURCE:-}" ]]; then
+    python3 -I "$from/packaging/suite/manifest.py" defaults "$SUITE_SOURCE"/* \
+      >"$share/applications/codalinux-mimeapps.list"
+  fi
 
   # The login screen, started by graphical.target, and the lock screen.
   install -Dm644 -t "$lib/codalinux/greeter" "$here/greetd.toml"
