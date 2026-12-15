@@ -51,6 +51,7 @@ type Window struct {
 	Place      link.Rect
 	Minimized  bool `json:",omitempty"`
 	Active     bool `json:",omitempty"`
+	Private    bool `json:",omitempty"` // its title is not shown while the screen is shared
 }
 
 // Saved says where a picture of the screen is, or why there is none.

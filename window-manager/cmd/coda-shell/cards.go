@@ -188,7 +188,7 @@ func (s *shell) stillOpen(what string, do func()) *card {
 			list.Add(muted(fmt.Sprintf("and %d more", len(s.state.Windows)-i)))
 			break
 		}
-		l := label(w.Title)
+		l := label(s.title(w))
 		l.Truncate = widgets.TruncateEnd
 		list.Add(l)
 	}

@@ -426,3 +426,20 @@ func TestWatch(t *testing.T) {
 		t.Fatal("the watcher heard nothing")
 	}
 }
+
+func TestPrivateTitles(t *testing.T) {
+	d := begin(t)
+	st := d.s.state
+	st.Windows = append([]talk.Window(nil), st.Windows...)
+	st.Windows[1].Private = true
+	d.s.hear(talk.News{State: &st}) // the screen is filmed
+	mail := d.s.panels["A"].tasks[2]
+	if strings.Contains(mail.text+mail.tip, "Inbox") || mail.text != "Mail" {
+		t.Errorf("while the screen is shared: %q", mail.text)
+	}
+	st.Films = 0
+	d.s.hear(talk.News{State: &st})
+	if mail.text != "Inbox" {
+		t.Errorf("not shared: %q", mail.text)
+	}
+}

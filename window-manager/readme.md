@@ -43,7 +43,7 @@ made larger around the pointer, and the bottom corners show all windows or the d
 
 Step 8: a window can be kept private (Super+Alt+P, or `"Private": true` in a rule). When
 the screen is shared or a picture of it is taken, a dark box saying "Private" is shown in
-its place. The panel still shows its title, though. Effects are settings
+its place, and the panel shows the app's name, not the window's title. Effects are settings
 of the display (`"effects": {"fade": true, "slide": true, "cube": false, "wobbly": false}`
 through its settings socket; fade and slide are on at first): new windows fade in,
 workspaces slide or turn as the sides of a cube, and a dragged window wobbles.

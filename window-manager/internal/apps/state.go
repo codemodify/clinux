@@ -23,7 +23,7 @@ func (d *Desk) State() say.State {
 			continue
 		}
 		s.Windows = append(s.Windows, say.Window{ID: w.id, App: w.App, Title: w.Title, Space: at.Space, Screen: at.Screen,
-			Place: link.From(w.frame()), Minimized: at.Minimized, Active: w.active})
+			Place: link.From(w.frame()), Minimized: at.Minimized, Active: w.active, Private: w.private})
 	}
 	return s
 }

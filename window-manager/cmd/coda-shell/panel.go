@@ -277,7 +277,7 @@ func (p *panel) windows() {
 			p.bar.tasks.Add(t)
 			changed = true
 		}
-		name := w.Title
+		name := s.title(w)
 		app := s.appOf(w.App)
 		if name == "" && app != nil {
 			name = app.Name
@@ -468,3 +468,12 @@ func (b *bar) Paint(ctx *paint2d.Context) {
 }
 
 func (b *bar) MousePress(e widget.MouseEvent) bool { return e.Button == platform.ButtonLeft }
+
+// title is what is shown of a window's title: nothing of a private window while the screen
+// is filmed, so that the app's name stands in for it.
+func (s *shell) title(w talk.Window) string {
+	if w.Private && s.state.Films > 0 {
+		return ""
+	}
+	return w.Title
+}
