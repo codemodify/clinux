@@ -65,12 +65,13 @@ Known, and not solved:
 - **Sharing** asks nobody: any program may see the screens and the windows (the owner's
   choice, docs/design-choice-log.md 22), directly through the capture protocols or through
   `xdg-desktop-portal-wlr`, which gets the screen with the pointer, or the window in use
-  where only a window is wanted. With GStreamer as the one that
-  watches, about one start in three stops after the first picture: that program and
-  GStreamer lose one of the two buffers they share when GStreamer pauses right after it
-  has begun. Our pictures are delivered. To be looked at again with a browser in a call,
-  when sandboxed apps can ask the portal.
-- Pictures for sharing are copied by the processor.
+  where only a window is wanted. Firefox and Chromium share from their sandboxes (tried for
+  minutes, no stop). With GStreamer as the one that watches, about one start in three
+  stops after the first picture: that program and GStreamer lose one of the two buffers
+  they share when GStreamer pauses right after it has begun. Our pictures are delivered.
+- Pictures for sharing are painted again and copied by the processor, in red-green-blue
+  order without a swap where the watcher takes it. Handing them over in the graphics
+  card's memory waits on goframework (R855).
 - One graphics card is used, even where there are two.
 - Touchpad gestures and drawing tablets do not reach apps yet, and the pointer is drawn
   into the picture instead of by the screen's own hardware.
