@@ -38,7 +38,9 @@ Known, and not solved:
 - One graphics card is used, even where there are two.
 - Touchpad gestures and drawing tablets do not reach apps yet, and the pointer is drawn
   into the picture instead of by the screen's own hardware.
-- Japanese is not proven; Chinese, Korean and Russian are.
+- CodaLinux types in English only for now: its package leaves out Fcitx, the input method,
+  and text in every language is still shown. With Fcitx installed, Chinese, Korean and
+  Russian were proven; Japanese was not.
 
 ## Using it
 

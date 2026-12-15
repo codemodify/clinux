@@ -4,8 +4,8 @@
 #   scripts/build-packages.sh [VERSION]
 #   ../baselinelinux/scripts/build-iso.sh --distro distro.json --packages build/packages
 #
-# Runs as an ordinary user on an up-to-date Arch system: the title bar plugin is built
-# against the Hyprland installed here. Output: build/packages, or CODA_PACKAGES.
+# Runs as an ordinary user on an up-to-date Arch system. Output: build/packages, or
+# CODA_PACKAGES.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version="${1:-0.1.$(git -C "$root" rev-list --count HEAD)}"
@@ -14,10 +14,11 @@ build="$root/build"
 packages="${CODA_PACKAGES:-$build/packages}"
 mkdir -p "$build/sources" "$packages"
 
-# The settings window builds against the local goframework and Baseline until they are published.
+# The desktop builds against the local goframework and Baseline until they are published.
 framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
 rm -f "$root/settings/go.work"  # it may name another copy of Baseline
 python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
+python3 "$framework/tools/app-workspace.py" "$root/window-manager" >/dev/null
 (cd "$root/settings" && go work use "$(realpath "${BASELINE:-$root/../baselinelinux}")/system-config")
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"

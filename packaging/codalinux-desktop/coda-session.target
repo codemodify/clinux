@@ -1,0 +1,7 @@
+# A person's own programs that start with the desktop: ~/.config/autostart.
+[Unit]
+Description=The CodaLinux desktop
+BindsTo=graphical-session.target
+Wants=xdg-desktop-autostart.target
+Before=xdg-desktop-autostart.target
+After=graphical-session-pre.target

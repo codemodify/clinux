@@ -1,0 +1,6 @@
+#!/bin/sh
+# coda-display runs this once it is ready for apps. Services may only start now, as they
+# must find the desktop. The last one asks for a password when a program wants more rights.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+systemctl --user start pipewire pipewire-pulse wireplumber coda-session.target
+exec /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1

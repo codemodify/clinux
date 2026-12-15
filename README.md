@@ -13,11 +13,11 @@ install it on a disk whose contents matter.
 | Folder | Contents |
 |---|---|
 | `distro.json` | What makes this CodaLinux: its name, its packages, its disk sizes |
-| `desktop/` | The window manager's settings, the panel, the lock screen, see [its readme](desktop/README.md) |
+| `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
 | `packaging/` | The packages `codalinux-desktop` and `commander`, the file manager |
 | `branding/` | The wallpaper |
-| `docs/window-manager.md` | The plan for our own window manager, which will replace Hyprland |
+| `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
 
 Installing, updating, sandboxes and the settings themselves are Baseline's. A setting that
@@ -33,7 +33,7 @@ cd ../baselinelinux
 scripts/build-iso.sh --distro ../codalinux/distro.json --packages ../codalinux/build/packages
 ```
 
-The settings window and Commander also need goframework and Commander beside it; the
+The desktop and Commander also need goframework and Commander beside it; the
 top of `scripts/build-packages.sh` says where they are expected.
 
 ## Test and try

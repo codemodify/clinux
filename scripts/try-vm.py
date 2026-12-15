@@ -52,7 +52,8 @@ systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
 if glib-compile-schemas --targetdir=$tree/usr/share/glib-2.0/schemas /usr/share/glib-2.0/schemas; then systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1; fi
 systemctl enable systemd-sysext.service 2>&1
 systemctl daemon-reload
-pkill -x gjs || true
+systemd-tmpfiles --create codalinux.conf 2>&1 || true
+pkill -x coda-shell || true
 '''
 
 
@@ -61,7 +62,7 @@ if os.environ.get("HIDDEN"):
     WINDOW["devices"] = WINDOW["devices"][:4]
 
 
-WINDOW["video"] = f"virtio-vga,id=video,max_outputs={int(os.environ.get('SCREENS', 1))}"
+WINDOW["video"] = f"virtio-vga,id=video,max_outputs={int(os.environ.get('SCREENS', 1))},xres=1920,yres=1080"
 
 
 def configure(vm, **more):

@@ -1,6 +1,7 @@
-# The CodaLinux desktop: Hyprland's settings, the panel, the login screen and the
-# tools they call. Run by scripts/build-packages.sh, which sets CODA_SOURCE and
-# CODA_VERSION and prepares settings/go.work. Everything lives in /usr, which is read-only on a running system.
+# The CodaLinux desktop: the window manager with its panel, lock and login screen, the
+# settings window, and the programs they need. Run by scripts/build-packages.sh, which sets
+# CODA_SOURCE and CODA_VERSION and prepares the go.work files. Everything lives in /usr,
+# which is read-only on a running system.
 pkgname=codalinux-desktop
 pkgver=${CODA_VERSION:?}
 pkgrel=1
@@ -10,153 +11,69 @@ url=https://github.com/codemodify/codalinux
 license=(custom)
 options=(!debug)
 
-# The panel is written with AGS and the Astal libraries, which Arch does not package.
-_astal=ae8dc0acc66932171ec70d347a8cab9310ce74e4
-_ags=bbee2f18939f1ec7ff720e717cf305e73635628f
-# The plugin that draws title bars on floating windows. It only loads in the Hyprland
-# version it was built for: take the commit from commit_pins in that repository's hyprpm.toml.
-_plugins=2e03a09a92ba8b0adcd2840a69d84ffc2174b886
-_hyprland=0.57
-
-source=(
-  "astal-$_astal.tar.gz::https://github.com/Aylur/astal/archive/$_astal.tar.gz"
-  "ags-$_ags.tar.gz::https://github.com/Aylur/ags/archive/$_ags.tar.gz"
-  "plugins-$_plugins.tar.gz::https://github.com/hyprwm/hyprland-plugins/archive/$_plugins.tar.gz"
-  "gnim-1.9.1.tgz::https://registry.npmjs.org/gnim/-/gnim-1.9.1.tgz"
-)
-noextract=(gnim-1.9.1.tgz)
-sha256sums=(
-  a5ea9a71819cc3113fad47756b753b8db25d11ad22eaca1d53088ea619058925
-  1a1d19ed34534fdb4147db120875893b831dc5ad7bac68030edfa007421ded9a
-  360069ec11915f186c05741b90c81ed9b9c8d5dc38b77e392c8a2c1eb24ec724
-  fb8afbe9619c33f80bc4773cff16a15a81fb2c7cb9eb4ab6d371604be57b4099
-)
-
-makedepends=(blueprint-compiler dart-sass glib2-devel go gobject-introspection meson ninja vala wayland-protocols)
+makedepends=(go)
 
 depends=(
+  # What coda-display is built on
+  libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session
-  hyprland hyprlock hypridle hyprpaper swaybg xorg-xwayland
-  xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  greetd xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
   xdg-user-dirs xdg-utils qt5-wayland qt6-wayland polkit-gnome
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
-  # Login screen
-  greetd greetd-regreet cage
-  # Panel
-  gjs glib2 gtk4 gtk4-layer-shell json-glib upower wireplumber bluez
+  # Letters of every language, to show them (typing is in English for now)
+  adobe-source-han-sans-otc-fonts
+  # What the panel shows and changes
+  bluez wireplumber libpulse playerctl brightnessctl
   # Programs the desktop opens
   foot nwg-look system-config commander
   # Opens the folders other programs hand over, which commander does not take yet
   thunar tumbler gvfs
-  wl-clipboard cliphist playerctl brightnessctl libnotify
+  wl-clipboard libnotify
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
   dconf gsettings-desktop-schemas
-  adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji otf-font-awesome
+  adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
 )
 
-# Each library is needed to build the next one, so it is also installed to a stage
-# folder whose pkg-config files point there.
-_library() {
-  local from="$1"; shift
-  local out="$srcdir/build/${from//\//-}"
-  meson setup "$out" "$srcdir/astal-$_astal/lib/$from" --prefix=/usr --libdir=lib --buildtype=release \
-    --wrap-mode=nodownload "$@"
-  meson compile -C "$out" -j "${CODA_JOBS:-4}"
-  DESTDIR="$srcdir/out" meson install -C "$out" --no-rebuild
-  DESTDIR="$srcdir/stage" meson install -C "$out" --no-rebuild
-  sed -i "s|^prefix=/usr$|prefix=$srcdir/stage/usr|" "$srcdir/stage/usr/lib/pkgconfig"/*.pc
-}
-
 build() {
-  local stage="$srcdir/stage/usr"
-  rm -rf "$srcdir/build" "$srcdir/out" "$srcdir/stage"
-  mkdir -p "$srcdir/tools"
-  # valac does not look in the stage folder by itself.
-  cat >"$srcdir/tools/valac" <<EOF
-#!/bin/sh
-exec /usr/bin/valac --vapidir="$stage/share/vala/vapi" --girdir="$stage/share/gir-1.0" "\$@"
-EOF
-  chmod +x "$srcdir/tools/valac"
-  export PATH="$srcdir/tools:$PATH"
-  export PKG_CONFIG_PATH="$stage/lib/pkgconfig" LD_LIBRARY_PATH="$stage/lib" LIBRARY_PATH="$stage/lib"
-  export GI_TYPELIB_PATH="$stage/lib/girepository-1.0" XDG_DATA_DIRS="$stage/share:/usr/share" C_INCLUDE_PATH="$stage/include"
-  mkdir -p "$stage/share/vala/vapi" "$stage/share/gir-1.0"
-
-  _library astal/io
-  _library astal/gtk4
-  _library apps -Dcli=false
-  _library hyprland -Dcli=false
-  _library notifd -Dcli=false
-  _library bluetooth
-  _library wireplumber
-  _library battery -Dcli=false
-
-  # The panel becomes one JavaScript file, so AGS itself is not part of the system.
-  local ags="$srcdir/ags-$_ags"
-  mkdir -p "$ags/node_modules/gnim"
-  tar xzf "$srcdir/gnim-1.9.1.tgz" -C "$ags/node_modules/gnim" --strip-components=1
-  (cd "$ags/cli" && GOWORK=off GOFLAGS='-mod=readonly -trimpath' CGO_ENABLED=0 go build \
-    -ldflags "-X main.agsJsPackage=$ags -X main.gjs=/usr/bin/gjs -X main.bash=/usr/bin/bash -X main.gtk4LayerShell=/usr/lib/libgtk4-layer-shell.so" \
-    -o "$srcdir/tools/ags" .)
-  rm -rf "$srcdir/panel"
-  cp -r "$CODA_SOURCE/desktop/ags" "$srcdir/panel"
-  "$srcdir/tools/ags" bundle --gtk 4 "$srcdir/panel/app.tsx" "$srcdir/coda-panel"
-
-  (cd "$CODA_SOURCE/settings" && GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0 \
-    go build -ldflags='-s -w' -o "$srcdir/coda-settings" .)
-
-  local version; version="$(pkg-config --modversion hyprland)"
-  if [[ "$version" != "$_hyprland".* ]]; then
-    echo "Hyprland is $version, and the title bar plugin is pinned for $_hyprland. Update _plugins and _hyprland." >&2
-    return 1
-  fi
-  make -C "$srcdir/hyprland-plugins-$_plugins/hyprbars" all
+  export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
+  local program
+  for program in coda-display coda-windows coda-shell coda-lock; do
+    (cd "$CODA_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
+  done
+  (cd "$CODA_SOURCE/settings" && go build -ldflags='-s -w' -o "$srcdir/coda-settings" .)
 }
 
 package() {
   local from="$CODA_SOURCE" here="$CODA_SOURCE/packaging/codalinux-desktop"
-  cp -r "$srcdir/out/usr" "$pkgdir/"
-  # Only needed to build against the libraries.
-  rm -rf "$pkgdir/usr/include" "$pkgdir/usr/lib/pkgconfig" "$pkgdir/usr/share"/{gir-1.0,vala}
+  local share="$pkgdir/usr/share" lib="$pkgdir/usr/lib"
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/coda-session" "$srcdir"/coda-{display,windows,shell,lock,settings}
+  install -Dm755 -t "$lib/codalinux" "$here/coda-begin"
+  install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/codalinux/default.png"
+  install -Dm644 -t "$share/codalinux" "$here/look.json" "$here/portal.conf"
+  install -Dm644 "$here/codalinux.gschema.override" "$share/glib-2.0/schemas/90_codalinux.gschema.override"
+  install -Dm644 -t "$share/applications" "$here/coda-settings.desktop"
 
-  install -Dm755 "$srcdir/coda-panel" "$pkgdir/usr/lib/codalinux/coda-panel"
-  install -Dm755 "$srcdir/hyprland-plugins-$_plugins/hyprbars/hyprbars.so" "$pkgdir/usr/lib/codalinux/hyprbars.so"
-  install -Dm755 -t "$pkgdir/usr/bin" "$here"/bin/* "$from"/scripts/coda-hypr-ws "$srcdir/coda-settings"
-  install -Dm644 -t "$pkgdir/usr/share/codalinux/hypr" "$from"/desktop/hypr/{hyprland.lua,hypridle.conf,hyprlock.conf,hyprpaper.conf}
-  install -Dm644 "$from/desktop/share/input-help.txt" "$pkgdir/usr/share/codalinux/input-help.txt"
-  install -Dm644 "$from/branding/wallpapers/default.png" "$pkgdir/usr/share/backgrounds/codalinux/default.png"
-  install -Dm644 "$here/look.json" "$pkgdir/usr/share/codalinux/look.json"
-  install -Dm644 "$here/codalinux.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/90_codalinux.gschema.override"
-  install -Dm644 "$here/coda-settings.desktop" "$pkgdir/usr/share/applications/coda-settings.desktop"
+  # The login screen, started by graphical.target, and the lock screen.
+  install -Dm644 -t "$lib/codalinux/greeter" "$here/greetd.toml"
+  install -Dm644 -t "$lib/systemd/system" "$here/codalinux-login.service"
+  install -d "$lib/systemd/system/graphical.target.wants"
+  ln -s ../codalinux-login.service "$lib/systemd/system/graphical.target.wants/codalinux-login.service"
+  install -Dm644 "$here/coda-lock.pam" "$lib/pam.d/coda-lock"
+  install -Dm644 "$here/tmpfiles.conf" "$lib/tmpfiles.d/codalinux.conf"
 
-  # The login screen, started by graphical.target.
-  install -Dm644 -t "$pkgdir/usr/lib/codalinux/greeter" "$here/greetd.toml" "$here/regreet.toml"
-  local sessions="$pkgdir/usr/lib/codalinux/greeter/wayland-sessions" hidden
-  install -Dm644 "$here/codalinux.desktop" "$sessions/codalinux.desktop"
-  for hidden in hyprland hyprland-uwsm; do
-    printf '[Desktop Entry]\nType=Application\nHidden=true\n' >"$sessions/$hidden.desktop"
-  done
-  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$here/codalinux-login.service"
-  install -d "$pkgdir/usr/lib/systemd/system/graphical.target.wants"
-  ln -s ../codalinux-login.service "$pkgdir/usr/lib/systemd/system/graphical.target.wants/codalinux-login.service"
-
-  # A keyboard layout set in system-config reaches the running desktop.
-  local user="$pkgdir/usr/lib/systemd/user"
-  install -Dm644 -t "$user" "$here"/coda-keyboard.{path,service}
-  install -d "$user/default.target.wants"
-  ln -s ../coda-keyboard.path "$user/default.target.wants/coda-keyboard.path"
-  install -Dm755 "$here/coda-idle" "$pkgdir/usr/lib/codalinux/coda-idle"
-  install -Dm644 "$here/hypridle.conf" "$user/hypridle.service.d/codalinux.conf"
+  install -Dm644 -t "$lib/systemd/user" "$here/coda-session.target"
+  install -Dm644 -t "$share/xdg-desktop-portal" "$here/codalinux-portals.conf"
+  install -Dm644 "$here/portal-wlr.conf" "$lib/systemd/user/xdg-desktop-portal-wlr.service.d/codalinux.conf"
 
   # The print service starts with the first print.
-  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
-  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
+  install -d "$lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$lib/systemd/system/sockets.target.wants/cups.socket"
 
   # An update whose desktop does not start is refused.
-  install -Dm755 "$here/50-codalinux-desktop" "$pkgdir/usr/lib/baseline/health.d/50-codalinux-desktop"
+  install -Dm755 "$here/50-codalinux-desktop" "$lib/baseline/health.d/50-codalinux-desktop"
 }

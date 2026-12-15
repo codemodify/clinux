@@ -1,11 +1,11 @@
 #!/bin/sh
-# The CodaLinux session. A person's own ~/.config/hypr/hyprland.lua replaces the
-# supplied settings; it can begin with dofile("/usr/share/codalinux/hypr/hyprland.lua").
-export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
-systemd-detect-virt --quiet --vm && export CODA_VM=1
-config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
-[ -f "$config" ] || config=/usr/share/codalinux/hypr/hyprland.lua
+# The CodaLinux session: coda-display, until the person logs out.
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=CodaLinux XDG_SESSION_DESKTOP=CodaLinux
 # The look of goframework's programs, until the person chooses another.
 look="${XDG_CONFIG_HOME:-$HOME/.config}/goframework-desktop-ui/look.json"
 [ -e "$look" ] || install -D -m 600 /usr/share/codalinux/look.json "$look"
-exec systemd-cat --identifier=coda-session start-hyprland -- --config "$config"
+cd || exit
+systemd-cat --identifier=coda-session coda-display /usr/lib/codalinux/coda-begin
+ended=$?
+systemctl --user stop coda-session.target
+exit $ended

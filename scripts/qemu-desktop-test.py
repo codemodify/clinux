@@ -2,7 +2,7 @@
 """Install CodaLinux in disposable QEMU, log in on its login screen and use the desktop.
 
 Keys are pressed on the virtual machine's keyboard, and what happened is read from
-Hyprland. Screenshots go to the output folder. BASELINE is the baselinelinux folder,
+the panel. Screenshots go to the output folder. BASELINE is the baselinelinux folder,
 by default next to this repository.
 """
 from __future__ import annotations
@@ -22,6 +22,14 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
 
+MACHINE = {
+    "video": "virtio-vga,xres=1920,yres=1080",
+    # Fixed slots: the disk must stay where the firmware found it.
+    "devices": ["-device", "virtio-keyboard-pci,addr=0x10", "-audiodev", "none,id=sound",
+                "-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"],
+}
+
+
 class Desktop(base.Settings):
     def step(self, text):
         print("desktop-test:", text, flush=True)
@@ -38,105 +46,127 @@ class Desktop(base.Settings):
             if time.monotonic() > deadline:
                 self.screen("missing")
                 raise AssertionError(what + " did not happen: " + self.guest(
-                    "journalctl -b --no-pager -n 60 -t coda-session -t greetd -u codalinux-login").decode(errors="replace"))
+                    "journalctl -b --no-pager -n 60 -t coda-session -t coda-login -t greetd -u codalinux-login").decode(errors="replace"))
             time.sleep(0.5)
 
     def user(self, script):
         """Run a command inside the person's desktop session."""
-        return self.guest(f"""p=$(pgrep -n -x -u {base.USER} Hyprland) || exit 9
-            r=/run/user/$(id -u {base.USER}); w=$(basename $(ls $r/wayland-?)); s=$(ls $r/hypr | head -1)
+        return self.guest(f"""pgrep -x -u {base.USER} coda-shell >/dev/null || exit 9
+            r=/run/user/$(id -u {base.USER}); w=$(basename $(ls -d $r/wayland-? | head -1))
             exec runuser -u {base.USER} -- env HOME=/home/{base.USER} XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
-            HYPRLAND_INSTANCE_SIGNATURE=$s DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {shlex.quote(script)}""").decode()
+            DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {shlex.quote(script)}""").decode()
 
-    def hypr(self, what):
-        return json.loads(self.user("hyprctl -j " + what))
+    def state(self):
+        """What the panel knows: the screens, the windows, the card that is open."""
+        return json.loads(self.user("coda-shell state"))
 
-    def window(self, name):
-        return next((c for c in self.hypr("clients") if c["class"] == name and c["mapped"]), None)
+    def window(self, app):
+        return next((w for w in self.state()["Windows"] or [] if w["App"] == app), None)
 
-    def layers(self):
-        return {l["namespace"] for screen in self.hypr("layers").values() for level in screen["levels"].values() for l in level}
+    def card(self, name, *keys):
+        self.key(*keys)
+        self.until("the card " + name, lambda: self.state()["Open"] == name)
+        time.sleep(1)
+        self.screen(name)
+
+    def closed(self):
+        self.until("closing the card", lambda: not self.state()["Open"])
+
+    def running(self, name, who=None):
+        return self.run(f"pgrep -x {'-u ' + who if who else ''} {name}")[1].strip()
 
     def login(self):
         self.step("log in on the login screen")
-        self.until("the login screen", lambda: self.guest("pgrep -x regreet"), 90)
-        time.sleep(5)
-        self.screen("login")
-        # The password field works once greetd has begun to check this person.
-        workers = lambda: len(self.guest("pgrep -x greetd").split())
-        before = workers()
-        for _ in range(6):  # a slow screen may not take keys yet
-            self.key("ret")
-            deadline = time.monotonic() + 5
-            while workers() <= before and time.monotonic() < deadline:
-                time.sleep(0.5)
-            if workers() > before:
-                break
-        self.until("the question for the password", lambda: workers() > before)
+        self.until("the login screen", lambda: self.running("coda-lock", "greeter"), 90)
         time.sleep(3)
+        self.screen("login")
+        self.type("wrong\n")
+        time.sleep(5)
+        self.screen("login-wrong")
+        assert not self.running("coda-shell"), "a wrong password was enough"
         self.type(base.PASSWORD + "\n")
-        self.until("the session", lambda: self.hypr("monitors"), 60)
-        self.until("the panel", lambda: "coda-bar" in self.layers(), 60)
+        self.until("the session", lambda: self.state()["Panels"], 60)
         time.sleep(3)
         self.screen("desktop")
 
     def session(self):
         self.step("the session is complete and has no errors")
-        errors = self.user("hyprctl configerrors").strip()
-        assert errors in ("", "no errors"), errors
-        assert "hyprbars" in self.user("hyprctl plugin list"), "the title bar plugin is not loaded"
-        for name in ("swaybg", "hypridle", "wireplumber", "pipewire-pulse", "polkit-gnome-au"):
+        for name in ("wireplumber", "pipewire-pulse", "polkit-gnome-au", "xdg-desktop-por"):
             self.until(name, lambda: self.guest(f"pgrep -u {base.USER} {name}"))
         assert self.user("systemctl --user --failed --plain --no-legend") == ""
         self.same("systemctl --failed --plain --no-legend", "")
         self.same("systemctl is-active getty@tty1", "active")
         assert "baseline-" not in self.user("gio mount -l"), "the file manager offers the system's own partitions"
+        self.until("sound", lambda: self.state()["Machine"]["Sound"])
+        assert self.state()["Machine"]["Net"] == "wired"
 
         self.step("terminal, launcher, settings and files")
         self.key("meta_l", "ret")
         self.until("the terminal", lambda: self.window("foot"))
         self.type("touch typed\n")
         self.until("typing in the terminal", lambda: self.guest(f"ls /home/{base.USER}/typed"))
-        before = self.layers()
-        self.key("meta_l", "spc")
-        self.until("the launcher", lambda: self.layers() - before)
-        time.sleep(2)
-        self.screen("launcher")
+        self.card("launcher", "meta_l")
         self.type("settings")
         time.sleep(1)
+        self.screen("launcher-typed")
         self.key("ret")
         self.until("settings", lambda: self.window("coda-settings"))
+        self.closed()
         time.sleep(3)
         self.screen("settings")
         self.key("meta_l", "e")
         self.until("the file manager", lambda: self.window("commander"))
-        before = self.layers()
-        self.key("meta_l", "comma")
-        self.until("the control center", lambda: self.layers() - before)
-        time.sleep(5)
-        self.screen("control-center")
-        self.key("meta_l", "comma")
-        self.until("closing the control center", lambda: self.layers() == before)
+        assert len(self.state()["Windows"]) == 3
 
-        self.step("windows stack with title bars, and tile again")
-        self.key("meta_l", "t")
-        self.until("stacking", lambda: all(c["floating"] for c in self.hypr("clients")))
-        time.sleep(2)
-        self.screen("stacked")
-        bar = self.hypr("monitors")[0]["reserved"][1]
-        for c in self.hypr("clients"):
-            assert c["at"][0] >= 0 and c["at"][1] - 28 >= bar, f"{c['class']} is off the screen or under the panel: {c['at']}"
-        self.key("meta_l", "t")
-        self.until("tiling", lambda: not any(c["floating"] for c in self.hypr("clients")))
+        self.step("what the panel opens")
+        for name, key in (("quick", "a"), ("keys", "slash"), ("leave", "esc")):
+            self.card(name, "meta_l", key)
+            self.key("esc")
+            self.closed()
+        self.user("notify-send -a Test 'A notification' 'with a text'")
+        self.until("a notification", lambda: self.state()["Notifications"])
+        time.sleep(1)
+        self.screen("notification")
+        self.user("printf 'copied text' | wl-copy >/dev/null 2>&1")
+        self.card("clipboard", "meta_l", "v")
+        self.key("esc")
+        self.closed()
+        pictures = f"ls /home/{base.USER}/Pictures/Screenshots | wc -l"
+        self.key("print")
+        self.until("a picture of the screen", lambda: self.guest(pictures).split()[0] == b"1")
+        self.key("alt", "print")
+        self.until("a picture of a window", lambda: self.guest(pictures).split()[0] == b"2")
+        self.key("volumedown")
+        self.until("the volume", lambda: self.state()["Machine"]["Volume"] < 100)
+
+        self.step("windows: halves, minimized, workspaces, closing")
+        full = self.state()["Screens"][0]["Area"]
+        self.key("meta_l", "left")
+        self.until("the left half", lambda: abs(self.window("commander")["Place"]["W"] - full["W"] // 2) < 3)
+        assert self.window("commander")["Place"]["Y"] >= 36, "a window is under the panel"
+        self.screen("half")
+        self.key("meta_l", "shift", "3")
+        self.until("sending a window away", lambda: self.window("commander")["Space"] == 3)
+        self.key("meta_l", "3")
+        self.until("following it", lambda: self.state()["Space"] == 3)
         self.key("meta_l", "q")
-        self.until("closing a window", lambda: len(self.hypr("clients")) == 2)
+        self.until("closing a window", lambda: not self.window("commander"))
+        self.key("meta_l", "1")
+        self.until("going back", lambda: self.state()["Space"] == 1)
+
+        self.step("the panel and the window logic are killed, and no app closes")
+        for name in ("coda-shell", "coda-windows"):
+            first = self.running(name)
+            self.guest("pkill -9 -x " + name)
+            self.until("a new " + name, lambda: self.running(name) not in ("", first))
+            self.until("the same windows", lambda: self.window("foot") and self.window("coda-settings") and self.state()["Panels"])
+        self.no_crashes()
 
         self.step("lock and unlock")
-        self.no_crashes()
-        lock = lambda: self.guest("pgrep -x hyprlock").strip()
+        lock = lambda: self.running("coda-lock", base.USER)
         self.key("meta_l", "l")
         self.until("the lock screen", lock)
-        time.sleep(5)
+        time.sleep(3)
         self.screen("locked")
         self.unlock("unlocked")
         self.no_crashes()
@@ -144,10 +174,10 @@ class Desktop(base.Settings):
         self.step("a lock that crashes is replaced, and the screen stays locked")
         self.key("meta_l", "l")
         first = self.until("the lock screen", lock)
-        time.sleep(5)
-        self.guest("pkill -SEGV -x hyprlock")
-        self.until("a new lock", lambda: lock() != first)
-        time.sleep(5)
+        time.sleep(3)
+        self.guest("pkill -9 -x coda-lock")
+        self.until("a new lock", lambda: lock() not in ("", first))
+        time.sleep(3)
         self.type("touch leaked\n")  # a wrong password, never a command
         time.sleep(8)
         assert self.run(f"ls /home/{base.USER}/leaked")[0], "keys reached the desktop while it was locked"
@@ -157,12 +187,28 @@ class Desktop(base.Settings):
         assert self.run("coredumpctl list --no-legend --no-pager | grep .")[0], self.guest("coredumpctl list --no-pager").decode()
 
     def unlock(self, name):
-        # A crashed lock is gone too: only typing in the terminal proves that it opened.
         self.type(base.PASSWORD + "\n")
-        self.until("unlocking", lambda: self.run("pgrep -x hyprlock")[0] == 1)
-        self.user("hyprctl dispatch 'hl.dsp.focus({ window = \"class:foot\" })'")
+        self.until("unlocking", lambda: not self.running("coda-lock", base.USER))
+        # Only typing in the terminal proves that it opened.
+        for _ in range(4):
+            if (self.window("foot") or {}).get("Active"):
+                break
+            self.key("alt", "tab")
+            time.sleep(1)
         self.type("touch " + name + "\n")
         self.until("typing after unlocking", lambda: self.guest(f"ls /home/{base.USER}/{name}"))
+
+    def logout(self):
+        self.step("log out, and the login screen is back")
+        self.key("meta_l", "esc")
+        self.until("the card leave", lambda: self.state()["Open"] == "leave")
+        for name in ("tab", "tab", "ret"):  # Lock, Sleep, Log out
+            time.sleep(0.5)
+            self.key(name)
+        self.until("the login screen", lambda: self.running("coda-lock", "greeter"), 60)
+        assert not self.running("coda-display", base.USER), "the desktop goes on after logging out"
+        time.sleep(3)
+        self.screen("login-again")
 
     def check(self):
         self.step("the check that every update must pass")
@@ -177,9 +223,19 @@ def main():
     args = parser.parse_args()
     test = Desktop(args.out, ROOT / "distro.json")
     if args.only is None:
+        # A sound card that nobody hears, a full size screen, and a keyboard as on USB: the
+        # older kind sends Alt+Print in a way that the kernel keeps to itself.
+        begin = test.vm.start
+
+        def start(iso=False):
+            path = test.vm.out / "vm.json"
+            path.write_text(json.dumps(json.loads(path.read_text()) | MACHINE, indent=2) + "\n")
+            begin(iso=iso)
+
+        test.vm.start = start
         test.vm.create(args.iso, "64G", "6G", 4)
         test.vm.wait(300)
-    for name in ["install", "check", "login", "session"] if args.only is None else args.only:
+    for name in ["install", "check", "login", "session", "check", "logout"] if args.only is None else args.only:
         getattr(test, name)()
     print("desktop-test: passed")
     if args.only is None:

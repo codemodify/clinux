@@ -1,7 +1,7 @@
 [terminal]
 vt = 7
 
-# The first folder offers the CodaLinux session and hides the ones Hyprland brings.
+# Our own login screen: the display with nothing on it but the question who you are.
 [default_session]
-command = "env XDG_DATA_DIRS=/usr/lib/codalinux/greeter:/usr/share dbus-run-session cage -s -mlast -d -- regreet --config /usr/lib/codalinux/greeter/regreet.toml"
+command = "systemd-cat --identifier=coda-login coda-display -login"
 user = "greeter"
