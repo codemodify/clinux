@@ -87,6 +87,7 @@ type Layout struct {
 	line     []uint32       // the order of the tiles and of the strip
 	scroll   map[string]int // how far each strip is moved along
 	overview bool
+	piled    bool   // the overview shows the windows one behind the other
 	seen     int    // the window chosen in the overview
 	search   string // typed in the overview
 
@@ -585,7 +586,7 @@ func (l *Layout) scene() *link.Scene {
 	}
 	s.Mode = l.modes[l.space]
 	if l.overview {
-		s.Overview = &link.Overview{Cells: l.cells(), Search: l.search}
+		s.Overview = &link.Overview{Cells: l.cells(), Search: l.search, Depth: l.piled}
 		l.seen = min(max(l.seen, 0), max(len(s.Overview.Cells)-1, 0))
 		s.Overview.At = l.seen
 	}

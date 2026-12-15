@@ -103,7 +103,7 @@ var shortcuts = []struct {
 	{"Apps", [][2]string{{"Super", "Find and start an app"}, {"Super+Return", "Terminal"}, {"Super+E", "Files"}, {"Super+F", "Firefox"}, {"Super+,", "Settings"}}},
 	{"Windows", [][2]string{{"Alt+Tab", "The window used before"}, {"Super+Q", "Close"}, {"Super+Left, Right", "Half of the screen"},
 		{"Super+Up, Down", "As large as it gets, and back"}, {"Super+F11", "Without anything else"}, {"Super+drag", "Move; with the right button: size"}}},
-	{"Arranging", [][2]string{{"Super+T", "Stacked, tiled, strip or stages"}, {"Super+W", "All windows side by side"},
+	{"Arranging", [][2]string{{"Super+T", "Stacked, tiled, strip or stages"}, {"Super+W", "All windows side by side"}, {"Super+Shift+W", "One behind the other"},
 		{"Super+Arrows", "When tiled: the next window"}, {"Super+Ctrl+Arrows", "When tiled: change places"}, {"Super+R", "Wider or narrower"},
 		{"Super+Shift+T", "Out of the tiles, and back"}, {"Ctrl+drag", "Into a third of the screen"}, {"Super+G", "A tab of the window before"},
 		{"Super+Shift+G", "Out of the tabs"}, {"Super+[ and ]", "The tab before or after"}, {"Super+P", "On every workspace"},

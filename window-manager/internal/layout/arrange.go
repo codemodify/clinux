@@ -605,6 +605,10 @@ func (l *Layout) cells() []link.Cell {
 		if len(ws) == 0 {
 			continue
 		}
+		if l.piled {
+			out = append(out, l.inDepth(s, ws, len(out))...)
+			continue
+		}
 		slices.SortStableFunc(ws, func(a, b *window) int {
 			ra, rb := l.rect(a), l.rect(b)
 			return cmp.Compare(ra.X+ra.W/2, rb.X+rb.W/2)
@@ -631,11 +635,45 @@ func (l *Layout) cells() []link.Cell {
 	return out
 }
 
+// inDepth places the windows of a screen one behind the other, in the order they are
+// stacked. The window chosen in the overview is in front; those after it go further back, up
+// and to the right, each smaller than the one before, and those before it come after them.
+// first is the number of the first of them among all cells.
+func (l *Layout) inDepth(s link.Screen, ws []*window, first int) []link.Cell {
+	slices.Reverse(ws) // l.order is from the bottom up
+	n, chosen := len(ws), 0
+	if l.seen >= first && l.seen < first+len(ws) {
+		chosen = l.seen - first
+	}
+	a := s.Area
+	room := link.Rect{X: a.X + a.W/16, Y: a.Y + a.H*38/100, W: a.W / 2, H: a.H * 48 / 100}
+	step := min(.12, .4/float64(max(n-1, 1))) // so that the last one is still on the screen
+	out := make([]link.Cell, n)
+	for i, w := range ws {
+		back := float64((i - chosen + n) % n)
+		// All as high as each other, so that each one shows above the one before it.
+		r := l.rect(w)
+		k := math.Pow(.85, back)
+		fit := min(float64(room.H)/float64(max(r.H, 1)), float64(room.W)*1.3/float64(max(r.W, 1))) * k
+		cw, ch := int(float64(r.W)*fit), int(float64(r.H)*fit)
+		left := room.X + int(float64(a.W)*step*back)
+		bottom := room.Y + room.H - int(float64(a.H)*step*.8*back)
+		out[i] = link.Cell{ID: w.is.ID, Rect: link.Rect{X: left, Y: bottom - ch, W: cw, H: ch}}
+	}
+	return out
+}
+
 // toggleOverview shows the overview, beginning with the window that has the keyboard, or
 // hides it.
-func (l *Layout) toggleOverview() {
-	l.overview, l.choice, l.drag, l.search = !l.overview, nil, nil, ""
+func (l *Layout) toggleOverview() { l.showAll(false) }
+
+// toggleDepth shows the overview with the windows one behind the other, or hides it.
+func (l *Layout) toggleDepth() { l.showAll(true) }
+
+func (l *Layout) showAll(piled bool) {
+	l.overview, l.choice, l.drag, l.search, l.piled = !l.overview, nil, nil, "", piled
 	if !l.overview {
+		l.piled = false
 		return
 	}
 	l.seen = 0
@@ -653,6 +691,10 @@ func (l *Layout) inOverview(name string) bool {
 	cells := l.cells()
 	move := func(dx, dy int) {
 		if l.seen >= len(cells) {
+			return
+		}
+		if l.piled { // further back, or nearer
+			l.seen = (l.seen + dx + dy + len(cells)) % len(cells)
 			return
 		}
 		list := make([]link.Rect, len(cells))

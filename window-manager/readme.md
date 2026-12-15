@@ -50,7 +50,8 @@ workspaces slide or turn as the sides of a cube, and a dragged window wobbles.
 `CODA_SLOW=10` shows them ten times slower. Scripts and add-ons work through
 `coda-shell key NAME` (does what a shortcut does, as if it was pressed: `coda-shell key
 Super+t`) and `coda-shell watch` (the state as JSON, one line on each change); a program
-in `~/.config/autostart` starts with the session.
+in `~/.config/autostart` starts with the session. Super+Shift+W shows the windows of the
+workspace one behind the other, the next one coming to the front with each Tab.
 
 Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
 with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
@@ -108,6 +109,7 @@ Known, and not solved:
 | Find a window | Super+W, then type a part of its name |
 | All windows, the desktop | Push the pointer into the bottom left or bottom right corner |
 | Keep the window private when the screen is shared, and not | Super+Alt+P |
+| The windows one behind the other; Tab or the arrows bring the next to the front | Super+Shift+W |
 
 ## Folders
 

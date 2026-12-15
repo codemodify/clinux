@@ -234,3 +234,35 @@ func TestArrangementAgain(t *testing.T) {
 	check(t, "windows", s.Windows, before.Windows)
 	check(t, "mode", s.Mode, before.Mode)
 }
+
+// Windows in depth: the one chosen in front, the others behind it, higher up and smaller.
+func TestDepth(t *testing.T) {
+	l := begin()
+	l.opened(1, 0)
+	l.opened(2, 0)
+	l.opened(3, 0)
+	s := l.keys("Super+Shift+w")
+	o := s.Overview
+	if o == nil || !o.Depth || len(o.Cells) != 3 {
+		t.Fatalf("in depth: %+v", o)
+	}
+	check(t, "the one in use in front", o.Cells[o.At].ID, uint32(3))
+	front := o.Cells[o.At].Rect
+	for i, c := range o.Cells {
+		if c.X < 0 || c.Y < 0 || c.X+c.W > 1000 || c.Y+c.H > 800 {
+			t.Errorf("cell out of the screen: %v", c)
+		}
+		if i != o.At && (c.Y+c.H >= front.Y+front.H || c.W >= front.W) {
+			t.Errorf("%v is not behind %v", c, front)
+		}
+	}
+	s = l.keys("Tab")
+	check(t, "the next comes to the front", s.Overview.Cells[s.Overview.At].ID, uint32(2))
+	check(t, "and is the largest", s.Overview.Cells[s.Overview.At].W > s.Overview.Cells[0].W, true)
+	s = l.keys("Left", "Left")
+	check(t, "around", s.Overview.Cells[s.Overview.At].ID, uint32(1))
+	s = l.keys("Return")
+	check(t, "chosen", s.Focus, uint32(1))
+	s = l.keys("Super+w")
+	check(t, "the other overview is side by side", s.Overview.Depth, false)
+}

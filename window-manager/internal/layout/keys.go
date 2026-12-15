@@ -77,6 +77,7 @@ var actions = map[string]func(*Layout, *link.Answer){
 	"Super+Shift+t":         func(l *Layout, _ *link.Answer) { l.float() },
 	"Super+r":               func(l *Layout, _ *link.Answer) { l.wider() },
 	"Super+w":               func(l *Layout, _ *link.Answer) { l.toggleOverview() },
+	"Super+Shift+w":         func(l *Layout, _ *link.Answer) { l.toggleDepth() },
 	"Super+g":               func(l *Layout, _ *link.Answer) { l.join() },
 	"Super+Shift+g":         func(l *Layout, _ *link.Answer) { l.leaveTabs() },
 	"Super+bracketright":    func(l *Layout, _ *link.Answer) { l.flip(1) },

@@ -2,6 +2,7 @@ package apps
 
 import (
 	"image"
+	"slices"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	paint2d "goframework.io/graphics-paint2d"
@@ -12,6 +13,7 @@ type overview struct {
 	cells  []overviewCell
 	at     int
 	search string
+	piled  bool // one behind the other: a cell further back is higher up
 }
 
 type overviewCell struct {
@@ -22,7 +24,7 @@ type overviewCell struct {
 func (d *Desk) setOverview(to *link.Overview) {
 	var now *overview
 	if to != nil {
-		now = &overview{at: -1, search: to.Search}
+		now = &overview{at: -1, search: to.Search, piled: to.Depth}
 		for i, c := range to.Cells {
 			if w := d.window(c.ID); w != nil {
 				if i == to.At {
@@ -45,7 +47,7 @@ func (d *Desk) setOverview(to *link.Overview) {
 
 // pickOverview chooses the window at a point, or leaves the overview where there is none.
 func (d *Desk) pickOverview(p image.Point) {
-	for _, c := range d.overview.cells {
+	for _, c := range d.overview.frontFirst() {
 		if p.In(c.area.Inset(-8)) {
 			d.Report(link.Report{Pick: c.window.id})
 			return
@@ -71,6 +73,10 @@ func (d *Desk) drawOverview(c *paint2d.Context, on *Screen, area image.Rectangle
 		}
 	}
 	d.text(c, words, float32(on.area.Min.X)+float32(on.area.Dx())/2, float32(on.area.Min.Y)+60, float32(on.area.Dx()-80), tone)
+	if o.piled {
+		d.drawPile(c, on)
+		return
+	}
 	for i, cell := range o.cells {
 		r := cell.area
 		if !area.Overlaps(r.Inset(-shadowSize - shadowDrop - wordsHeight)) {
@@ -91,6 +97,52 @@ func (d *Desk) drawOverview(c *paint2d.Context, on *Screen, area image.Rectangle
 			ink2 = ink
 		}
 		d.text(c, name(cell.window), float32(r.Min.X)+float32(r.Dx())/2, float32(r.Max.Y)+wordsHeight/2+4, float32(max(r.Dx(), 160)), ink2)
+	}
+}
+
+// frontFirst is the cells from the one in front to the one at the back.
+func (o *overview) frontFirst() []overviewCell {
+	cells := slices.Clone(o.cells)
+	if o.piled {
+		slices.SortStableFunc(cells, func(a, b overviewCell) int { return b.area.Max.Y - a.area.Max.Y })
+	}
+	return cells
+}
+
+// drawPile draws the windows one behind the other, each turned a little, the ones further
+// back darker. Only the one in front is named.
+func (d *Desk) drawPile(c *paint2d.Context, on *Screen) {
+	o := d.overview
+	cells := o.frontFirst()
+	slices.Reverse(cells)
+	for i, cell := range cells {
+		r := cell.area
+		if !on.area.Overlaps(r) {
+			continue
+		}
+		if cell.window.surface != nil {
+			r = fitted(cell.window.geometry.Size(), r)
+		}
+		back := len(cells) - 1 - i
+		front := o.at >= 0 && cell.window == o.cells[o.at].window
+		// Turned: the right side a little higher, as if it stood at an angle to the eye.
+		c.Save()
+		left := float32(r.Min.X)
+		c.Transform(paint2d.Matrix{A: .96, B: -.07, D: 1, E: left - .96*left, F: .07 * left})
+		d.drawShadow(c, r, front)
+		d.drawThumb(c, cell.window, r, 8)
+		if dark := min(.14*float32(back), .6); dark > 0 && !front {
+			c.DrawRoundRect(box(r), 8, 8, paint2d.Fill(paint2d.RGBA(.02, .03, .04, dark)))
+		}
+		if front {
+			line := accent
+			line.A = .95
+			c.DrawRoundRect(box(r.Inset(-4)), 12, 12, paint2d.StrokePaint(line, 3))
+		}
+		c.Restore()
+		if front {
+			d.text(c, name(cell.window), float32(r.Min.X)+float32(r.Dx())/2, float32(r.Max.Y)+wordsHeight/2+14, float32(max(r.Dx(), 160)), ink)
+		}
 	}
 }
 

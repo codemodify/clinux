@@ -126,6 +126,9 @@ type Overview struct {
 	Cells  []Cell
 	At     int
 	Search string `json:",omitempty"` // what was typed, to find windows by
+	// Depth shows the windows one behind the other, the one at At in front and those after
+	// it further back; Cells are where each is drawn.
+	Depth bool `json:",omitempty"`
 }
 
 type Cell struct {
