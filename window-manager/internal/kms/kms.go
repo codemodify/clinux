@@ -554,13 +554,14 @@ func (s *Screen) Dark() error {
 
 // Flip says that a screen now shows the last picture given to it.
 type Flip struct {
+	card   *Card
 	Screen uint64
 	// Micros is when, on the clock that never jumps.
 	Micros int64
 }
 
 // Is reports whether the flip was this screen's.
-func (f Flip) Is(s *Screen) bool { return f.Screen == s.number }
+func (f Flip) Is(s *Screen) bool { return f.card == s.card && f.Screen == s.number }
 
 // Flips reads what has happened; it waits until something has.
 func (c *Card) Flips() ([]Flip, error) {
@@ -569,8 +570,15 @@ func (c *Card) Flips() ([]Flip, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseFlips(buffer[:n]), nil
+	flips := parseFlips(buffer[:n])
+	for i := range flips {
+		flips[i].card = c
+	}
+	return flips, nil
 }
+
+// Card is the card the screen is on.
+func (s *Screen) Card() *Card { return s.card }
 
 func parseFlips(b []byte) []Flip {
 	var out []Flip

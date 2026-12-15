@@ -17,7 +17,9 @@ baselinelinux folder, by default next to this repository. With HIDDEN=1 the mach
 starts without its window. Where this machine's QEMU has a 3D card (virtio-vga-gl, with
 virglrenderer) the machine gets one backed by the real card; GL=0 keeps the plain one.
 With SCREENS=2 it has sockets for two screens; the second is plugged in
-with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine.
+with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine. With CARDS=2
+it has a second, plain graphics card (bochs-display, no 3D) with a screen of its own
+(1280x800).
 """
 from __future__ import annotations
 
@@ -116,6 +118,8 @@ if os.environ.get("GL", "1") != "0" and offers("device", "virtio-vga-gl"):
     elif WINDOW["display"] != "none":
         video, WINDOW["display"] = "virtio-vga-gl", WINDOW["display"] + ",gl=on"
 WINDOW["video"] = f"{video},id=video,max_outputs={int(os.environ.get('SCREENS', 1))},xres=1920,yres=1080"
+if os.environ.get("CARDS", "1") == "2":
+    WINDOW["devices"] = WINDOW["devices"] + ["-device", "bochs-display,id=video2,xres=1280,yres=800,addr=0x13"]
 
 
 def configure(vm, **more):

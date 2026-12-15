@@ -27,6 +27,7 @@ func (c *fakeCard) Try(b *paint2d.FrameBuffer) error {
 }
 func (c *fakeCard) Draw(*paint2d.Context, *paint2d.FrameBuffer, paint2d.Rect, paint2d.Rect) {}
 func (c *fakeCard) Drop(b *paint2d.FrameBuffer)                                             { delete(c.kept, b.ID) }
+func (c *fakeCard) Changed(b *paint2d.FrameBuffer)                                          {}
 
 func (a *app) card(t testing.TB) *wayland.ZwpLinuxDmabufV1 {
 	card := &wayland.ZwpLinuxDmabufV1{}

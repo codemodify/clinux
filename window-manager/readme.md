@@ -72,7 +72,11 @@ Known, and not solved:
 - Pictures for sharing are painted again and copied by the processor, in red-green-blue
   order without a swap where the watcher takes it. Handing them over in the graphics
   card's memory waits on goframework (R855).
-- One graphics card is used, even where there are two.
+- Every graphics card with a screen is used, each painting its own screens; one that can
+  draw is the main one, which apps draw for. Tried in a virtual machine with a 3D card
+  and a plain one beside it. Where another card cannot read an app's picture from the
+  main card's memory, the main card reads it back for it: written for two real cards of
+  different makers, and not tried yet.
 - The pointer is drawn into the picture instead of by the screen's own hardware.
 - Touchpad gestures and drawing tablets were tried only with devices made in a virtual
   machine, never real ones. Pinches and holds go to the app under the pointer; a pen goes

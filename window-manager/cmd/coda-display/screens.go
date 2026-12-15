@@ -20,9 +20,18 @@ import (
 	gles "goframework.io/graphics-paint2d-gpu-gles"
 )
 
-// openCard uses the first graphics card that has a screen connected, or else the first.
+// openCard uses the first graphics card that has a screen connected, or else the first;
+// a card that can draw comes before one that only shows (it paints films, and apps draw
+// for it).
 func (d *display) openCard() error {
 	paths, _ := filepath.Glob("/dev/dri/card*")
+	draws := func(path string) int {
+		if found, _ := filepath.Glob("/sys/class/drm/" + filepath.Base(path) + "/device/drm/renderD*"); len(found) > 0 {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(paths, func(a, b string) int { return draws(a) - draws(b) })
 	reason := errors.New("this machine has no graphics card")
 	spare := ""
 	try := func(path string, dark bool) bool {
@@ -52,6 +61,7 @@ func (d *display) openCard() error {
 	}
 	for _, path := range paths {
 		if try(path, false) {
+			d.openOthers(paths, path)
 			return nil
 		}
 	}
@@ -59,6 +69,64 @@ func (d *display) openCard() error {
 		return nil
 	}
 	return reason
+}
+
+// openOthers takes every other card that has a screen connected: each paints its own.
+func (d *display) openOthers(paths []string, main string) {
+	for _, path := range paths {
+		if path == main {
+			continue
+		}
+		file, _, err := d.seat.Take(path)
+		if err != nil {
+			log.Printf("%s: %v", path, err)
+			continue
+		}
+		card, err := kms.Open(file)
+		if err == nil {
+			var found []*kms.Screen
+			if found, err = card.Screens(nil); err == nil && len(found) > 0 {
+				log.Printf("%s has screens too", path)
+				d.others = append(d.others, card)
+				continue
+			}
+		}
+		if err != nil {
+			log.Printf("%s: %v", path, err)
+		}
+		file.Close()
+		major, minor, _ := seat.Number(path)
+		d.seat.Return(major, minor)
+	}
+}
+
+// allScreens looks for the screens of every card. Those of another card that are named as
+// one of the main card's are told apart by the card's number.
+func (d *display) allScreens(before []*kms.Screen) ([]*kms.Screen, error) {
+	var all []*kms.Screen
+	for i, card := range append([]*kms.Card{d.card}, d.others...) {
+		var mine []*kms.Screen
+		for _, s := range before {
+			if s.Card() == card {
+				mine = append(mine, s)
+			}
+		}
+		now, err := card.Screens(mine)
+		if err != nil && i == 0 {
+			return nil, err
+		}
+		if err != nil {
+			log.Printf("look for the screens of card %d: %v", i+1, err)
+			now = mine // as they were
+		}
+		for _, s := range now {
+			if i > 0 && !strings.HasSuffix(s.Name, fmt.Sprintf("-card%d", i+1)) && slices.ContainsFunc(all, func(o *kms.Screen) bool { return o.Name == s.Name }) {
+				s.Name = fmt.Sprintf("%s-card%d", s.Name, i+1)
+			}
+		}
+		all = append(all, now...)
+	}
+	return all, nil
 }
 
 // setup looks which screens are connected, and sets them up as their owner wants.
@@ -72,7 +140,7 @@ func (d *display) setup() {
 	for _, s := range d.connected {
 		before = append(before, s)
 	}
-	now, err := d.card.Screens(before)
+	now, err := d.allScreens(before)
 	if err != nil {
 		log.Printf("look for screens: %v", err)
 		return
@@ -125,7 +193,7 @@ func (d *display) setup() {
 				continue
 			}
 			k.Use(modes(k)[c.Mode])
-			s, err := newScreen(d.card, k)
+			s, err := newScreen(k.Card(), k)
 			if err != nil {
 				log.Print(err)
 				d.refuse(k)

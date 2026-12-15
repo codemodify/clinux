@@ -33,7 +33,8 @@ import (
 
 type display struct {
 	seat   *seat.Seat
-	card   *kms.Card
+	card   *kms.Card   // the main one: it paints films, and takes apps' pictures
+	others []*kms.Card // more cards with screens, each painting its own
 	major  uint32
 	minor  uint32
 	input  *input.Input
@@ -143,16 +144,22 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 	}
 
 	flips, broken := make(chan []kms.Flip, 4), make(chan error, 1)
-	go func() {
-		for {
-			f, err := d.card.Flips()
-			if err != nil {
-				broken <- err
-				return
+	for _, card := range append([]*kms.Card{d.card}, d.others...) {
+		go func() {
+			for {
+				f, err := card.Flips()
+				if err != nil && card != d.card {
+					log.Printf("a graphics card is gone: %v", err) // its screens go dark
+					return
+				}
+				if err != nil {
+					broken <- err
+					return
+				}
+				flips <- f
 			}
-			flips <- f
-		}
-	}()
+		}()
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 

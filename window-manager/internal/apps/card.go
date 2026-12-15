@@ -22,6 +22,8 @@ type Card interface {
 	Draw(c *paint2d.Context, b *paint2d.FrameBuffer, part, to paint2d.Rect)
 	// Drop says that a picture is not needed any more.
 	Drop(b *paint2d.FrameBuffer)
+	// Changed says the app has drawn the picture anew.
+	Changed(b *paint2d.FrameBuffer)
 }
 
 // What zwp_linux_buffer_params_v1's error event can say.
@@ -243,6 +245,9 @@ func (s *Surface) show(b *buffer) {
 	}
 	if s.shared = b; b != nil {
 		s.image = nil
+		if s.desk.card != nil {
+			s.desk.card.Changed(b.shared)
+		}
 	}
 }
 

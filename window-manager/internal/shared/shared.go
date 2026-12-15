@@ -19,10 +19,18 @@ type Card struct {
 	first    *gles.Device
 	formats  []paint2d.FrameFormat
 	textures map[*paint2d.FrameBuffer]map[*gles.Device]*texture
+	// copies are pictures read back by the first card, for painters that cannot read the
+	// memory themselves: another card, or the processor.
+	copies map[*paint2d.FrameBuffer]*copied
 
 	createImage, destroyImage, imageTarget   uintptr
 	genTextures, bindTexture, deleteTextures uintptr
 	texParameter, getError, getEGLError      uintptr
+}
+
+type copied struct {
+	img   *paint2d.Image
+	stale bool
 }
 
 type texture struct {
@@ -69,7 +77,7 @@ func New(d *gles.Device, node uint64) (*Card, error) {
 	if find == 0 {
 		return nil, fmt.Errorf("libEGL has no eglGetProcAddress")
 	}
-	c := &Card{node: node, first: d, textures: map[*paint2d.FrameBuffer]map[*gles.Device]*texture{}}
+	c := &Card{node: node, first: d, textures: map[*paint2d.FrameBuffer]map[*gles.Device]*texture{}, copies: map[*paint2d.FrameBuffer]*copied{}}
 	var queryString, queryFormats, queryModifiers uintptr
 	for name, fn := range map[string]*uintptr{
 		"eglQueryString": &queryString, "eglGetError": &c.getEGLError,
@@ -148,22 +156,68 @@ func (c *Card) Try(b *paint2d.FrameBuffer) error {
 }
 
 func (c *Card) Draw(to *paint2d.Context, b *paint2d.FrameBuffer, part, area paint2d.Rect) {
-	d, ok := to.Device().(*gles.Device)
-	if !ok || c.textures[b] == nil {
+	if c.textures[b] == nil {
 		return
 	}
-	t := c.textures[b][d]
-	if t == nil {
-		var err error
-		if t, err = c.load(d, b); err != nil {
-			log.Printf("a picture of an app: %v", err)
-			t = &texture{}
+	if d, ok := to.Device().(*gles.Device); ok {
+		t := c.textures[b][d]
+		if t == nil {
+			var err error
+			if t, err = c.load(d, b); err != nil {
+				log.Printf("a picture of an app, read back by the first card instead: %v", err)
+				t = &texture{}
+			}
+			c.textures[b][d] = t
 		}
-		c.textures[b][d] = t
+		if t.foreign != nil {
+			to.DrawForeign(t.foreign, part, area)
+			return
+		}
 	}
-	if t.foreign != nil {
-		to.DrawForeign(t.foreign, part, area)
+	if img := c.copy(b); img != nil {
+		to.DrawImageRect(img, part, area)
 	}
+}
+
+// Changed says the app has drawn the picture anew.
+func (c *Card) Changed(b *paint2d.FrameBuffer) {
+	if cp := c.copies[b]; cp != nil {
+		cp.stale = true
+	}
+}
+
+// copy is the picture in ordinary memory, read by the first card when it has changed.
+func (c *Card) copy(b *paint2d.FrameBuffer) *paint2d.Image {
+	cp := c.copies[b]
+	if cp == nil {
+		cp = &copied{stale: true}
+		c.copies[b] = cp
+	}
+	if !cp.stale {
+		return cp.img
+	}
+	t := c.textures[b][c.first]
+	if t == nil || t.foreign == nil {
+		return nil
+	}
+	if err := c.first.Resize(b.Width, b.Height); err != nil {
+		log.Printf("read a picture of an app: %v", err)
+		return nil
+	}
+	if err := c.first.BeginFrame(); err != nil {
+		log.Printf("read a picture of an app: %v", err)
+		return nil
+	}
+	whole := paint2d.XYWH(0, 0, float32(b.Width), float32(b.Height))
+	ctx := paint2d.NewContextDevice(c.first)
+	ctx.Clear(paint2d.RGBA(0, 0, 0, 0))
+	ctx.DrawForeign(t.foreign, whole, whole)
+	if err := c.first.EndFrame(); err != nil {
+		log.Printf("read a picture of an app: %v", err)
+		return nil
+	}
+	cp.img, cp.stale = c.first.Image(), false
+	return cp.img
 }
 
 func (c *Card) Drop(b *paint2d.FrameBuffer) {
@@ -177,6 +231,7 @@ func (c *Card) Drop(b *paint2d.FrameBuffer) {
 		}
 	}
 	delete(c.textures, b)
+	delete(c.copies, b)
 }
 
 // load makes a texture that reads the picture's memory.
