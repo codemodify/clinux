@@ -73,8 +73,10 @@ Known, and not solved:
   order without a swap where the watcher takes it. Handing them over in the graphics
   card's memory waits on goframework (R855).
 - One graphics card is used, even where there are two.
-- Touchpad gestures and drawing tablets do not reach apps yet, and the pointer is drawn
-  into the picture instead of by the screen's own hardware.
+- Drawing tablets do not reach apps as pens yet, and the pointer is drawn into the
+  picture instead of by the screen's own hardware. Touchpad gestures do: pinches and
+  two-finger holds go to the app under the pointer; tried with a touchpad made in a
+  virtual machine, never a real one.
 - CodaLinux types in English only for now: its package leaves out Fcitx, the input method,
   and text in every language is still shown. With Fcitx installed, Chinese, Korean and
   Russian were proven; Japanese was not.
@@ -115,6 +117,7 @@ Known, and not solved:
 | Save this workspace, put it back as saved | Super+Alt+S, Super+Alt+R |
 | Find a window | Super+W, then type a part of its name |
 | All windows, the desktop | Push the pointer into the bottom left or bottom right corner |
+| The next or the last workspace; all windows, and back | Three fingers or more on the touchpad: sideways; up, down |
 | Keep the window private when the screen is shared, and not | Super+Alt+P |
 | The windows one behind the other; Tab or the arrows bring the next to the front | Super+Shift+W |
 

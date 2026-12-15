@@ -134,6 +134,10 @@ func shortcuts() []string {
 }
 
 func (l *Layout) key(name string, a *link.Answer) {
+	if strings.HasPrefix(name, "Swipe ") {
+		l.swipe(name)
+		return
+	}
 	if l.overview && (l.inOverview(name) || l.typed(name)) {
 		return
 	}
@@ -318,6 +322,25 @@ func (l *Layout) leave() {
 				l.visit(i)
 				return
 			}
+		}
+	}
+}
+
+// swipe is three fingers or more on a touchpad: the fingers move the workspaces as a
+// hand would, and up brings the overview, down takes it away.
+func (l *Layout) swipe(name string) {
+	switch name {
+	case "Swipe left":
+		l.visit(l.space + 1)
+	case "Swipe right":
+		l.visit(l.space - 1)
+	case "Swipe up":
+		if !l.overview {
+			l.toggleOverview()
+		}
+	case "Swipe down":
+		if l.overview {
+			l.toggleOverview()
 		}
 	}
 }

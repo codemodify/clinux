@@ -29,6 +29,20 @@ const (
 	Button              // Code, Pressed
 	Scroll              // X, Y
 	Devices             // a device came or went
+	Gesture             // Gesture, Phase, Fingers; X, Y how far; Scale, Angle of a pinch
+)
+
+// Gestures, and their phases.
+const (
+	Swipe = iota
+	Pinch
+	Hold
+)
+
+const (
+	Begin = iota
+	Update
+	End
 )
 
 type Event struct {
@@ -42,6 +56,12 @@ type Event struct {
 	Source     int     // of Scroll: one of the three below
 	Across     bool    // Scroll sideways was told, even if it is 0: fingers came to rest
 	Along      bool    // the same for up and down
+	Gesture    int     // of Gesture: Swipe, Pinch or Hold
+	Phase      int     // Begin, Update or End
+	Fingers    int
+	Cancelled  bool    // of End: the fingers did something else after all
+	Scale      float64 // of a pinch: how far apart the fingers are, from 1 at the beginning
+	Angle      float64 // of a pinch: degrees turned since the last update
 }
 
 const (
@@ -101,7 +121,10 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_device_config_tap_get_finger_count", "libinput_device_config_tap_set_enabled",
 	"libinput_device_config_dwt_set_enabled", "libinput_device_config_left_handed_set",
 	"libinput_device_config_scroll_set_natural_scroll_enabled", "libinput_device_config_accel_set_profile",
-	"libinput_device_config_accel_set_speed", "libinput_device_led_update"}
+	"libinput_device_config_accel_set_speed", "libinput_device_led_update",
+	"libinput_event_get_gesture_event", "libinput_event_gesture_get_time", "libinput_event_gesture_get_finger_count",
+	"libinput_event_gesture_get_cancelled", "libinput_event_gesture_get_dx", "libinput_event_gesture_get_dy",
+	"libinput_event_gesture_get_scale", "libinput_event_gesture_get_angle_delta"}
 
 // Open starts reading every device of the seat.
 func Open(s *seat.Seat) (*Input, error) {
@@ -353,6 +376,8 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		// The same key on two keyboards counts once.
 		return Event{Kind: Key, Time: uint32(in.call("libinput_event_keyboard_get_time", k)),
 			Code: uint32(in.call("libinput_event_keyboard_get_key", k)), Pressed: pressed}, pressed && held == 1 || !pressed && held == 0
+	case kind >= 800 && kind <= 807:
+		return in.gesture(e, int(kind-800)), true
 	case kind < 400 || kind > 406:
 		return Event{}, false
 	}
@@ -390,4 +415,26 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		return ev, false // the older form of scrolling, sent beside the new one
 	}
 	return ev, true
+}
+
+// gesture reads a touchpad's gesture; n counts libinput's kinds from the swipe's beginning.
+func (in *Input) gesture(e uintptr, n int) Event {
+	g := in.call("libinput_event_get_gesture_event", e)
+	ev := Event{Kind: Gesture, Time: uint32(in.call("libinput_event_gesture_get_time", g)),
+		Fingers: int(int32(in.call("libinput_event_gesture_get_finger_count", g)))}
+	if n < 6 {
+		ev.Gesture, ev.Phase = n/3, n%3
+	} else {
+		ev.Gesture, ev.Phase = Hold, (n-6)*End
+	}
+	switch {
+	case ev.Phase == End:
+		ev.Cancelled = int32(in.call("libinput_event_gesture_get_cancelled", g)) != 0
+	case ev.Phase == Update:
+		ev.X, ev.Y = in.number("libinput_event_gesture_get_dx", g), in.number("libinput_event_gesture_get_dy", g)
+		if ev.Gesture == Pinch {
+			ev.Scale, ev.Angle = in.number("libinput_event_gesture_get_scale", g), in.number("libinput_event_gesture_get_angle_delta", g)
+		}
+	}
+	return ev
 }

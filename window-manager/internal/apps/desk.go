@@ -67,13 +67,14 @@ type Desk struct {
 	formatsAll  []byte
 	pictures    uint64 // a number for each
 
-	keys   *keyboard
-	point  pointer
-	grabs  []*Menu
-	copies board
-	marks  board
-	passes []pass
-	carry  *carry // what is being dragged with the mouse
+	keys    *keyboard
+	point   pointer
+	gesture gestures
+	grabs   []*Menu
+	copies  board
+	marks   board
+	passes  []pass
+	carry   *carry // what is being dragged with the mouse
 
 	fields    []*field // where apps let people write
 	method    method
@@ -131,6 +132,7 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("wp_fractional_scale_manager_v1", 1, d.bindScales)
 	s.Add("zxdg_output_manager_v1", 3, d.bindPlaces)
 	s.Add("wl_seat", 8, d.bindSeat)
+	s.Add("zwp_pointer_gestures_v1", 3, d.bindGestures)
 	s.Add("xdg_wm_base", 5, d.bindShell)
 	s.Add("wl_data_device_manager", 3, d.bindClipboard)
 	s.Add("zwp_primary_selection_device_manager_v1", 1, d.bindMarks)

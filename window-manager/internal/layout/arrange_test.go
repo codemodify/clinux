@@ -266,3 +266,21 @@ func TestDepth(t *testing.T) {
 	s = l.keys("Super+w")
 	check(t, "the other overview is side by side", s.Overview.Depth, false)
 }
+
+// Three fingers on a touchpad move between workspaces and in and out of the overview.
+func TestSwipes(t *testing.T) {
+	l := begin()
+	l.opened(1, 0)
+	s := l.keys("Swipe left")
+	check(t, "next workspace", l.space, 1)
+	s = l.keys("Swipe right", "Swipe right")
+	check(t, "back, and no further", l.space, 0)
+	s = l.keys("Swipe up")
+	check(t, "overview", s.Overview != nil, true)
+	s = l.keys("Swipe up")
+	check(t, "stays", s.Overview != nil, true)
+	s = l.keys("Swipe down")
+	check(t, "gone", s.Overview == nil, true)
+	s = l.keys("Swipe down")
+	check(t, "still gone", s.Overview == nil, true)
+}

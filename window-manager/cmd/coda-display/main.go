@@ -371,6 +371,8 @@ func (d *display) event(e input.Event) {
 		d.desk.Button(e.Time, e.Code, e.Pressed)
 	case input.Scroll:
 		d.desk.Scroll(e)
+	case input.Gesture:
+		d.desk.Gesture(e)
 	case input.Key:
 		if !d.shortcut(e) {
 			d.desk.Key(e.Time, e.Code, e.Pressed)
