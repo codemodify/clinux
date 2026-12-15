@@ -57,6 +57,8 @@ type Effects struct {
 	Slide  bool `json:"slide"`  // workspaces slide sideways
 	Cube   bool `json:"cube"`   // workspaces turn as the sides of a cube
 	Wobbly bool `json:"wobbly"` // a window that is dragged wobbles
+	// Vertical turns the cube up and down: the next workspace comes from below.
+	Vertical bool `json:"vertical,omitempty"`
 }
 
 // UsualEffects hold until something else is wanted.

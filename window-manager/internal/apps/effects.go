@@ -14,6 +14,8 @@ type Effects struct {
 	Slide  bool // workspaces slide sideways
 	Cube   bool // workspaces turn as the sides of a cube
 	Wobbly bool // a window that is dragged wobbles
+	// Vertical turns the cube up and down: the next workspace comes from below.
+	Vertical bool
 }
 
 // Slow makes the effects take this many times longer, to see them at work.
@@ -167,12 +169,19 @@ func (d *Desk) drawTurn(c *paint2d.Context, on *Screen, area image.Rectangle, ba
 }
 
 // drawCube turns the picture of the workspace before away and the next one in, as two
-// sides of a cube seen from in front. They are drawn in narrow strips, each as large as
-// it is far away.
+// sides of a cube seen from in front: sideways, or up and down where Vertical is set. They
+// are drawn in narrow strips, each as large as it is far away.
 func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 	a := on.area
 	c.DrawRect(box(a), paint2d.Fill(paint2d.RGB(.03, .04, .05)))
-	w := float64(a.Dx())
+	vertical := d.Effects.Vertical
+	// w is the side along which it turns, across the other one.
+	w, across := float64(a.Dx()), float64(a.Dy())
+	start, middleAcross := float64(a.Min.X), float64(a.Min.Y)
+	if vertical {
+		w, across = across, w
+		start, middleAcross = middleAcross, start
+	}
 	far := 1.6 * w           // from the eye to the side in front
 	middle := far + w/2      // to the middle of the cube
 	angle := e * math.Pi / 2 // how far it has turned
@@ -183,10 +192,14 @@ func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 	back := 1 + .25*math.Sin(e*math.Pi)
 	face := func(img *paint2d.Image, side float64) {
 		const n = 48
-		var shade float32
+		length, wide := float32(img.Width), float32(img.Height)
+		if vertical {
+			length, wide = wide, length
+		}
+		scale := length / float32(w)
 		for i := range n {
 			u0, u1 := -w/2+w*float64(i)/n, -w/2+w*float64(i+1)/n
-			// A point of this side, turned with the cube: x across it, z toward the eye.
+			// A point of this side, turned with the cube: x along it, z toward the eye.
 			at := func(u float64) (float64, float64) {
 				x, z := u, -w/2 // the side in front
 				if side != 0 {  // the side beside it
@@ -198,18 +211,22 @@ func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 			x0, z0 := at(u0)
 			x1, z1 := at(u1)
 			k0, k1 := far/z0, far/z1
-			sx0, sx1 := x0*k0, x1*k1
-			if sx1 <= sx0 {
+			s0, s1 := x0*k0, x1*k1
+			if s1 <= s0 {
 				continue // turned away
 			}
-			k := (k0 + k1) / 2
-			h := float64(a.Dy()) * k
-			sx := float32(img.Width) / float32(w)
-			src := paint2d.Rect{Min: paint2d.Pt(float32(u0+w/2)*sx, 0), Max: paint2d.Pt(float32(u1+w/2)*sx+.5, float32(img.Height))}
-			dst := paint2d.XYWH(float32(float64(a.Min.X)+w/2+sx0), float32(float64(a.Min.Y)+(float64(a.Dy())-h)/2), float32(sx1-sx0)+.5, float32(h))
+			size := across * (k0 + k1) / 2
+			along, long := float32(start+w/2+s0), float32(s1-s0)+.5
+			side0, side1 := float32(u0+w/2)*scale, float32(u1+w/2)*scale+.5
+			at0 := float32(middleAcross + (across-size)/2)
+			src := paint2d.Rect{Min: paint2d.Pt(side0, 0), Max: paint2d.Pt(side1, wide)}
+			dst := paint2d.XYWH(along, at0, long, float32(size))
+			if vertical {
+				src = paint2d.Rect{Min: paint2d.Pt(0, side0), Max: paint2d.Pt(wide, side1)}
+				dst = paint2d.XYWH(at0, along, float32(size), long)
+			}
 			c.DrawImageRectPaint(img, src, dst, paint2d.Paint{Opacity: 1})
-			shade = float32(min(max(1-(sx1-sx0)/(w/n), 0), 1)) * .6
-			if shade > 0 {
+			if shade := float32(min(max(1-(s1-s0)/(w/n), 0), 1)) * .6; shade > 0 {
 				c.DrawRect(dst, paint2d.Fill(paint2d.RGBA(0, 0, 0, shade)))
 			}
 		}
