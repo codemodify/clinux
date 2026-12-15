@@ -40,3 +40,13 @@ func Connect() error {
 }
 
 var held platform.Surface
+
+// Let goes of the surface that held the connection, once a window of the program's own
+// holds it. Nobody reads that surface's events, and the window loop counts them as work
+// still to do: kept, it never waited, and the program took a whole processor.
+func Let() {
+	if held != nil {
+		held.Close()
+		held = nil
+	}
+}

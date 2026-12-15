@@ -92,6 +92,7 @@ func run() error {
 	if _, err := app.NewWindow(platform.WindowOptions{Title: "shell", Width: 1, Height: 1, Hidden: true}); err != nil {
 		return err
 	}
+	own.Let()
 	go func() {
 		for {
 			var n talk.News
