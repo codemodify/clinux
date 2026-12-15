@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -237,11 +238,7 @@ func (s *shell) reply(r request, say func(answer)) {
 		s.send(talk.Order{Key: r.Name})
 		say(answer{})
 	case "choose":
-		if len(r.Lines) == 0 || r.Lines[0] == "" || s.state.Locked {
-			say(answer{})
-			return
-		}
-		s.chooser(r.Lines, func(line string) { say(answer{Line: line}) })
+		say(answer{Line: s.pick(slices.DeleteFunc(r.Lines, func(l string) bool { return l == "" }))})
 	default:
 		say(answer{Error: "not understood"})
 	}

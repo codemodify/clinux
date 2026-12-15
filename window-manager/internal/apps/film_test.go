@@ -69,10 +69,8 @@ func TestFilmScreen(t *testing.T) {
 	r := start(t)
 	a := r.raw(t)
 	a.window()
-	if _, there := a.at["ext_image_copy_capture_manager_v1"]; there {
-		t.Fatal("any app could film the screen")
-	}
-	b := r.trusted(t)
+	// Any program films, as well as one that the display started.
+	b := r.raw(t)
 	c := b.film(t, "ext_output_image_capture_source_manager_v1", b.bind("wl_output"), 0)
 	if c.w != 1000 || c.h != 800 {
 		t.Fatal(c.w, c.h)
@@ -211,5 +209,23 @@ func TestFilmEnds(t *testing.T) {
 	c.ask(frame, "destroy")
 	if _, said := c.shoot(true); !has(said, "ext_image_copy_capture_frame_v1.failed 2") {
 		t.Error(said)
+	}
+}
+
+// TestAnyoneFilms: any program finds what films the screens and the windows, not only
+// those the display started; what locks the screen or draws over everything stays theirs.
+func TestAnyoneFilms(t *testing.T) {
+	r := start(t)
+	a := r.raw(t)
+	for _, face := range []string{"ext_output_image_capture_source_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",
+		"ext_image_copy_capture_manager_v1", "ext_foreign_toplevel_list_v1"} {
+		if _, ok := a.at[face]; !ok {
+			t.Errorf("a program does not find %s", face)
+		}
+	}
+	for _, face := range []string{"ext_session_lock_manager_v1", "zwlr_layer_shell_v1"} {
+		if _, ok := a.at[face]; ok {
+			t.Errorf("any program finds %s", face)
+		}
 	}
 }

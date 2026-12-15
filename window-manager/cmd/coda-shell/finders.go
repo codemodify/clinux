@@ -150,44 +150,42 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
 }
 
-// choice asks which of the lines is meant, for sharing a screen. answer is called once.
-func (s *shell) chooser(lines []string, answer func(string)) {
-	s.close()
-	answered := false
-	say := func(a string) {
-		if !answered {
-			answered = true
-			answer(a)
+// pick answers the screen sharing program at once, nobody asked: an app may see the
+// screen, as it may on paper. Of what it can be shown, it gets the screen with the
+// pointer, or where it only wants a window, the window in use.
+func (s *shell) pick(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	var window string
+	for _, w := range s.state.Windows {
+		if w.Active {
+			window = w.Title
 		}
 	}
-	list := newRows(44, min(max(len(lines), 2), 9), func(i int) { say(lines[i]); s.close() })
-	var show []row
+	screens, windows := 0, 0
 	for _, l := range lines {
-		show = append(show, s.shared(l))
+		kind, rest, _ := strings.Cut(l, ": ")
+		switch {
+		case strings.EqualFold(kind, "monitor"):
+			if rest == s.screen().Name {
+				return l
+			}
+			screens++
+		case strings.EqualFold(kind, "window"):
+			windows++
+		}
 	}
-	list.SetWantsFocus(true)
-	stop := newTile(0, "Do not share", "", s.close)
-	stop.height = 32
-	c := s.show(560, 400, inMiddle, column(10, heading("An app wants to see a screen or a window. Which one?"), list, stop), list)
-	if c == nil {
-		say("")
-		return
+	for _, l := range lines {
+		kind, rest, _ := strings.Cut(l, ": ")
+		if screens > 0 && strings.EqualFold(kind, "monitor") {
+			return l
+		}
+		if screens == 0 && window != "" && strings.EqualFold(kind, "window") && rest == window {
+			return l
+		}
 	}
-	list.set(show)
-	c.name, s.card = "choose", c
-	c.closed = func() { say("") }
-}
-
-// shared is how a line of the screen sharing program looks.
-func (s *shell) shared(text string) row {
-	kind, rest, ok := strings.Cut(text, ": ")
-	switch {
-	case ok && strings.EqualFold(kind, "monitor"):
-		return row{title: "Screen " + rest, mark: style.IconFullscreen}
-	case ok && strings.EqualFold(kind, "window"):
-		return row{title: rest, mark: style.IconWindows}
-	}
-	return row{title: text, mark: style.IconWindows}
+	return lines[0]
 }
 
 var _ widget.Component = (*rows)(nil)

@@ -18,8 +18,8 @@ import (
 	wayland "goframework.io/system-wayland"
 )
 
-// Programs that the display itself has started can film a screen, or one window alone.
-// The portal does so for apps that share their screen in a call, after asking the person.
+// Any program can film a screen, or one window alone: the display keeps nobody from it.
+// The portal does so for apps that share their screen in a call, and picks what they see.
 
 // Canvas paints the pictures of one film. It keeps the last one.
 type Canvas interface {
