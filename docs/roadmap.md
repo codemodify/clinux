@@ -1,0 +1,46 @@
+# Roadmap
+
+Approved by the owner on 2026-12-15: the phases go in this order, A to D. Inside each
+phase the work goes on without stopping; the big choices are put to the owner as they
+come.
+
+Where it stands on that day: Baseline installs, updates and goes back safely, with
+encrypted disks, hibernation, sandboxed apps and system-config, all proven in virtual
+machines. CodaLinux has its own window manager, written from scratch (steps 1 to 8 of
+`window-manager.md`), painting with the graphics card, with its own panel, lock screen,
+Settings window and Commander. Screen capture is open to every program. Nothing has run
+on a real machine, and nothing is pushed.
+
+## A. A desktop complete for every day, in virtual machines
+
+1. Screen sharing that never freezes and is light: the freeze after the first picture
+   fixed, and pictures no longer copied by the processor. If the fault is in
+   xdg-desktop-portal-wlr, our own small portal in Go takes its place.
+2. The everyday gaps of the window manager: touchpad gestures and drawing tablets,
+   screens plugged in and out with mixed scales, drag and drop between apps, old X11
+   apps, more than one graphics card.
+3. Our own apps as the default set: the goframework suite (mail, music, video, images,
+   office, calculator, chat, secrets) packaged, sandboxed and installed by default.
+4. A graphical installer on goframework, on the engine of Baseline's installer.
+
+## B. From prototype to product
+
+5. Clean defaults: no development passwords or workarounds for virtual machines.
+6. Our own package repository and release pipeline: signed, versioned builds, an
+   update channel that machines follow, Secure Boot signing.
+7. App confinement enforced in real launches, with permissions given at installation
+   and shown in Settings.
+8. Tests that run by themselves: the whole desktop test on a 3D card and a plain one,
+   updates from the release before, encrypted and plain machines.
+
+## C. Real machines, when the owner says it is close
+
+9. The owner's Intel or AMD machine: the real graphics card with pictures shown
+   directly, games, HDR and variable refresh, sleep and hibernation, battery,
+   brightness, Wi-Fi, Bluetooth and sound.
+10. The owner's machine of every day: steps 3 and 4 of Baseline's order of work.
+
+## D. Public release
+
+11. The repositories pushed, documentation, images to download, and a first release
+    for other developers.
