@@ -21,3 +21,25 @@ func swap(to, from []byte, opaque bool) {
 		le.PutUint32(to, p&0xff00ff00|p>>16&0xff|p&0xff<<16|solid)
 	}
 }
+
+// move copies pixels to or from an app's memory. rgba says they are in red-green-blue
+// order there too, and need no swap; opaque, that the alpha the app gives is to be ignored.
+func move(to, from []byte, rgba, opaque bool) {
+	if !rgba {
+		swap(to, from, opaque)
+		return
+	}
+	n := copy(to, from)
+	if !opaque {
+		return
+	}
+	le := binary.LittleEndian
+	to = to[:n]
+	for len(to) >= 8 {
+		le.PutUint64(to, le.Uint64(to)|0xff000000ff000000)
+		to = to[8:]
+	}
+	if len(to) >= 4 {
+		to[3] = 0xff
+	}
+}

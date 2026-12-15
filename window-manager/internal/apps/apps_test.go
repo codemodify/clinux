@@ -315,6 +315,19 @@ func TestSwap(t *testing.T) {
 	if to[3] != 255 || to[7] != 255 || to[11] != 255 || to[0] != 3 {
 		t.Error(to)
 	}
+	// In the display's own order nothing is swapped, and only an opaque picture's alpha is set.
+	move(to, from, true, false)
+	if string(to) != string(from) {
+		t.Error(to)
+	}
+	move(to, from, true, true)
+	if string(to) != string([]byte{1, 2, 3, 255, 5, 6, 7, 255, 9, 10, 11, 255}) {
+		t.Error(to)
+	}
+	move(to, from, false, false)
+	if to[0] != 3 || to[2] != 1 {
+		t.Error(to)
+	}
 }
 
 // Apps that say anything at all, in well-formed messages and not, never end the display.
@@ -595,4 +608,22 @@ func TestLogicEnds(t *testing.T) {
 	})
 	a.paint()
 	a.trip()
+}
+
+// A window that opens under a pointer that keeps still has it at once.
+func TestOpensUnderThePointer(t *testing.T) {
+	r := start(t)
+	r.do(func() { r.Effects = Effects{Fade: true, Slide: true, Wobbly: true}; r.Point(0, 470, 390) })
+	a := r.app(t)
+	pointer := must(a.seat.GetPointer())
+	entered := false
+	pointer.OnEnter = func(uint32, *wayland.WlSurface, wayland.Fixed, wayland.Fixed) { entered = true }
+	a.show([4]byte{1, 2, 3, 255})
+	for range 50 {
+		if a.trip(); entered {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	r.do(func() { t.Errorf("the window under the pointer is not told; over %v", r.point.over) })
 }

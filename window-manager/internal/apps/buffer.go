@@ -31,6 +31,7 @@ type buffer struct {
 	offset, width, height int
 	stride                int
 	opaque                bool
+	rgba                  bool     // red, green and blue in that order, as the display paints
 	pixel                 *[4]byte // all there is of it
 
 	shared *paint2d.FrameBuffer // in the card's memory instead of a pool
@@ -47,6 +48,8 @@ const (
 func bindShm(o *wire.Object) {
 	o.Send("format", uint32(wayland.WlShmFormatArgb8888))
 	o.Send("format", uint32(wayland.WlShmFormatXrgb8888))
+	o.Send("format", uint32(wayland.WlShmFormatAbgr8888))
+	o.Send("format", uint32(wayland.WlShmFormatXbgr8888))
 	o.Handle = func(r *wire.Request) {
 		if r.Name != "create_pool" {
 			return
@@ -108,6 +111,10 @@ func (p *pool) request(r *wire.Request) {
 		case wayland.WlShmFormatArgb8888:
 		case wayland.WlShmFormatXrgb8888:
 			b.opaque = true
+		case wayland.WlShmFormatAbgr8888:
+			b.rgba = true
+		case wayland.WlShmFormatXbgr8888:
+			b.rgba, b.opaque = true, true
 		default:
 			r.Object.Error(shmFormat, "pixel format %#x is not known", r.Uint(5))
 			return
@@ -143,7 +150,7 @@ func (b *buffer) copyTo(img *paint2d.Image, areas []image.Rectangle) (ok bool) {
 			continue
 		}
 		for y := r.Min.Y; y < r.Max.Y; y++ {
-			swap(img.Pix[y*stride+4*r.Min.X:y*stride+4*r.Max.X], from[y*b.stride+4*r.Min.X:], b.opaque)
+			move(img.Pix[y*stride+4*r.Min.X:y*stride+4*r.Max.X], from[y*b.stride+4*r.Min.X:], b.rgba, b.opaque)
 		}
 		img.TouchRect(paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy())))
 	}

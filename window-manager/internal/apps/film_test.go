@@ -18,6 +18,7 @@ type camera struct {
 	memory  *os.File
 	buffer  uint32
 	w, h    int
+	rgba    bool // its memory has red, green and blue in that order
 }
 
 // film begins one. manager makes the source of the screen or window named by of.
@@ -41,7 +42,11 @@ func (c *camera) fit(said []string) {
 	fmt.Sscanf(strings.TrimPrefix(size[0], "ext_image_copy_capture_session_v1.buffer_size "), "%d %d", &c.w, &c.h)
 	c.memory.Truncate(int64(c.w * c.h * 4))
 	pool := c.ask(c.bind("wl_shm"), "create_pool", nil, wayland.FD(int(c.memory.Fd())), c.w*c.h*4)
-	c.buffer = c.ask(pool, "create_buffer", nil, 0, c.w, c.h, c.w*4, uint32(1))
+	format := uint32(wayland.WlShmFormatXrgb8888)
+	if c.rgba {
+		format = wayland.WlShmFormatXbgr8888
+	}
+	c.buffer = c.ask(pool, "create_buffer", nil, 0, c.w, c.h, c.w*4, format)
 }
 
 // shoot asks for a picture and gives what was said until it was there.
@@ -62,6 +67,9 @@ func (c *camera) shoot(whole bool) (frame uint32, said []string) {
 func (c *camera) at(x, y int) (rgb [3]byte) {
 	b := make([]byte, 4)
 	c.memory.ReadAt(b, int64((y*c.w+x)*4))
+	if c.rgba {
+		return [3]byte{b[0], b[1], b[2]}
+	}
 	return [3]byte{b[2], b[1], b[0]}
 }
 
@@ -83,6 +91,26 @@ func TestFilmScreen(t *testing.T) {
 		t.Error("the window is not in the film", p)
 	}
 	c.ask(frame, "destroy")
+	// Memory in the display's own order is filled as well.
+	{
+		b := r.raw(t)
+		c := &camera{rawApp: b, rgba: true}
+		source := b.ask(b.bind("ext_output_image_capture_source_manager_v1"), "create_source", nil, b.bind("wl_output"))
+		c.session = b.ask(b.bind("ext_image_copy_capture_manager_v1"), "create_session", nil, source, uint32(0))
+		c.memory = must(os.CreateTemp(t.TempDir(), ""))
+		defer c.memory.Close()
+		said := b.trip()
+		if !has(said, "ext_image_copy_capture_session_v1.shm_format 875709016") {
+			t.Error("the display's own order is not offered", said)
+		}
+		c.fit(said)
+		if _, said := c.shoot(true); !has(said, "ext_image_copy_capture_frame_v1.ready") {
+			t.Fatal(said)
+		}
+		if p := c.at(510, 400); p != [3]byte{128, 64, 255} {
+			t.Error("the window is not in the film in red-green-blue order", p)
+		}
+	}
 	// The next comes when something has changed, and tells what.
 	frame, said = c.shoot(false)
 	if has(said, "ext_image_copy_capture_frame_v1") {

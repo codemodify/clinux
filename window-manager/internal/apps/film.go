@@ -223,6 +223,9 @@ func (f *film) look() (*Screen, bool) {
 			f.canvas = nil
 		}
 		f.object.Send("buffer_size", uint32(f.size.X), uint32(f.size.Y))
+		// The display's own order first: those pictures need no swap.
+		f.object.Send("shm_format", uint32(wayland.WlShmFormatXbgr8888))
+		f.object.Send("shm_format", uint32(wayland.WlShmFormatAbgr8888))
 		f.object.Send("shm_format", uint32(wayland.WlShmFormatXrgb8888))
 		f.object.Send("shm_format", uint32(wayland.WlShmFormatArgb8888))
 		f.object.Send("done")
@@ -419,7 +422,7 @@ func (b *buffer) fill(img *paint2d.Image, areas []image.Rectangle) (ok bool) {
 			continue
 		}
 		for y := r.Min.Y; y < r.Max.Y; y++ {
-			swap(to[y*b.stride+4*r.Min.X:y*b.stride+4*r.Max.X], img.Pix[y*stride+4*r.Min.X:], true)
+			move(to[y*b.stride+4*r.Min.X:y*b.stride+4*r.Max.X], img.Pix[y*stride+4*r.Min.X:], b.rgba, !b.rgba)
 		}
 	}
 	return true
