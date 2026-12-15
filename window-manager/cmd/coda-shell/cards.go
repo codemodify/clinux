@@ -119,8 +119,9 @@ var shortcuts = []struct {
 }
 
 func (s *shell) keys() *card {
-	left, right := column(12), column(12)
-	for i, part := range shortcuts {
+	// Three columns, each about as long: the long groups get one of their own.
+	cols := []*widgets.FlexBox{column(12), column(12), column(12)}
+	for _, part := range shortcuts {
 		g := widgets.NewGrid()
 		g.ColGap, g.RowGap = 12, 4
 		for r, k := range part.keys {
@@ -129,14 +130,21 @@ func (s *shell) keys() *card {
 			g.Place(key, r, 0)
 			g.Place(label(k[1]), r, 1)
 		}
-		group := column(6, muted(part.title), g)
-		if i < 2 {
-			left.Add(group)
-		} else {
-			right.Add(group)
+		at := 0
+		switch part.title {
+		case "Arranging":
+			at = 1
+		case "Ways around", "Pictures":
+			at = 2
 		}
+		cols[at].Add(column(6, muted(part.title), g))
 	}
-	return s.show(880, 380, inMiddle, widgets.NewRow(left, right).WithGap(32).WithAlign(layout.AlignStart), nil)
+	root := widgets.NewRow(cols[0], cols[1], cols[2]).WithGap(32).WithAlign(layout.AlignStart)
+	// As large as what it holds, so nothing is cut off.
+	on := s.screen().Area
+	need := root.Measure(layout.Constraints{MaxW: float32(on.W - 16), MaxH: float32(on.H - 16)})
+	pad := 2*framePad + 2
+	return s.show(int(need.X)+pad, min(int(need.Y)+pad, on.H-16), inMiddle, root, nil)
 }
 
 // leave has the ways to end the day.
