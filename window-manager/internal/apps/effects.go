@@ -190,15 +190,16 @@ func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 	}
 	// Seen a little from further away while it turns.
 	back := 1 + .25*math.Sin(e*math.Pi)
+	// About one strip for every 6 pixels: fewer show as steps on the slanting edges.
+	n := max(48, int(w/6))
 	face := func(img *paint2d.Image, side float64) {
-		const n = 48
 		length, wide := float32(img.Width), float32(img.Height)
 		if vertical {
 			length, wide = wide, length
 		}
 		scale := length / float32(w)
 		for i := range n {
-			u0, u1 := -w/2+w*float64(i)/n, -w/2+w*float64(i+1)/n
+			u0, u1 := -w/2+w*float64(i)/float64(n), -w/2+w*float64(i+1)/float64(n)
 			// A point of this side, turned with the cube: x along it, z toward the eye.
 			at := func(u float64) (float64, float64) {
 				x, z := u, -w/2 // the side in front
@@ -216,8 +217,14 @@ func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 				continue // turned away
 			}
 			size := across * (k0 + k1) / 2
-			along, long := float32(start+w/2+s0), float32(s1-s0)+.5
-			side0, side1 := float32(u0+w/2)*scale, float32(u1+w/2)*scale+.5
+			// On whole pixels, so that strips meet exactly: edges smoothed half and half
+			// would let the dark behind them show through as lines.
+			begin, end := math.Round(start+w/2+s0), math.Round(start+w/2+s1)
+			if end <= begin {
+				continue
+			}
+			along, long := float32(begin), float32(end-begin)
+			side0, side1 := float32(u0+w/2)*scale, float32(u1+w/2)*scale
 			at0 := float32(middleAcross + (across-size)/2)
 			src := paint2d.Rect{Min: paint2d.Pt(side0, 0), Max: paint2d.Pt(side1, wide)}
 			dst := paint2d.XYWH(along, at0, long, float32(size))
@@ -226,7 +233,8 @@ func (d *Desk) drawCube(c *paint2d.Context, on *Screen, t *turn, e float64) {
 				dst = paint2d.XYWH(at0, along, float32(size), long)
 			}
 			c.DrawImageRectPaint(img, src, dst, paint2d.Paint{Opacity: 1})
-			if shade := float32(min(max(1-(s1-s0)/(w/n), 0), 1)) * .6; shade > 0 {
+			// The side turned away is darker.
+			if shade := float32(min(max(1-(s1-s0)/(w/float64(n)), 0), 1)) * .6; shade > 0 {
 				c.DrawRect(dst, paint2d.Fill(paint2d.RGBA(0, 0, 0, shade)))
 			}
 		}
