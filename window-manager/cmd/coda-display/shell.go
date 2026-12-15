@@ -233,7 +233,7 @@ func (d *display) obey(o talk.Order) {
 		d.desk.UseLanguage(*o.Language)
 	}
 	if len(o.Run) > 0 {
-		d.start(o.Run)
+		d.start(o.Run, nil)
 	}
 	if o.Copy != nil {
 		d.desk.Copy(*o.Copy)

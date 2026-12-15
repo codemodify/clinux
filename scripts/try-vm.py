@@ -19,7 +19,7 @@ virglrenderer) the machine gets one backed by the real card; GL=0 keeps the plai
 With SCREENS=2 it has sockets for two screens; the second is plugged in
 with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine. With CARDS=2
 it has a second, plain graphics card (bochs-display, no 3D) with a screen of its own
-(1280x800).
+(1280x800). TRY names another folder than build/try, for a second machine.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = Path(os.environ.get("BASELINE", ROOT.parent / "baselinelinux"))
-OUT = ROOT / "build/try"
+OUT = ROOT / os.environ.get("TRY", "build/try")
 spec = importlib.util.spec_from_file_location("baseline_qemu", BASELINE / "scripts/qemu-test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)

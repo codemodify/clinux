@@ -73,7 +73,7 @@ func (d *display) applyIdle() {
 	}
 	d.endIdle = nil
 	i := d.idleSettings()
-	if i.Lock > 0 && !d.greeter {
+	if i.Lock > 0 && !d.greeter && !d.alone {
 		d.endIdle = append(d.endIdle, d.desk.WhenIdle(time.Duration(i.Lock)*time.Minute, func(idle bool) {
 			if idle {
 				d.lock()
@@ -109,6 +109,9 @@ func (d *display) darken(dark bool) {
 
 // lock locks the screens and has the password asked for.
 func (d *display) lock() {
+	if d.alone {
+		return // an installer has no password to unlock with
+	}
 	if !d.desk.Locked() {
 		d.desk.Lock()
 		go d.seat.Locked(true)

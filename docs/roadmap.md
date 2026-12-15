@@ -33,6 +33,12 @@ on a real machine, and nothing is pushed.
 3. Our own apps as the default set: the goframework suite (mail, music, video, images,
    office, calculator, chat, secrets) packaged, sandboxed and installed by default.
 4. A graphical installer on goframework, on the engine of Baseline's installer.
+   *Where it stands (2026-12-15):* done. The installer image shows `coda-install` alone
+   on our display (`coda-display -alone`); it asks Baseline's questions from the
+   package both installers share (Baseline 52f8f44), and Baseline's installer in text
+   takes over if the display cannot start. Tried in a virtual machine: installed an
+   encrypted CodaLinux, unlocked the disk at the next start, logged in to the desktop.
+   The installer itself stays on the image, not on the machine.
 
 ## B. From prototype to product
 

@@ -15,7 +15,8 @@ install it on a disk whose contents matter.
 | `distro.json` | What makes this CodaLinux: its name, its packages, its disk sizes |
 | `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
-| `packaging/` | The packages `codalinux-desktop` and `commander`, the file manager |
+| `installer/` | The installer window. The installer image shows it alone on our own display; Baseline's installer does the work |
+| `packaging/` | The packages `codalinux-desktop`, `codalinux-installer` (on the installer image only) and `commander`, the file manager |
 | `branding/` | The wallpaper |
 | `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
@@ -42,7 +43,12 @@ top of `scripts/build-packages.sh` says where they are expected.
 scripts/qemu-desktop-test.py --iso IMAGE --out build/desktop   # install, log in, use it
 scripts/try-vm.py start                                        # use it by hand in a window
 scripts/try-vm.py change                                       # bring changes into that VM
+TRY=build/try2 scripts/try-vm.py install IMAGE                  # the installer, in a second VM
 ```
+
+The installer image starts the installer window on the first console. If our display
+cannot start there, Baseline's installer in text takes its place. Quitting either leaves
+a shell; `coda-install-session` starts the window again.
 
 The choices behind the first prototype are in
 [docs/design-choice-log.md](docs/design-choice-log.md). Where they differ, Baseline's

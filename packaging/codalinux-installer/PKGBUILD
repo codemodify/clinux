@@ -1,0 +1,43 @@
+# The CodaLinux installer, for the installer image only: the display alone with the
+# installer window on it. Run by scripts/build-packages.sh, which sets CODA_SOURCE and
+# CODA_VERSION and prepares the go.work files. Its own copies of the display live in
+# /usr/lib/codalinux-installer, so that it never meets the desktop's.
+pkgname=codalinux-installer
+pkgver=${CODA_VERSION:?}
+pkgrel=1
+pkgdesc="The CodaLinux installer, in a window"
+arch=(x86_64)
+url=https://github.com/codemodify/codalinux
+license=(custom)
+options=(!debug)
+
+makedepends=(go)
+
+depends=(
+  # What coda-display is built on
+  libinput libxkbcommon systemd-libs
+  # Graphics: Intel and AMD, and virtual machines
+  mesa
+  # Letters
+  ttf-dejavu ttf-liberation
+  # What the installer runs
+  baseline-installer
+)
+
+build() {
+  export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
+  local program
+  for program in coda-display coda-windows; do
+    (cd "$CODA_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
+  done
+  (cd "$CODA_SOURCE/installer" && go build -ldflags='-s -w' -o "$srcdir/coda-install" .)
+}
+
+package() {
+  local from="$CODA_SOURCE" here="$CODA_SOURCE/packaging/codalinux-installer"
+  local lib="$pkgdir/usr/lib/codalinux-installer"
+  install -Dm755 -t "$lib" "$srcdir"/coda-{display,windows,install}
+  install -Dm644 "$from/branding/wallpapers/default.png" "$lib/wallpaper.png"
+  install -Dm644 -t "$lib" "$from/packaging/codalinux-desktop/look.json"
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/coda-install-session"
+}

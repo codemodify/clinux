@@ -64,6 +64,8 @@ type display struct {
 	wallpaper *paint2d.Image
 	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
+	alone     bool       // only the first app is shown; the display ends with it
+	firstOver chan error // the first app ended, and how
 }
 
 func main() {
@@ -72,18 +74,26 @@ func main() {
 	locker := flag.String("lock", "coda-lock", "`program` that asks for the password when the screens are locked")
 	shell := flag.String("shell", "coda-shell", "`program` with the panel and the launcher; \"\" for none")
 	login := flag.Bool("login", false, "be the login screen: locked from the start, and nothing else can be used")
+	alone := flag.Bool("alone", false, "show only the first app, never lock, and end when it ends; for an installer")
 	flag.Parse()
+	if *alone {
+		*shell = ""
+	}
 	// The graphics driver belongs to the thread that started it.
 	runtime.LockOSThread()
 	// Each pixel painted once, not four times: what we draw ourselves is smooth anyway.
 	os.Setenv(paint2d.EnvPaintMSAA, "0")
-	if err := run(*wallpaper, *locker, *shell, *login, flag.Args()); err != nil {
+	if err := run(*wallpaper, *locker, *shell, *login, *alone, flag.Args()); err != nil {
 		log.Fatalf("coda-display: %v", err)
 	}
 }
 
-func run(wallpaper, locker, shell string, login bool, first []string) error {
+func run(wallpaper, locker, shell string, login, alone bool, first []string) error {
+	if alone && len(first) == 0 {
+		return fmt.Errorf("-alone needs the app to show")
+	}
 	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
+	d.alone, d.firstOver = alone, make(chan error, 1)
 	d.helpers.sockets = make(chan chan *os.File)
 	d.saved, d.greeter = make(chan func(), 8), login
 	d.shell.ended, d.shell.timer = make(chan error, 1), time.NewTimer(time.Hour)
@@ -163,8 +173,8 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 
-	if login {
-		// No app has any business here.
+	if login || alone {
+		// No app has any business here, or only the one shown.
 	} else if d.x11, err = openX11(d.desk.Server.Name); err != nil {
 		log.Printf("apps made for X11 cannot run: %v", err)
 	} else {
@@ -183,7 +193,9 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 	if login {
 		d.lock()
 	} else {
-		go d.helpers.keep(ctx, "sharing the screen", portalProgram)
+		if !alone {
+			go d.helpers.keep(ctx, "sharing the screen", portalProgram)
+		}
 		d.logic.start(d.desk)
 		if shell != "" {
 			d.shell.command = strings.Fields(shell)
@@ -191,7 +203,13 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 		}
 	}
 	if len(first) > 0 {
-		d.start(first)
+		var over func(error)
+		if alone {
+			over = func(err error) { d.firstOver <- err }
+		}
+		if !d.start(first, over) && alone {
+			return fmt.Errorf("%s does not start", first[0])
+		}
 	}
 	rest := time.NewTimer(time.Hour)
 	for !d.quit {
@@ -218,7 +236,7 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 		case a := <-d.logic.answers:
 			d.logic.answer(d.desk, a)
 			for _, program := range a.Run {
-				d.start(program)
+				d.start(program, nil)
 			}
 			for _, what := range a.Shell {
 				d.ask(what)
@@ -295,6 +313,11 @@ func run(wallpaper, locker, shell string, login bool, first []string) error {
 		case err := <-broken:
 			return fmt.Errorf("the graphics card is gone: %w", err)
 		case <-stop:
+			d.quit = true
+		case err := <-d.firstOver:
+			if err != nil { // so that whoever started the display can try another way
+				return fmt.Errorf("%s: %w", first[0], err)
+			}
 			d.quit = true
 		}
 	}
@@ -425,8 +448,9 @@ func (d *display) shortcut(e input.Event) bool {
 	return true
 }
 
-// start runs a program that shows its windows here.
-func (d *display) start(command []string) {
+// start runs a program that shows its windows here, and says whether it started. over,
+// if any, is called on another goroutine when the program has ended.
+func (d *display) start(command []string, over func(error)) bool {
 	c := exec.Command(command[0], command[1:]...)
 	own := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, paint2d.EnvPaintMSAA+"=") })
 	c.Env = append(own, "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland", "XDG_ACTIVATION_TOKEN="+d.desk.Pass())
@@ -437,9 +461,15 @@ func (d *display) start(command []string) {
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
 		log.Print(err)
-		return
+		return false
 	}
-	go c.Wait()
+	go func() {
+		err := c.Wait()
+		if over != nil {
+			over(err)
+		}
+	}()
+	return true
 }
 
 // now is the time on the machine's steady clock, in millionths of a second.

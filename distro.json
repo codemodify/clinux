@@ -4,6 +4,7 @@
   "name": "CodaLinux",
   "packages": ["pipewire-jack", "codalinux-desktop", "commander"],
   "start": "graphical",
+  "installer": { "packages": ["codalinux-installer"], "command": "coda-install-session" },
   "disk": { "system_gib": 16 },
   "defaults": { "hostname": "coda", "language": "en_US.UTF-8" }
 }

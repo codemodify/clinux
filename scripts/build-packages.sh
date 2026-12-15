@@ -16,10 +16,13 @@ mkdir -p "$build/sources" "$packages"
 
 # The desktop builds against the local goframework and Baseline until they are published.
 framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
-rm -f "$root/settings/go.work"  # it may name another copy of Baseline
+baseline="$(realpath "${BASELINE:-$root/../baselinelinux}")"
+rm -f "$root/settings/go.work" "$root/installer/go.work"  # they may name another copy of Baseline
 python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
+python3 "$framework/tools/app-workspace.py" "$root/installer" >/dev/null
 python3 "$framework/tools/app-workspace.py" "$root/window-manager" >/dev/null
-(cd "$root/settings" && go work use "$(realpath "${BASELINE:-$root/../baselinelinux}")/system-config")
+(cd "$root/settings" && go work use "$baseline/system-config")
+(cd "$root/installer" && go work use "$baseline/system-config" "$baseline/installer")
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
@@ -42,7 +45,7 @@ COMMANDER_VERSION="$(for name in "${!commander[@]}"; do
 done | sort | tail -1)"
 export COMMANDER_VERSION
 
-for name in codalinux-desktop commander; do
+for name in codalinux-desktop codalinux-installer commander; do
   mkdir "$work/$name"
   cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
   (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
