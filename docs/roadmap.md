@@ -25,6 +25,11 @@ on a real machine, and nothing is pushed.
 2. The everyday gaps of the window manager: touchpad gestures and drawing tablets,
    screens plugged in and out with mixed scales, drag and drop between apps, old X11
    apps, more than one graphics card.
+   *Where it stands (2026-12-15):* touchpad gestures (63824f4), drawing tablets (7e59e23)
+   and every graphics card with a screen (4408667) are in, tried with devices made in a
+   virtual machine. Screens plugged in and out with their own scales, dragging between
+   apps and X11 apps were done in step 4. Left for real machines: real touchpads, pens
+   and two cards of different makers.
 3. Our own apps as the default set: the goframework suite (mail, music, video, images,
    office, calculator, chat, secrets) packaged, sandboxed and installed by default.
 4. A graphical installer on goframework, on the engine of Baseline's installer.
