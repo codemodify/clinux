@@ -358,6 +358,8 @@ func (f *film) paint(v *Screen) (*paint2d.Image, error) {
 		}
 		f.damage = []image.Rectangle{{Max: f.size}}
 	}
+	d.secret = true
+	defer func() { d.secret = false }()
 	return f.canvas.Paint(f.damage, func(c *paint2d.Context, area image.Rectangle) {
 		if w := f.of.window; w != nil {
 			d.drawAlone(c, w, v, f.pointer)

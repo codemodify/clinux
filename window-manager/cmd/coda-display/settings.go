@@ -31,11 +31,12 @@ type request struct {
 }
 
 type answer struct {
-	Error    string       `json:"error,omitempty"`
-	Screens  []shown      `json:"screens,omitempty"`
-	Input    *setup.Input `json:"input,omitempty"`
-	Touchpad bool         `json:"touchpad,omitempty"`
-	Idle     *setup.Idle  `json:"idle,omitempty"` // also says that this desktop can lock
+	Error    string         `json:"error,omitempty"`
+	Screens  []shown        `json:"screens,omitempty"`
+	Input    *setup.Input   `json:"input,omitempty"`
+	Touchpad bool           `json:"touchpad,omitempty"`
+	Idle     *setup.Idle    `json:"idle,omitempty"` // also says that this desktop can lock
+	Effects  *setup.Effects `json:"effects,omitempty"`
 	// Languages are those that can be typed in, for input.languages.
 	Languages []language.Language `json:"languages,omitempty"`
 }
@@ -177,6 +178,7 @@ func (d *display) asked(r request) (a answer) {
 		}
 		d.applyInput()
 		d.applyIdle()
+		d.applyEffects()
 		d.refused = map[*kms.Screen]map[string]bool{}
 		d.setup()
 	}
@@ -185,6 +187,8 @@ func (d *display) asked(r request) (a answer) {
 		a.Input, a.Touchpad, a.Languages = &i, d.input.Touchpad(), language.All()
 		idle := d.idleSettings()
 		a.Idle = &idle
+		effects := d.effects()
+		a.Effects = &effects
 		for _, s := range d.connected {
 			m := d.monitor(s)
 			if c, ok := d.chosen[s]; ok {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/protocols"
@@ -222,6 +223,10 @@ func (d *Desk) window(id uint32) *Window {
 
 func (d *Desk) arrange(s *link.Scene) {
 	d.note = append(json.RawMessage(nil), s.Note...)
+	turning := d.space != s.Space
+	if turning {
+		d.beginTurn(d.space, s.Space)
+	}
 	d.all, d.space, d.mode, d.News = s.All, s.Space, s.Mode, true
 	order := make([]*Window, 0, len(d.windows))
 	for _, p := range s.Windows {
@@ -255,6 +260,9 @@ func (d *Desk) arrange(s *link.Scene) {
 			w.put(p)
 			if !w.visible {
 				w.visible, w.placed = true, true
+				if d.Effects.Fade && !(turning && d.turning != nil) {
+					w.born = time.Now()
+				}
 				d.damageShell(w.shell)
 			}
 		}
@@ -280,12 +288,16 @@ func (d *Desk) arrange(s *link.Scene) {
 	d.setChoice(s.Choice)
 	d.setOverview(s.Overview)
 	d.setStages(s.Stages)
+	if turning {
+		d.endTurn()
+	}
 	d.settle()
 }
 
 // put brings the window to a place, after the app has drawn it in the new size if that
 // differs.
 func (w *Window) put(p link.Place) {
+	w.private = p.Private
 	clip := image.Rectangle{}
 	if p.Clip != nil {
 		clip = p.Clip.Image()
@@ -312,6 +324,9 @@ func (w *Window) put(p link.Place) {
 		}
 		if at := to.at(w.geometry.Size()); at != w.place {
 			w.desk.damageShell(w.shell)
+			if w.desk.dragging && w.visible {
+				w.desk.pulled(w, at.Sub(w.place))
+			}
 			w.place = at
 			w.desk.damageShell(w.shell)
 		}

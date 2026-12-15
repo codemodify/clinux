@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/link"
 	"github.com/codemodify/codalinux/window-manager/internal/wire"
@@ -298,6 +299,9 @@ type Window struct {
 	normal     image.Rectangle // before it was maximized
 	clip       image.Rectangle // where it may be seen, if not everywhere
 	tabs       []uint32        // the windows that share its frame, itself too
+	private    bool            // not shown in what is shared with others
+	born       time.Time       // when it last came on the screen
+	wob        *wobble         // the strips of a dragged window that lag behind it
 }
 
 // tabbed says whether it shares its frame with others, as tabs.

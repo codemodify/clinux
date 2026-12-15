@@ -390,3 +390,39 @@ func TestMenuLines(t *testing.T) {
 		t.Errorf("clicked %v", clicked)
 	}
 }
+
+func TestCommands(t *testing.T) {
+	d := begin(t)
+	var got []answer
+	say := func(a answer) { got = append(got, a) }
+	d.s.reply(request{Do: "key", Name: "Super+t"}, say)
+	check := func(what string, ok bool) {
+		t.Helper()
+		if !ok {
+			t.Error(what)
+		}
+	}
+	check("the key is sent", d.last().Key == "Super+t" && got[0].Error == "")
+	d.s.hear(talk.News{State: &talk.State{Locked: true}})
+	n := len(d.orders)
+	d.s.reply(request{Do: "key", Name: "Super+q"}, say)
+	check("no keys while locked", len(d.orders) == n && got[1].Error != "")
+	d.s.reply(request{Do: "nonsense"}, say)
+	check("nonsense", got[2].Error != "")
+}
+
+func TestWatch(t *testing.T) {
+	d := begin(t)
+	news := make(chan []byte, 1)
+	d.s.watchers = append(d.s.watchers, news)
+	d.s.hear(talk.News{State: &talk.State{Space: 3}})
+	d.s.hear(talk.News{State: &talk.State{Space: 4}})
+	select {
+	case data := <-news:
+		if !strings.Contains(string(data), `"Space":4`) {
+			t.Errorf("not the last state: %s", data)
+		}
+	default:
+		t.Fatal("the watcher heard nothing")
+	}
+}

@@ -111,7 +111,7 @@ var shortcuts = []struct {
 	{"Ways around", [][2]string{{"Super+`", "The terminal that drops down"}, {"Super+Z, Shift+Z", "Undo, and again"},
 		{"Super+Alt+Arrows", "Move the window"}, {"Super+Alt+Shift+Arrows", "Its size"}, {"Super+Alt+= and -", "Zoom in, out; 0: off"},
 		{"Super+Alt+S, R", "Save this workspace, put it back"}, {"Super+W, then type", "Find a window"},
-		{"Corners", "Bottom left: all windows; bottom right: the desktop"}}},
+		{"Corners", "Bottom left: all windows; bottom right: the desktop"}, {"Super+Alt+P", "Private when the screen is shared"}}},
 	{"Workspaces", [][2]string{{"Super+1 to 0", "Go to one"}, {"Super+Shift+1 to 0", "Take the window there"}, {"Super+N", "An empty one"}, {"Super+Page Up, Down", "The one before or after"}}},
 	{"This machine", [][2]string{{"Super+A", "Quick settings"}, {"Super+V", "What was copied"}, {"Super+Space", "Another language"}, {"Super+L", "Lock"}, {"Super+Escape", "Sleep, restart, shut down"},
 		{"Super+/", "This list"}}},

@@ -160,6 +160,8 @@ type Place struct {
 	Tabs []uint32 `json:",omitempty"` // the windows that share its frame, as tabs, itself too
 	Over bool     `json:",omitempty"` // it is kept above the others
 	All  bool     `json:",omitempty"` // it is on every workspace
+	// Private is not shown in what is shared with others: a screen that is filmed.
+	Private bool `json:",omitempty"`
 }
 
 // Choice is the list shown while going through windows.

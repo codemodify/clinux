@@ -44,6 +44,7 @@ type window struct {
 	Stage  int      `json:",omitempty"`
 	Width  int      `json:",omitempty"` // in a strip, in hundredths of the screen
 	Fixed  bool     `json:",omitempty"` // its size was given to it, and the app does not change it
+	Secret bool     `json:",omitempty"` // not shown in what is shared with others
 }
 
 func (w *window) loose() bool { return !w.Maximized && !w.Fullscreen && w.Side == 0 }
@@ -553,7 +554,7 @@ func (l *Layout) scene() *link.Scene {
 			continue
 		}
 		root := l.root(w)
-		p := link.Place{ID: id, Rect: l.rect(w), Maximized: w.Maximized, Fullscreen: w.Fullscreen, Tiled: w.Side, Over: root.Above, All: root.Sticky}
+		p := link.Place{ID: id, Rect: l.rect(w), Maximized: w.Maximized, Fullscreen: w.Fullscreen, Tiled: w.Side, Over: root.Above, All: root.Sticky, Private: root.Secret}
 		t, tiled := tiles[id]
 		if tiled && !w.Maximized && !w.Fullscreen {
 			if t.out {

@@ -26,7 +26,8 @@ type shell struct {
 	app      *ui.Application
 	send     func(talk.Order)
 	headless bool
-	refresh  func() // looks for new apps
+	refresh  func()        // looks for new apps
+	watchers []chan []byte // coda-shell watch, each waiting for the next state
 
 	state    talk.State
 	machine  *machine
@@ -157,6 +158,7 @@ func (s *shell) hear(n talk.News) {
 		if s.card != nil && s.card.update != nil {
 			s.card.update()
 		}
+		s.tellWatchers()
 	}
 	if n.Copied != nil {
 		s.remember(*n.Copied)
@@ -205,6 +207,10 @@ func (s *shell) do(what string) bool {
 	case "show arrangement stack", "show arrangement tile", "show arrangement strip", "show arrangement stages":
 		say := arrangements[strings.TrimPrefix(what, "show arrangement ")]
 		s.sayBubble(say[0], say[1])
+	case "show private on":
+		s.sayBubble("Private", "Not shown when the screen is shared")
+	case "show private off":
+		s.sayBubble("Shared", "Shown again when the screen is shared")
 	case "show saved set":
 		s.sayBubble("Saved", "Super+Alt+R puts the windows of this workspace back like this")
 	default:

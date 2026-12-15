@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // typist is an input method that has been given its place.
@@ -148,6 +149,7 @@ func TestTyping(t *testing.T) {
 		if r.do(func() { gone = r.method.object == nil }); gone {
 			break
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	a.trip()
 	tap(30)

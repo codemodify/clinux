@@ -182,6 +182,16 @@ class Desktop(base.Settings):
         self.until("stacked again", lambda: not self.state().get("Mode"))
         self.no_crashes()
 
+        self.step("commands for scripts, private windows")
+        watched = self.user("timeout 6 coda-shell watch & sleep 1; coda-shell key Super+4; sleep 2; "
+                            "coda-shell key Super+1; wait; true")
+        seen = [json.loads(line)["Space"] for line in watched.splitlines() if line.strip()]
+        assert 4 in seen and seen[-1] == 1, f"a shortcut from a script, as coda-shell watch saw it: {seen}"
+        self.key("meta_l", "alt", "p")
+        time.sleep(1)
+        self.screen("private")
+        self.key("meta_l", "alt", "p")
+
         self.step("lock and unlock")
         lock = lambda: self.running("coda-lock", base.USER)
         self.key("meta_l", "l")

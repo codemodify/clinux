@@ -72,6 +72,7 @@ type Order struct {
 	Lock     bool           `json:",omitempty"`
 	Leave    bool           `json:",omitempty"` // ends the session
 	Unlock   bool           `json:",omitempty"` // only from the lock screen
+	Key      string         `json:",omitempty"` // a shortcut, as if it was pressed
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.

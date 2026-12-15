@@ -14,8 +14,9 @@ Done: steps 1 to 5, our own shell, 6, ways to arrange windows, and 7, order and 
   meant for it during that time are lost.
 - `coda-shell` is the panel, the launcher, quick settings, notifications, what was copied,
   pictures of the screen, the tray and the list an app's screen sharing is chosen from. The
-  display starts it, and again if it ends. `coda-shell state` says what it knows, and
-  `coda-shell open launcher` opens one of its cards.
+  display starts it, and again if it ends. `coda-shell state` says what it knows,
+  `coda-shell watch` says it again on every change, `coda-shell open launcher` opens one of
+  its cards, and `coda-shell key Super+t` does what that shortcut does.
 - `coda-lock` asks for the password, on a locked screen and, as `coda-display -login`, on
   the login screen that greetd starts. The display keeps the screen locked by itself: if
   `coda-lock` crashes, nothing is shown until the next one asks.
@@ -39,6 +40,17 @@ Above, Sticky, Maximized and Fullscreen. A video taken out of a web page stays s
 above, in a corner. A terminal drops down from the top, windows are found by typing in the
 overview, changes are undone, every window can be moved with keys alone, the screen can be
 made larger around the pointer, and the bottom corners show all windows or the desktop.
+
+Step 8: a window can be kept private (Super+Alt+P, or `"Private": true` in a rule). When
+the screen is shared or a picture of it is taken, a dark box saying "Private" is shown in
+its place. The panel still shows its title, though. Effects are settings
+of the display (`"effects": {"fade": true, "slide": true, "cube": false, "wobbly": false}`
+through its settings socket; fade and slide are on at first): new windows fade in,
+workspaces slide or turn as the sides of a cube, and a dragged window wobbles.
+`CODA_SLOW=10` shows them ten times slower. Scripts and add-ons work through
+`coda-shell key NAME` (does what a shortcut does, as if it was pressed: `coda-shell key
+Super+t`) and `coda-shell watch` (the state as JSON, one line on each change); a program
+in `~/.config/autostart` starts with the session.
 
 Step 4 brought sandboxed and X11 apps, clipboard, dragging between apps, several screens
 with a scale each, languages, locking and sleep, and sharing a screen or one window. Tried in a virtual
@@ -95,6 +107,7 @@ Known, and not solved:
 | Save this workspace, put it back as saved | Super+Alt+S, Super+Alt+R |
 | Find a window | Super+W, then type a part of its name |
 | All windows, the desktop | Push the pointer into the bottom left or bottom right corner |
+| Keep the window private when the screen is shared, and not | Super+Alt+P |
 
 ## Folders
 

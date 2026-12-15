@@ -277,6 +277,10 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 // TakeDamage is what must be painted again. What is near a blurred part changes all of
 // it, so that is painted whole, with what the blur reaches around it.
 func (d *Desk) TakeDamage() []image.Rectangle {
+	if d.moving {
+		d.moving = false
+		d.damage(d.whole())
+	}
 	if len(d.Damage) == 0 {
 		return nil
 	}
@@ -359,11 +363,16 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 		}
 		return
 	}
-	if d.lowest(area) < 0 {
-		back(c)
-		d.drawStages(c, area)
+	if !d.drawTurn(c, on, area, back) {
+		if d.lowest(area) < 0 {
+			back(c)
+			d.drawStages(c, area)
+		}
+		d.drawWindows(c, area)
 	}
-	d.drawWindows(c, area)
+	if d.snapping {
+		return
+	}
 	d.drawOverview(c, on, area)
 	d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	d.drawChoice(c, area)
@@ -379,12 +388,20 @@ func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {
 			d.drawGuide(c)
 		}
 		if w := d.windows[i]; w.visible {
-			d.drawWindow(c, w, area)
+			d.fading(c, w, func() {
+				if !d.drawWobbly(c, w, area) {
+					d.drawWindow(c, w, area)
+				}
+			})
 		}
 	}
 }
 
 func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
+	if d.secret && w.private {
+		d.drawPrivate(c, w)
+		return
+	}
 	if !w.clip.Empty() {
 		if area = area.Intersect(w.clip); area.Empty() {
 			return

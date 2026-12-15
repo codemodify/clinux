@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/codemodify/codalinux/window-manager/internal/apps"
 	"github.com/codemodify/codalinux/window-manager/internal/seat"
 	"github.com/codemodify/codalinux/window-manager/internal/setup"
 	"github.com/codemodify/codalinux/window-manager/internal/talk"
@@ -34,6 +35,7 @@ func (d *display) prepareLock(program string) {
 	d.lockTimer.Stop()
 	d.desk.Unlocked = func() { go d.seat.Locked(false) }
 	d.applyIdle()
+	d.applyEffects()
 	d.hold()
 }
 
@@ -48,6 +50,15 @@ func (d *display) hold() {
 		d.delay = nil
 	}
 }
+
+func (d *display) effects() setup.Effects {
+	if d.settings.Effects != nil {
+		return *d.settings.Effects
+	}
+	return setup.UsualEffects
+}
+
+func (d *display) applyEffects() { d.desk.Effects = apps.Effects(d.effects()) }
 
 func (d *display) idleSettings() setup.Idle {
 	if d.settings.Idle != nil {

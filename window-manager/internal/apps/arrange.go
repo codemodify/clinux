@@ -106,6 +106,10 @@ func (d *Desk) drawThumb(c *paint2d.Context, w *Window, r image.Rectangle, round
 	if w.surface == nil || !w.surface.drawn() || r.Empty() {
 		return
 	}
+	if d.secret && w.private {
+		c.DrawRoundRect(box(r), round, round, paint2d.Fill(paint2d.RGB(.10, .12, .15)))
+		return
+	}
 	size := w.geometry.Size()
 	k := min(float32(r.Dx())/float32(max(size.X, 1)), float32(r.Dy())/float32(max(size.Y, 1)))
 	left := float32(r.Min.X) + (float32(r.Dx())-k*float32(size.X))/2
@@ -234,6 +238,9 @@ func (d *Desk) setZoom(how string) {
 // zoomed makes what is drawn larger around the pointer, and says which part of the screen
 // is then seen of area.
 func (d *Desk) zoomed(c *paint2d.Context, area image.Rectangle) image.Rectangle {
+	if d.zoom <= 1 || d.secret || d.snapping { // others see the screen as it is
+		return area
+	}
 	if d.zoom <= 1 {
 		return area
 	}

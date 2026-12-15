@@ -101,6 +101,7 @@ var actions = map[string]func(*Layout, *link.Answer){
 	"Super+Alt+0":           func(_ *Layout, a *link.Answer) { a.Zoom = "off" },
 	"Super+Alt+s":           (*Layout).saveSet,
 	"Super+Alt+r":           (*Layout).loadSet,
+	"Super+Alt+p":           (*Layout).keepPrivate,
 	"Super+Shift+Left":      func(l *Layout, _ *link.Answer) { l.carry(-1, 0) },
 	"Super+Shift+Right":     func(l *Layout, _ *link.Answer) { l.carry(1, 0) },
 	"Super+Shift+Up":        func(l *Layout, _ *link.Answer) { l.carry(0, -1) },

@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/layout"
 	"github.com/codemodify/codalinux/window-manager/internal/link"
@@ -155,6 +156,7 @@ func TestLayerMenu(t *testing.T) {
 		if r.do(func() { n = len(r.layers) }); n == 0 {
 			return
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("it is still there")
 }
@@ -193,6 +195,7 @@ func TestLockLayer(t *testing.T) {
 		if r.do(func() { n = len(r.layers) }); n == 1 {
 			break
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if p := r.middle(); p[1] > 30 || p[2] > 30 {
 		t.Error("the apps can be seen when the lock program has crashed", p)

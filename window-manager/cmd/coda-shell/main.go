@@ -30,7 +30,9 @@ The shell is started by coda-display. These talk to the one that runs:
 
   coda-shell state       what it knows, as JSON
   coda-shell open NAME   launcher, clipboard, quick, notices, keys or leave
-  coda-shell choose      ask which of the lines given is to be shared, and print it`
+  coda-shell choose      ask which of the lines given is to be shared, and print it
+  coda-shell key NAME    do what a shortcut does, as if it was pressed: "Super+t"
+  coda-shell watch       the state as JSON, one line each time it changes`
 
 func main() {
 	log.SetFlags(0)
@@ -46,6 +48,10 @@ func main() {
 		}
 	case args[0] == "open" && len(args) == 2:
 		_, err = ask(request{Do: "open", Name: args[1]})
+	case args[0] == "key" && len(args) == 2:
+		_, err = ask(request{Do: "key", Name: args[1]})
+	case args[0] == "watch" && len(args) == 1:
+		err = watch()
 	case args[0] == "choose" && len(args) == 1:
 		var in []byte
 		if in, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20)); err != nil {
@@ -144,6 +150,34 @@ func ask(r request) (answer, error) {
 	return a, nil
 }
 
+// watch prints the state each time the shell hears of a change, until it stops.
+func watch() error {
+	c, err := net.Dial("unix", socket())
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := json.NewEncoder(c).Encode(request{Do: "watch"}); err != nil {
+		return err
+	}
+	in := json.NewDecoder(c)
+	for {
+		var a answer
+		if err := in.Decode(&a); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		if a.Error != "" {
+			return errors.New(a.Error)
+		}
+		if _, err := os.Stdout.Write(append(a.State, '\n')); err != nil {
+			return nil
+		}
+	}
+}
+
 // serve answers other coda-shells.
 func (s *shell) serve() error {
 	os.Remove(socket())
@@ -164,6 +198,10 @@ func (s *shell) serve() error {
 				defer c.Close()
 				var r request
 				if json.NewDecoder(io.LimitReader(c, 2<<20)).Decode(&r) != nil {
+					return
+				}
+				if r.Do == "watch" {
+					s.watch(c)
 					return
 				}
 				got := make(chan answer, 1)
@@ -190,6 +228,13 @@ func (s *shell) reply(r request, say func(answer)) {
 			return
 		}
 		say(answer{})
+	case "key":
+		if s.state.Locked {
+			say(answer{Error: "the screen is locked"})
+			return
+		}
+		s.send(talk.Order{Key: r.Name})
+		say(answer{})
 	case "choose":
 		if len(r.Lines) == 0 || r.Lines[0] == "" || s.state.Locked {
 			say(answer{})
@@ -198,6 +243,58 @@ func (s *shell) reply(r request, say func(answer)) {
 		s.chooser(r.Lines, func(line string) { say(answer{Line: line}) })
 	default:
 		say(answer{Error: "not understood"})
+	}
+}
+
+// watch sends the state to c now and after each change, until c goes away. A watcher
+// that reads slowly misses states in between, never the last one.
+func (s *shell) watch(c net.Conn) {
+	news := make(chan []byte, 1)
+	s.app.Post(func() {
+		s.watchers = append(s.watchers, news)
+		s.tellWatchers()
+	})
+	defer s.app.Post(func() {
+		for i, w := range s.watchers {
+			if w == news {
+				s.watchers = append(s.watchers[:i], s.watchers[i+1:]...)
+				break
+			}
+		}
+	})
+	gone := make(chan struct{})
+	go func() { io.Copy(io.Discard, c); close(gone) }()
+	out := json.NewEncoder(c)
+	for {
+		select {
+		case data := <-news:
+			if out.Encode(answer{State: data}) != nil {
+				return
+			}
+		case <-gone:
+			return
+		}
+	}
+}
+
+// tellWatchers gives each watcher the state as it is now.
+func (s *shell) tellWatchers() {
+	if len(s.watchers) == 0 {
+		return
+	}
+	data, err := json.Marshal(s.about())
+	if err != nil {
+		return
+	}
+	for _, w := range s.watchers {
+		select {
+		case <-w: // an older one not read yet
+		default:
+		}
+		select {
+		case w <- data:
+		default:
+		}
 	}
 }
 

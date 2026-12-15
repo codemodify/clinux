@@ -143,3 +143,28 @@ func TestCornersAndKeys(t *testing.T) {
 	a := l.Handle(link.Report{Key: "Super+Alt+equal"})
 	check(t, "zoom", a.Zoom, "in")
 }
+
+func TestPrivate(t *testing.T) {
+	m := memory{"rules": []byte(`[{"App":"keepass","Private":true}]`)}
+	l := withStore(m)
+	l.app(1, "foot")
+	private := func(s link.Scene, id uint32) bool {
+		for _, p := range s.Windows {
+			if p.ID == id {
+				return p.Private
+			}
+		}
+		t.Fatalf("window %d is not shown", id)
+		return false
+	}
+	s := l.app(2, "keepass")
+	check(t, "by its rule", private(s, 2), true)
+	check(t, "others are not", private(s, 1), false)
+	a := l.Handle(link.Report{Key: "Super+Alt+p"})
+	check(t, "by hand", private(*a.Scene, 2), false)
+	check(t, "told", a.Shell, []string{"show private off"})
+	l.keys("Super+Right") // focus moves nowhere; the window is still 2
+	a = l.Handle(link.Report{Key: "Super+Alt+p"})
+	check(t, "again", private(*a.Scene, 2), true)
+	check(t, "told again", a.Shell, []string{"show private on"})
+}

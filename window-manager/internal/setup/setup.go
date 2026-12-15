@@ -50,12 +50,25 @@ type Idle struct {
 // UsualIdle holds until something else is wanted.
 var UsualIdle = Idle{Lock: 10, Dark: 15}
 
+// Effects are how windows come and go. The cube turns between workspaces in the place of
+// sliding.
+type Effects struct {
+	Fade   bool `json:"fade"`   // windows that come are faded in
+	Slide  bool `json:"slide"`  // workspaces slide sideways
+	Cube   bool `json:"cube"`   // workspaces turn as the sides of a cube
+	Wobbly bool `json:"wobbly"` // a window that is dragged wobbles
+}
+
+// UsualEffects hold until something else is wanted.
+var UsualEffects = Effects{Fade: true, Slide: true}
+
 // Wanted is what the owner has set. Screens are named by "desc:" and their model, or by
 // their socket.
 type Wanted struct {
 	Screens map[string]Screen `json:"screens,omitempty"`
 	Input   *Input            `json:"input,omitempty"`
 	Idle    *Idle             `json:"idle,omitempty"`
+	Effects *Effects          `json:"effects,omitempty"`
 }
 
 // Check says what cannot be meant.

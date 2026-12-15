@@ -49,9 +49,14 @@ type Desk struct {
 	choice   *choice
 	overview *overview
 	stages   []stageCard
-	mode     string                   // how the windows of the workspace are arranged
-	zoom     float64                  // how much larger the screen is shown around the pointer; 0 or 1: not
-	corner   string                   // the corner of the screen the pointer was pushed into
+	mode     string  // how the windows of the workspace are arranged
+	zoom     float64 // how much larger the screen is shown around the pointer; 0 or 1: not
+	corner   string  // the corner of the screen the pointer was pushed into
+	Effects  Effects
+	turning  *turn                    // going to another workspace
+	snapping bool                     // a picture of the windows alone is painted
+	moving   bool                     // an effect goes on: paint again
+	secret   bool                     // a picture is painted for others: private windows are not shown
 	faces    map[float32]*glyphs.Face // for each scale
 	shadow   *paint2d.Image
 	stamps   map[any]*paint2d.Image

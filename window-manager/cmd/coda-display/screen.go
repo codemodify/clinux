@@ -6,6 +6,7 @@ import (
 	"image"
 	"log"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -17,6 +18,13 @@ import (
 
 // trace tells how long each picture took.
 var trace = os.Getenv("CODA_TRACE") != ""
+
+// CODA_SLOW=10 shows the effects ten times slower.
+func init() {
+	if n, err := strconv.Atoi(os.Getenv("CODA_SLOW")); err == nil && n > 0 {
+		apps.Slow = time.Duration(n)
+	}
+}
 
 // screen paints one screen and shows what it painted.
 type screen struct {

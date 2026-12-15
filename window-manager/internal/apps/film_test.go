@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	wayland "goframework.io/system-wayland"
 )
@@ -201,6 +202,7 @@ func TestFilmEnds(t *testing.T) {
 		if r.do(func() { gone = len(r.windows) == 0 }); gone {
 			break
 		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	said = c.trip()
 	if !has(said, "ext_image_copy_capture_frame_v1.failed 2") || !has(said, "ext_image_copy_capture_session_v1.stopped") || !has(said, "ext_foreign_toplevel_handle_v1.closed") {

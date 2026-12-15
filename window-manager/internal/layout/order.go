@@ -63,6 +63,7 @@ type Rule struct {
 	Maximized  bool   `json:",omitempty"`
 	Fullscreen bool   `json:",omitempty"`
 	Corner     string `json:",omitempty"` // "bottom-right" and the like: where it goes
+	Private    bool   `json:",omitempty"` // not shown in what is shared with others
 }
 
 // rules that hold unless rules.json says otherwise: a video taken out of a page stays above,
@@ -129,7 +130,7 @@ func (l *Layout) arrive(w *window) bool {
 		case "top-left":
 			w.Normal.X, w.Normal.Y = a.X+margin, a.Y+margin
 		}
-		w.Float, w.Above, w.Sticky = w.Float || r.Float, w.Above || r.Above, w.Sticky || r.Sticky
+		w.Float, w.Above, w.Sticky, w.Secret = w.Float || r.Float, w.Above || r.Above, w.Sticky || r.Sticky, w.Secret || r.Private
 		w.Maximized, w.Fullscreen = w.Maximized || r.Maximized, w.Fullscreen || r.Fullscreen
 		if r.Space > 0 && r.Space <= spaces {
 			w.Space = r.Space - 1
@@ -438,4 +439,25 @@ func (l *Layout) matches(w *window) bool {
 		}
 	}
 	return false
+}
+
+// keepPrivate keeps the window with the keyboard out of what is shared with others, or
+// not.
+func (l *Layout) keepPrivate(a *link.Answer) {
+	w := l.windows[l.focus]
+	if w == nil {
+		return
+	}
+	w = l.root(w)
+	w.Secret = !w.Secret
+	if g := l.windows[w.Group]; g != nil {
+		for _, t := range g.Tabs {
+			l.windows[t].Secret = w.Secret
+		}
+	}
+	if w.Secret {
+		a.Shell = append(a.Shell, "show private on")
+	} else {
+		a.Shell = append(a.Shell, "show private off")
+	}
 }
