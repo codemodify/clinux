@@ -265,11 +265,29 @@ def main():
         test.vm.start = start
         test.vm.create(args.iso, "64G", "6G", 4)
         test.vm.wait(300)
-    for name in ["install", "check", "login", "session", "check", "logout"] if args.only is None else args.only:
-        getattr(test, name)()
-    print("desktop-test: passed")
-    if args.only is None:
-        test.vm.stop()
+    try:
+        for name in ["install", "check", "login", "session", "check", "logout"] if args.only is None else args.only:
+            getattr(test, name)()
+        print("desktop-test: passed")
+    finally:
+        if args.only is None:  # a machine of its own, passed or not, is not left running
+            try:
+                test.vm.stop()
+            finally:
+                stop_for_sure(args.out / "qemu.pid")
+
+
+def stop_for_sure(pid_file):
+    """Ends the machine's QEMU if it is still there, so that no failed run leaves one behind."""
+    try:
+        pid = int(pid_file.read_text().strip())
+        os.kill(pid, 15)
+        for _ in range(20):
+            time.sleep(0.5)
+            os.kill(pid, 0)
+        os.kill(pid, 9)
+    except (OSError, ValueError):
+        pass
 
 
 if __name__ == "__main__":

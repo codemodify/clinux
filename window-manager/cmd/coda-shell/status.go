@@ -74,6 +74,10 @@ func (m *machine) watch() {
 			time.Sleep(50 * time.Millisecond) // more often comes at once
 		}
 		wanted := map[string]bool{what: true}
+		if what == "power" && !m.last.Sound {
+			// The sound may have come before its changes were listened to.
+			wanted["sound"] = true
+		}
 		for len(m.again) > 0 {
 			wanted[<-m.again] = true
 		}
