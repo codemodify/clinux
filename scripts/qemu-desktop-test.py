@@ -175,7 +175,7 @@ class Desktop(base.Settings):
             self.key("esc")
             self.closed()
         # As any program does, on the session bus: no notify-send is installed.
-        self.user("busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications "
+        self.user("busctl --user call -- org.freedesktop.Notifications /org/freedesktop/Notifications "
                   "org.freedesktop.Notifications Notify susssasa{sv}i Test 0 '' 'A notification' 'with a text' 0 0 -1")
         self.until("a notification", lambda: self.state()["Notifications"])
         time.sleep(1)
