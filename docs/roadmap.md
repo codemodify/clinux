@@ -51,8 +51,19 @@ on a real machine, and nothing is pushed.
 ## B. From prototype to product
 
 5. Clean defaults: no development passwords or workarounds for virtual machines.
+   *Where it stands (2026-12-15):* done, with nothing to change. No passwords ship, and
+   root cannot log in. The guest agent starts only inside virtual machines, where each
+   update's own check needs it. The tracing switches are off unless set.
 6. Our own package repository and release pipeline: signed, versioned builds, an
    update channel that machines follow, Secure Boot signing.
+   *Where it stands (2026-12-16):* done, apart from the owner's choices.
+   `scripts/release.sh` makes a release: the update channel (a signed repository), the
+   installer image whose machines follow it, and signed checksums. Machines take
+   updates from the channel and check every package against the key (Baseline
+   122cea2). Secure Boot uses keys of each machine's own, enrolled at installation
+   with Microsoft's, and every system is a signed kernel image (Baseline 6a4e213). Open
+   for the owner: where the channel is published, and the release key that signs it
+   (`BASELINE_SIGNING_HOME`); until then the development key signs.
 7. App confinement enforced in real launches, with permissions given at installation
    and shown in Settings.
    *Where it stands (2026-12-15):* done. Baseline's sandbox now also confines apps
@@ -65,6 +76,11 @@ on a real machine, and nothing is pushed.
    entry and checks that it runs in its sandbox and cannot see the person's files.
 8. Tests that run by themselves: the whole desktop test on a 3D card and a plain one,
    updates from the release before, encrypted and plain machines.
+   *Where it stands (2026-12-16):* done. `scripts/test-matrix.sh` makes a release and
+   runs the whole desktop test three times, each on a machine of its own: a 3D card
+   with an encrypted disk; a plain card with a disk without encryption; and the release
+   before, installed with Secure Boot, updated from its channel to the new one, then
+   used. It passed all three.
 
 ## C. Real machines, when the owner says it is close
 
