@@ -266,14 +266,28 @@ class Desktop(base.Settings):
         self.until("the installer window", lambda: self.run(f"pgrep -x coda-install && grep -q 'painted by' {log}")[0] == 0, 180)
         time.sleep(5)
         self.screen("installer")
-        self.key("tab"), self.key("tab"), self.key("ctrl", "a")  # the time zone
+        # Step 1: language, keyboard, time zone; then past Quit to Next.
+        self.key("tab"), self.key("tab"), self.key("ctrl", "a")
         self.type("Europe/Lisbon\t")
-        self.key("ctrl", "a")
-        self.type("attic\t" + base.USER + "\t" + base.PASSWORD + "\t" + base.PASSWORD)
-        self.key("tab"), self.key("tab")  # the disk, encryption
+        self.key("tab"), self.key("ret")
+        time.sleep(1)
+        # Step 2: the user, the password twice and the machine's name, over what the
+        # form starts with; then past Back to Next.
+        def replace(text):
+            self.key("ctrl", "a")
+            for _ in range(4):
+                self.key("backspace")
+            self.type(text + "\t")
+        for text in (base.USER, base.PASSWORD, base.PASSWORD, "attic"):
+            replace(text)
+        self.screen("you")
+        self.key("tab"), self.key("ret")
+        time.sleep(1)
+        # Step 3: the disk, encryption; then past Back to Install.
+        self.key("tab")
         if self.disk == "plain":
             self.key("end")  # No
-        self.key("tab"), self.key("tab")  # Quit, Install
+        self.key("tab"), self.key("tab")
         self.key("ret")
         time.sleep(2)
         self.screen("erase")

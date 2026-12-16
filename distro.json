@@ -11,5 +11,5 @@
   "start": "graphical",
   "installer": { "packages": ["codalinux-installer"], "command": "coda-install-session" },
   "disk": { "system_gib": 16 },
-  "defaults": { "hostname": "coda", "language": "en_US.UTF-8" }
+  "defaults": { "hostname": "codabox", "language": "en_US.UTF-8", "user": "user", "password": "1" }
 }

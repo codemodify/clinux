@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/codemodify/baselinelinux/installer/install"
@@ -25,6 +26,8 @@ type window struct {
 	help    *widgets.Label
 	buttons *widgets.FlexBox
 	entries []*entry
+	pages   []*widgets.Form // one for each of install.Pages
+	at      int             // the page shown
 	choices install.Choices
 	busy    bool // installing: nothing may stop it
 	log     func(string)
@@ -95,24 +98,69 @@ func (w *window) leave() {
 	}
 }
 
+// questions asks install.Questions a page at a time: each page is checked before the
+// next, and the last one leads to the installation.
 func (w *window) questions(c install.Choices) {
 	w.choices = c
-	w.heading("Install "+w.distro.Name, "Answer these, then the disk you choose is erased and "+w.distro.Name+" is installed on it. It takes some minutes.")
 	fields, start := install.Questions(w.distro, c)
-	form := widgets.NewForm()
-	w.entries = nil
+	w.entries, w.pages = nil, nil
+	byID := map[string]*entry{}
 	for _, f := range fields {
 		e := newEntry(f, start[f.ID])
 		w.entries = append(w.entries, e)
-		form.AddRow(f.Title, e.component())
+		byID[f.ID] = e
 		if f.ID == "keyboard" {
 			e.changed = w.keyboard
 		}
 	}
-	w.page.Add(form)
+	for _, p := range install.Pages {
+		form := widgets.NewForm()
+		for _, id := range p.Fields {
+			if e := byID[id]; e != nil {
+				form.AddRow(e.field.Title, e.component())
+			}
+		}
+		w.pages = append(w.pages, form)
+	}
+	w.show(0)
+}
+
+// show puts page i of the questions in the window.
+func (w *window) show(i int) {
+	w.at = i
+	p := install.Pages[i]
+	w.heading(p.Title, fmt.Sprintf("Step %d of %d. %s", i+1, len(install.Pages), p.Text))
+	w.page.Add(w.pages[i])
 	w.page.RequestLayout()
-	w.setButtons(widgets.NewButton("Quit", w.leave), widgets.NewButton("Install…", w.check))
-	widget.FocusFirstIn(w.entries[0].shown)
+	back := widgets.NewButton("Back", func() { w.show(w.at - 1) })
+	if i == 0 {
+		back = widgets.NewButton("Quit", w.leave)
+	}
+	next := widgets.NewButton("Next", w.next)
+	if i == len(install.Pages)-1 {
+		next = widgets.NewButton("Install…", w.check)
+	}
+	w.setButtons(back, next)
+	widget.FocusFirstIn(w.pages[i])
+}
+
+// next goes on when the page's answers are right.
+func (w *window) next() {
+	if _, ok := w.answers(install.Pages[w.at].Fields...); ok {
+		w.show(w.at + 1)
+	}
+}
+
+// pageOf is the page that asks a field.
+func pageOf(id string) int {
+	for i, p := range install.Pages {
+		for _, f := range p.Fields {
+			if f == id {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 // keyboard uses the chosen layout at once, so that the password is typed with it.
@@ -133,16 +181,24 @@ func (w *window) keyboard(e *entry) {
 	}()
 }
 
-// answers reads the form, and shows what is wrong next to its field.
-func (w *window) answers() (settings.Values, bool) {
+// answers reads the form, and shows what is wrong next to its field: only the
+// fields named, or all of them, with the first page that has a mistake shown.
+func (w *window) answers(only ...string) (settings.Values, bool) {
 	v := settings.Values{}
 	ok := true
+	asked := func(id string) bool { return len(only) == 0 || slices.Contains(only, id) }
 	wrong := func(err error) {
 		var known *settings.Error
 		if errors.As(err, &known) {
+			if !asked(known.Field) {
+				return
+			}
 			for _, e := range w.entries {
 				if e.field.ID == known.Field {
 					if ok {
+						if page := pageOf(e.field.ID); page != w.at {
+							w.show(page)
+						}
 						widget.FocusFirstIn(e.shown)
 					}
 					e.say(sentence(known.Message))
@@ -152,15 +208,19 @@ func (w *window) answers() (settings.Values, bool) {
 		ok = false
 	}
 	for _, e := range w.entries {
-		e.say("")
+		if asked(e.field.ID) {
+			e.say("")
+		}
 	}
 	for _, e := range w.entries {
 		value, err := e.value()
-		if err == nil && (value != "" || e.field.Required) {
+		if err == nil && asked(e.field.ID) && (value != "" || e.field.Required) {
 			err = e.field.Check(value)
 		}
 		if err != nil {
-			wrong(err)
+			if asked(e.field.ID) {
+				wrong(err)
+			}
 			continue
 		}
 		v[e.field.ID] = value

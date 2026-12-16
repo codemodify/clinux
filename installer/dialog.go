@@ -81,6 +81,7 @@ func newEntry(f settings.Field, value string) *entry {
 	switch f.Kind {
 	case settings.Secret:
 		s := widgets.NewSecretField("")
+		s.SetBytes([]byte(value))
 		s.SetAccessibleName(f.Title)
 		s.PreferredWidth = 340
 		e.shown, e.value = s, func() (string, error) { return string(s.Bytes()), nil }

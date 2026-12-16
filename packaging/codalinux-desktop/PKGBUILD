@@ -18,7 +18,7 @@ depends=(
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session
   greetd xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-  xdg-user-dirs xdg-utils qt5-wayland qt6-wayland polkit-gnome
+  xdg-user-dirs xdg-utils polkit-gnome
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
   # Letters of every language, to show them (typing is in English for now)

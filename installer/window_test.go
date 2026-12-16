@@ -27,6 +27,7 @@ type fake struct {
 	layout    string
 	installed settings.Values
 	fail      bool
+	defaults  bool // the definition starts the form with a user and password
 	restarted bool
 }
 
@@ -74,12 +75,15 @@ func start(t *testing.T, f *fake) *screen {
 	}
 	d := install.ReadDistro("")
 	d.Name, d.Defaults.Hostname = "CodaLinux", "coda"
+	if f.defaults {
+		d.Defaults.User, d.Defaults.Password = "user", "1"
+	}
 	s := &screen{T: t, app: app, win: win}
 	s.w = newWindow(app.Post, d, f)
 	s.w.quit = func() { s.quit = true }
 	win.SetContent(s.w.root)
 	s.w.start()
-	s.see("Your user name")
+	s.see("Language and keyboard")
 	return s
 }
 
@@ -190,22 +194,30 @@ func (s *screen) shot(name string) {
 
 func fill(t *testing.T, f *fake) *screen {
 	s := start(t, f)
+	s.see("Language and keyboard", "Step 1 of 3")
 	s.shot("questions")
 	s.entry("keyboard").shown.(*widgets.ComboBox).Select(1) // fr
 	s.until("the keyboard to change", func() bool { l, _, _ := f.get(); return l == "fr" })
+	s.typeIn("timezone", "Nowhere")
+	s.press("Next")
+	s.see(`"Nowhere" is not in the list.`, "Step 1 of 3")
+	s.typeIn("timezone", "europe/city07")
+	s.press("Next")
+	s.see("You and this machine", "Step 2 of 3")
 	s.typeIn("user", "Ann")
 	s.typeIn("password", "secret")
 	s.typeIn("again", "other")
-	s.typeIn("timezone", "europe/city07")
-	s.press("Install…")
-	s.see("Start with a lowercase letter", "The passwords differ")
+	s.press("Next")
+	s.see("Start with a lowercase letter", "The passwords differ", "Step 2 of 3")
 	s.shot("mistakes")
 	s.typeIn("user", "ann")
 	s.typeIn("again", "secret")
-	s.typeIn("timezone", "Nowhere")
-	s.press("Install…")
-	s.see(`"Nowhere" is not in the list.`)
-	s.typeIn("timezone", "europe/city07")
+	// Back keeps what was answered.
+	s.press("Back")
+	s.see("Step 1 of 3")
+	s.press("Next")
+	s.press("Next")
+	s.see("Disk", "Step 3 of 3", "Encrypt the disk")
 	s.press("Install…")
 	s.see("Erase this disk?", "/dev/vda  64 GB  Virtual")
 	s.shot("erase")
@@ -237,13 +249,27 @@ func TestInstall(t *testing.T) {
 	s.until("the restart", func() bool { _, _, r := f.get(); return r })
 }
 
+// With the definition's user and password, Next and Install are all it takes.
+func TestDefaults(t *testing.T) {
+	f := &fake{defaults: true}
+	s := start(t, f)
+	s.press("Next")
+	s.press("Next")
+	s.press("Install…")
+	s.press("Erase and install")
+	s.see("Installed", "log in as user")
+	if _, v, _ := f.get(); v["user"] != "user" || v["password"] != "1" || v["hostname"] != "coda" {
+		t.Fatal(v)
+	}
+}
+
 func TestFailure(t *testing.T) {
 	f := &fake{fail: true}
 	s := fill(t, f)
 	s.press("Erase and install")
 	s.see("The installation stopped", "you can try again")
 	s.press("Try again")
-	s.see("Your user name")
+	s.see("Language and keyboard")
 	s.press("Quit")
 	if !s.quit {
 		t.Fatal("Quit does not quit")
