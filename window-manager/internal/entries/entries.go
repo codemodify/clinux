@@ -185,7 +185,7 @@ func command(line string, a App, path string) []string {
 func (a App) Command() []string {
 	c := a.Exec
 	if a.Terminal {
-		c = append([]string{"foot", "--title", a.Name}, c...)
+		c = append([]string{"coda-terminal", "--title", a.Name}, c...)
 	}
 	if a.Folder != "" {
 		c = append([]string{"env", "-C", a.Folder}, c...)

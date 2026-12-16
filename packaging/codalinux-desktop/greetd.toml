@@ -1,7 +1,0 @@
-[terminal]
-vt = 7
-
-# Our own login screen: the display with nothing on it but the question who you are.
-[default_session]
-command = "systemd-cat --identifier=coda-login coda-display -login"
-user = "greeter"

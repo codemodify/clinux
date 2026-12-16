@@ -34,12 +34,12 @@ func begin(t *testing.T) *desk {
 	app := ui.New(ui.Options{Headless: true, Theme: style.ThemeOverride{Pack: "breeze6-night"}})
 	d.s = newShell(app, func(o talk.Order) { d.orders = append(d.orders, o) })
 	d.s.apps = []entries.App{{ID: "org.example.Mail", Name: "Mail", Comment: "Read and write letters", Icon: "mail", Exec: []string{"mail"}},
-		{ID: "foot", Name: "Foot", Generic: "Terminal", Exec: []string{"foot"}}}
+		{ID: "coda-terminal", Name: "Terminal", Generic: "Terminal", Exec: []string{"coda-terminal"}}}
 	d.s.status = status{Sound: true, Volume: 40, Light: 70, Battery: 55, Net: "wifi", Wifi: "Home", Bars: 2, HasWifi: true, WifiOn: true, Bluetooth: true, BlueOn: true}
 	d.s.hear(talk.News{State: &talk.State{Space: 2, Used: "A", Languages: []string{"us", "method:pinyin"}, Films: 1,
 		Screens: []talk.Screen{{Name: "A", Area: link.Rect{W: 1280, H: 800}, Scale: 1}, {Name: "B", Area: link.Rect{X: 1280, W: 1024, H: 768}, Scale: 1}},
-		Windows: []talk.Window{{ID: 1, App: "foot", Title: "~/src", Space: 2, Screen: "A", Active: true}, {ID: 2, App: "org.example.Mail", Title: "Inbox", Space: 2, Screen: "A"},
-			{ID: 3, App: "foot", Title: "other", Space: 1, Screen: "A"}, {ID: 4, App: "foot", Title: "there", Space: 2, Screen: "B"}}}})
+		Windows: []talk.Window{{ID: 1, App: "coda-terminal", Title: "~/src", Space: 2, Screen: "A", Active: true}, {ID: 2, App: "org.example.Mail", Title: "Inbox", Space: 2, Screen: "A"},
+			{ID: 3, App: "coda-terminal", Title: "other", Space: 1, Screen: "A"}, {ID: 4, App: "coda-terminal", Title: "there", Space: 2, Screen: "B"}}}})
 	return d
 }
 
@@ -131,7 +131,7 @@ func TestPanel(t *testing.T) {
 	st := d.s.state
 	st.Windows = nil
 	for i := range uint32(20) {
-		st.Windows = append(st.Windows, talk.Window{ID: 10 + i, App: "foot", Title: "A window with a long name", Space: 2, Screen: "A"})
+		st.Windows = append(st.Windows, talk.Window{ID: 10 + i, App: "coda-terminal", Title: "A window with a long name", Space: 2, Screen: "A"})
 	}
 	st.Screens = st.Screens[:1]
 	d.s.hear(talk.News{State: &st})

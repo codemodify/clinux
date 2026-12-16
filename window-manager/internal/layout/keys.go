@@ -10,7 +10,7 @@ import (
 
 // programs are started by a shortcut.
 var programs = map[string][]string{
-	"Super+Return":          {"foot"},
+	"Super+Return":          {"coda-terminal"},
 	"Super+e":               {"commander-gui"},
 	"Super+f":               {"firefox"},
 	"Super+comma":           {"coda-settings"},

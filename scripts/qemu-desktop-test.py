@@ -90,7 +90,7 @@ class Desktop(base.Settings):
             if time.monotonic() > deadline:
                 self.screen("missing")
                 raise AssertionError(what + " did not happen: " + self.guest(
-                    "journalctl -b --no-pager -n 60 -t coda-session -t coda-login -t greetd -u codalinux-login").decode(errors="replace"))
+                    "journalctl -b --no-pager -n 60 -t coda-session -t coda-login -u codalinux-login").decode(errors="replace"))
             time.sleep(0.5)
 
     def user(self, script):
@@ -146,7 +146,7 @@ class Desktop(base.Settings):
 
         self.step("terminal, launcher, settings and files")
         self.key("meta_l", "ret")
-        self.until("the terminal", lambda: self.window("foot"))
+        self.until("the terminal", lambda: self.window("coda-terminal"))
         self.type("touch typed\n")
         self.until("typing in the terminal", lambda: self.guest(f"ls /home/{base.USER}/typed"))
         self.card("launcher", "meta_l")
@@ -204,8 +204,8 @@ class Desktop(base.Settings):
         self.key("meta_l", "t")
         self.until("tiled", lambda: self.state().get("Mode") == "tile")
         tall = lambda app: self.window(app)["Place"]["H"] > full["H"] - 100  # all but the panel and the gaps
-        self.until("side by side", lambda: tall("foot") and tall("coda-settings") and
-                   self.window("foot")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
+        self.until("side by side", lambda: tall("coda-terminal") and tall("coda-settings") and
+                   self.window("coda-terminal")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
         self.screen("tiled")
         self.key("meta_l", "w")
         time.sleep(2)
@@ -221,7 +221,7 @@ class Desktop(base.Settings):
             first = self.running(name)
             self.guest("pkill -9 -x " + name)
             self.until("a new " + name, lambda: self.running(name) not in ("", first))
-            self.until("the same windows", lambda: self.window("foot") and self.window("coda-settings") and self.state()["Panels"])
+            self.until("the same windows", lambda: self.window("coda-terminal") and self.window("coda-settings") and self.state()["Panels"])
         assert self.state().get("Mode") == "tile", "the window logic forgot how the windows are arranged"
         for _ in range(3):
             self.key("meta_l", "t")
@@ -404,7 +404,7 @@ class Desktop(base.Settings):
         self.until("unlocking", lambda: not self.running("coda-lock", base.USER))
         # Only typing in the terminal proves that it opened.
         for _ in range(4):
-            if (self.window("foot") or {}).get("Active"):
+            if (self.window("coda-terminal") or {}).get("Active"):
                 break
             self.key("alt", "tab")
             time.sleep(1)

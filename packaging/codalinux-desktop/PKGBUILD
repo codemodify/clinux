@@ -17,7 +17,7 @@ depends=(
   # What coda-display is built on
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session
-  greetd xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
   xdg-utils
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
@@ -28,7 +28,7 @@ depends=(
   pipewire pipewire-audio pipewire-pulse wireplumber bluez bluez-utils udisks2 upower
   brightnessctl
   # Programs the desktop opens
-  foot system-config commander
+  system-config commander
   # Opens the folders other programs hand over, which commander does not take yet
   thunar tumbler gvfs
   # Sound for programs that use the older interfaces
@@ -43,7 +43,7 @@ depends=(
 build() {
   export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
   local program
-  for program in coda-display coda-windows coda-shell coda-lock; do
+  for program in coda-display coda-windows coda-shell coda-lock coda-login coda-terminal; do
     (cd "$CODA_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
   done
   (cd "$CODA_SOURCE/settings" && go build -ldflags='-s -w' -o "$srcdir/coda-settings" .)
@@ -52,7 +52,7 @@ build() {
 package() {
   local from="$CODA_SOURCE" here="$CODA_SOURCE/packaging/codalinux-desktop"
   local share="$pkgdir/usr/share" lib="$pkgdir/usr/lib"
-  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/coda-session" "$srcdir"/coda-{display,windows,shell,lock,settings}
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/coda-session" "$srcdir"/coda-{display,windows,shell,lock,login,terminal,settings}
   install -Dm755 -t "$lib/codalinux" "$here/coda-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/codalinux/default.png"
   install -Dm644 -t "$share/codalinux" "$here/look.json" "$here/portal.conf"
@@ -65,8 +65,10 @@ package() {
   fi
 
   # The login screen, started by graphical.target, and the lock screen.
-  install -Dm644 -t "$lib/codalinux/greeter" "$here/greetd.toml"
   install -Dm644 -t "$lib/systemd/system" "$here/codalinux-login.service"
+  install -Dm644 "$here/coda-login.pam" "$lib/pam.d/coda-login"
+  install -Dm644 "$here/coda-login-greeter.pam" "$lib/pam.d/coda-login-greeter"
+  install -Dm644 "$here/sysusers.conf" "$lib/sysusers.d/codalinux-login.conf"
   install -d "$lib/systemd/system/graphical.target.wants"
   ln -s ../codalinux-login.service "$lib/systemd/system/graphical.target.wants/codalinux-login.service"
   install -Dm644 "$here/coda-lock.pam" "$lib/pam.d/coda-lock"

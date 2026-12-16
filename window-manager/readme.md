@@ -18,7 +18,7 @@ Done: steps 1 to 5, our own shell, 6, ways to arrange windows, and 7, order and 
   `coda-shell watch` says it again on every change, `coda-shell open launcher` opens one of
   its cards, and `coda-shell key Super+t` does what that shortcut does.
 - `coda-lock` asks for the password, on a locked screen and, as `coda-display -login`, on
-  the login screen that greetd starts. The display keeps the screen locked by itself: if
+  the login screen that `coda-login` starts. The display keeps the screen locked by itself: if
   `coda-lock` crashes, nothing is shown until the next one asks.
 
 The last two have a connection of their own to the display, and a line to it for what no
@@ -134,6 +134,8 @@ Known, and not solved:
 | `cmd/coda-windows` | the program that decides where windows go |
 | `cmd/coda-shell` | the panel and everything it opens |
 | `cmd/coda-lock` | the lock and the login screen |
+| `cmd/coda-login` | logs people in, in the place of greetd: starts the login screen, checks with PAM, opens the session as logind wants and starts it; it speaks greetd's protocol to the login screen |
+| `cmd/coda-terminal` | the terminal: goframework's terminal view on a pseudo-terminal |
 | `internal/talk` | what the display, the shell and the lock screen tell each other |
 | `internal/own` | how the two take their own connection to the display |
 | `internal/entries` | the apps that are installed, and their icons |

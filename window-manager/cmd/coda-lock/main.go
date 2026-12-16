@@ -1,5 +1,5 @@
 // Command coda-lock asks for the password: on the lock screen, and with -login on the login
-// screen, where it has greetd begin the session. coda-display starts it and keeps the
+// screen, where it has coda-login begin the session (as it would greetd). coda-display starts it and keeps the
 // screens locked until it says otherwise; should it end, another one is started.
 package main
 
