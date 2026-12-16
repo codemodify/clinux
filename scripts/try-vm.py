@@ -19,7 +19,9 @@ virglrenderer) the machine gets one backed by the real card; GL=0 keeps the plai
 With SCREENS=2 it has sockets for two screens; the second is plugged in
 with `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine. With CARDS=2
 it has a second, plain graphics card (bochs-display, no 3D) with a screen of its own
-(1280x800). TRY names another folder than build/try, for a second machine.
+(1280x800). TRY names another folder than build/try, for a second machine. With
+SECURE_BOOT=1, `install` gives the machine firmware that enforces Secure Boot once the
+installer has given it the machine's keys.
 """
 from __future__ import annotations
 
@@ -149,6 +151,7 @@ def main():
     elif command == "install":
         # create() starts the machine, so give it the window first.
         begin, vm.start = vm.start, lambda iso: (configure(vm), begin(iso=iso))
+        vm.secure_boot = os.environ.get("SECURE_BOOT") == "1"
         vm.create(str(source), "64G", "6G", 6)
     elif command == "start":
         Path(vm.config()["runtime"]).mkdir(mode=0o700, exist_ok=True)
