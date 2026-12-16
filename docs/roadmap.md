@@ -132,7 +132,8 @@ The owner decided (2026-12-16): firmware for every vendor (linux-firmware, as no
 printing always installed (CUPS, started by the first print, as now); the Chinese,
 Japanese and Korean letters kept (noto-fonts-cjk, added). "Show in folder"
 (org.freedesktop.FileManager1) is not commander's: a separate app, File Explorer
-(`file-explorer`), will implement it.
+(`file-explorer`, repository codemodify/file-explorer, GUI only, D-Bus activated), will
+implement it; CodaLinux ships it once it lands.
 
 ## C. Real machines, when the owner says it is close
 
