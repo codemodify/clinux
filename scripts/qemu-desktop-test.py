@@ -168,11 +168,12 @@ class Desktop(base.Settings):
             self.card(name, "meta_l", key)
             self.key("esc")
             self.closed()
-        self.user("notify-send -a Test 'A notification' 'with a text'")
+        # As any program does, on the session bus: no notify-send is installed.
+        self.user("busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications "
+                  "org.freedesktop.Notifications Notify susssasa{sv}i Test 0 '' 'A notification' 'with a text' 0 0 -1")
         self.until("a notification", lambda: self.state()["Notifications"])
         time.sleep(1)
         self.screen("notification")
-        self.user("printf 'copied text' | wl-copy >/dev/null 2>&1")
         self.card("clipboard", "meta_l", "v")
         self.key("esc")
         self.closed()

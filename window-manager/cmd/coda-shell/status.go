@@ -90,8 +90,9 @@ func (m *machine) watch() {
 // listen has the sound looked at whenever it changes.
 func (m *machine) listen() {
 	for {
-		c := exec.Command("pactl", "subscribe")
-		c.Env = append(os.Environ(), "LC_ALL=C")
+		// PipeWire tells what changes as JSON; only volumes, muting and the default
+		// devices matter here.
+		c := exec.Command("pw-dump", "--monitor", "--no-colors")
 		out, err := c.StdoutPipe()
 		if err == nil {
 			err = c.Start()
@@ -102,7 +103,7 @@ func (m *machine) listen() {
 		}
 		m.look("sound")
 		for lines := bufio.NewScanner(out); lines.Scan(); {
-			if s := lines.Text(); strings.Contains(s, "on sink #") || strings.Contains(s, "on server") {
+			if s := lines.Text(); strings.Contains(s, `"channelVolumes"`) || strings.Contains(s, `"mute"`) || strings.Contains(s, "default.audio.sink") {
 				m.look("sound")
 			}
 		}

@@ -18,7 +18,7 @@ depends=(
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session
   greetd xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-  xdg-user-dirs xdg-utils
+  xdg-utils
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
   # Letters of every language, to show them (typing is in English for now)
@@ -27,13 +27,10 @@ depends=(
   # a desktop
   pipewire pipewire-audio pipewire-pulse wireplumber bluez bluez-utils udisks2 upower
   brightnessctl
-  # What the panel shows and changes
-  libpulse playerctl
   # Programs the desktop opens
-  foot nwg-look system-config commander
+  foot system-config commander
   # Opens the folders other programs hand over, which commander does not take yet
   thunar tumbler gvfs
-  wl-clipboard libnotify
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit
   # Printing without drivers, on the network and on USB

@@ -20,10 +20,6 @@ var programs = map[string][]string{
 	"XF86AudioMicMute":      {"wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"},
 	"XF86MonBrightnessUp":   {"brightnessctl", "-e4", "-n2", "set", "5%+"},
 	"XF86MonBrightnessDown": {"brightnessctl", "-e4", "-n2", "set", "5%-"},
-	"XF86AudioNext":         {"playerctl", "next"},
-	"XF86AudioPlay":         {"playerctl", "play-pause"},
-	"XF86AudioPause":        {"playerctl", "play-pause"},
-	"XF86AudioPrev":         {"playerctl", "previous"},
 }
 
 // shell is what the shell does.
