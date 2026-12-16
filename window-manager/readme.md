@@ -109,7 +109,7 @@ Known, and not solved:
 | When tiled or in a strip: the next window, changing places | Super+arrows, Super+Ctrl+arrows |
 | When tiled: a larger share for the large one; in a strip: wider | Super+R, or drag the edge between them |
 | When tiled: out of the tiles, and back | Super+Shift+T, or double click on the title bar |
-| When tiled: changing places with the mouse | Drag a title bar onto another window |
+| When tiled: beside, above or below another window, as the guide shows; in a strip: changing places | Drag a title bar onto another window, near the side it goes to |
 | Into a third of the screen, or two thirds | Hold Ctrl while dragging; near where two thirds meet it takes both |
 | A tab of the window used before, out of the tabs | Super+G, Super+Shift+G |
 | The tab before or after | Super+[ and ], or a click on the tab; the middle button closes it |

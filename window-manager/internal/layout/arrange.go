@@ -79,8 +79,16 @@ func (l *Layout) tiles() map[uint32]tile {
 				continue
 			}
 			if l.modes[space] == "tile" {
-				for i, r := range tileOut(s.Area, len(ws), l.ratioOf(space)) {
-					out[ws[i].is.ID] = tile{Rect: r}
+				t := l.tree(space, s.Name, ws)
+				ratio := 0
+				if t.across && len(t.kids) == 2 {
+					ratio = l.ratioOf(space)
+				}
+				rooms := map[uint32]link.Rect{}
+				a := s.Area
+				t.place(link.Rect{X: a.X + gap, Y: a.Y + gap, W: a.W - 2*gap, H: a.H - 2*gap}, ratio, rooms)
+				for _, w := range ws {
+					out[w.is.ID] = tile{Rect: rooms[l.slot(w)]}
 				}
 				continue
 			}
@@ -351,6 +359,9 @@ func (l *Layout) swap(a, b *window) {
 	i, j := slices.Index(l.line, l.slot(a)), slices.Index(l.line, l.slot(b))
 	if i >= 0 && j >= 0 {
 		l.line[i], l.line[j] = l.line[j], l.line[i]
+	}
+	for _, t := range l.trees {
+		t.trade(l.slot(a), l.slot(b))
 	}
 }
 

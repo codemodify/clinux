@@ -62,8 +62,8 @@ func TestTile(t *testing.T) {
 
 	// Dragging one tile onto another.
 	l.Handle(link.Report{Wish: &link.Wish{Window: 2, What: "activate"}})
-	s = l.dragged("bar", 0, 100, 20, link.Point{X: 800, Y: 300})
-	check(t, "dragged over", rectOf(t, s, 2).X, 16+(1000-24)*66/100)
+	s = l.dragged("bar", 0, 100, 20, link.Point{X: 980, Y: 400})
+	check(t, "dragged to the right of it", rectOf(t, s, 2).X, 16+(1000-24)*66/100)
 
 	// The edge between them.
 	s = l.dragged("edge", link.Left, 700, 300, link.Point{X: 500, Y: 300})
@@ -72,6 +72,47 @@ func TestTile(t *testing.T) {
 	s = l.keys("Super+t", "Super+t", "Super+t")
 	check(t, "back to the stack", s.Mode, "")
 	check(t, "where it was", rectOf(t, s, 1), l.windows[1].Normal)
+}
+
+// A tile let go over another goes beside it, above it or below it, on the side the
+// pointer is nearest, in half of that one's room; while it is dragged, the guide shows
+// that half.
+func TestTileDrop(t *testing.T) {
+	l := begin()
+	l.keys("Super+t")
+	l.opened(1, 0)
+	l.opened(2, 0)
+	s := l.opened(3, 0)
+	below := rectOf(t, s, 3) // the lower of the two on the right
+	check(t, "keyboard", s.Focus, uint32(3))
+
+	// Over the large one, near its top: the guide is its upper half.
+	l.Handle(link.Report{Press: &link.Press{Window: 3, On: "bar", X: below.X + 20, Y: below.Y + 10}})
+	large := rectOf(t, s, 1)
+	s = *l.Handle(link.Report{Drag: &link.Point{X: large.X + large.W/2, Y: large.Y + 40}}).Scene
+	if s.Guide == nil {
+		t.Fatal("no guide while dragged over a tile")
+	}
+	check(t, "guide", *s.Guide, link.Rect{X: large.X, Y: large.Y, W: large.W, H: large.H / 2})
+	s = *l.Handle(link.Report{Drop: true}).Scene
+	half := (large.H - 8) / 2
+	check(t, "above it", rectOf(t, s, 3), link.Rect{X: large.X, Y: large.Y, W: large.W, H: half})
+	check(t, "it below", rectOf(t, s, 1), link.Rect{X: large.X, Y: large.Y + half + 8, W: large.W, H: large.H - 8 - half})
+	check(t, "the other alone on the right", rectOf(t, s, 2).H, 784)
+
+	// Over the one on the right, near its left edge: the two share that room across.
+	right := rectOf(t, s, 2)
+	l.Handle(link.Report{Wish: &link.Wish{Window: 1, What: "activate"}})
+	s = l.dragged("bar", 0, large.X+20, large.Y+half+20, link.Point{X: right.X + 10, Y: right.Y + right.H/2})
+	w := (right.W - 8) / 2
+	check(t, "left of it", rectOf(t, s, 1), link.Rect{X: right.X, Y: right.Y, W: w, H: right.H})
+	check(t, "it to the right", rectOf(t, s, 2), link.Rect{X: right.X + w + 8, Y: right.Y, W: right.W - 8 - w, H: right.H})
+	check(t, "the one above has the left alone", rectOf(t, s, 3).H, 784)
+
+	// A window that closes gives its room back.
+	s = *l.Handle(link.Report{Closed: 1}).Scene
+	check(t, "room back", rectOf(t, s, 2).X, right.X)
+	check(t, "room back, wide", rectOf(t, s, 2).W, right.W)
 }
 
 func TestStrip(t *testing.T) {

@@ -52,9 +52,13 @@ func (l *Layout) pressTile(w *window, p link.Press) {
 	case l.modes[w.Space] == "strip" && p.Edge&(link.Left|link.Right) != 0:
 		d.width, d.edge = true, p.Edge
 	case l.modes[w.Space] == "tile":
-		ws := l.members(w.Space, w.Screen)
-		first := len(ws) > 1 && ws[0] == w
-		if !(first && p.Edge&link.Right != 0 || !first && len(ws) > 1 && p.Edge&link.Left != 0) {
+		// The edge between the two halves of the screen, when it is split across.
+		t := l.trees[scrollKey(w.Space, w.Screen)]
+		if t == nil || !t.across || len(t.kids) != 2 {
+			return
+		}
+		first := slices.Contains(t.kids[0].leaves(), l.slot(w))
+		if !(first && p.Edge&link.Right != 0 || !first && p.Edge&link.Left != 0) {
 			return
 		}
 		d.ratio, d.edge = true, p.Edge
@@ -72,10 +76,13 @@ func (l *Layout) moveTile(w *window, d *drag, x, y int) {
 		d.now = d.from
 		d.now.X, d.now.Y = d.from.X+x-d.x, d.from.Y+y-d.y
 		d.now = l.reach(d.now)
-		d.swap, d.over = 0, l.screenAt(x, y)
+		d.swap, d.onto, d.over = 0, 0, l.screenAt(x, y)
 		for _, o := range l.members(w.Space, d.over.Name) {
 			if r := l.rect(o); o != w && x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 				d.swap = o.is.ID
+				if l.modes[w.Space] == "tile" {
+					d.onto = dropSide(r, x, y)
+				}
 			}
 		}
 	case d.ratio:
@@ -192,6 +199,21 @@ func (l *Layout) drop() {
 	}
 	w := l.windows[d.id]
 	switch {
+	case d.tile && d.swap != 0 && d.onto != 0 && l.windows[d.swap] != nil:
+		// Beside the tile it was let go over, in half of that one's room.
+		o := l.windows[d.swap]
+		from := scrollKey(w.Space, w.Screen)
+		if t := l.trees[from]; t != nil {
+			if t = t.without(l.slot(w)); t == nil {
+				delete(l.trees, from)
+			} else {
+				l.trees[from] = t
+			}
+		}
+		w.Screen = o.Screen
+		key := scrollKey(o.Space, o.Screen)
+		l.tree(o.Space, o.Screen, slices.DeleteFunc(l.members(o.Space, o.Screen), func(x *window) bool { return x == w }))
+		l.trees[key] = l.trees[key].beside(l.slot(w), l.slot(o), d.onto)
 	case d.tile && d.swap != 0 && l.windows[d.swap] != nil:
 		l.swap(w, l.windows[d.swap])
 		w.Screen = l.windows[d.swap].Screen

@@ -62,7 +62,8 @@ type drag struct {
 	zone  *link.Rect // where it goes in, while Ctrl is held
 	tile  bool       // it is one of the tiles, and changes place with another
 	now   link.Rect  // where a tile is while it is dragged
-	swap  uint32     // the tile it changes place with
+	swap  uint32     // the tile it goes beside, or in a strip changes place with
+	onto  int        // the side of that tile it goes to, when tiled
 	ratio bool       // the edge between the large tile and the others is dragged
 	width bool       // the edge of a window in a strip
 }
@@ -80,12 +81,13 @@ type Layout struct {
 	choice []uint32
 	at     int
 
-	modes    [spaces]string // how each workspace is arranged
-	ratio    [spaces]int    // how much of the screen the large tile has, in hundredths
-	stage    [spaces]int    // the stage in front
-	stages   int            // the last stage given
-	line     []uint32       // the order of the tiles and of the strip
-	scroll   map[string]int // how far each strip is moved along
+	modes    [spaces]string    // how each workspace is arranged
+	ratio    [spaces]int       // how much of the screen the large tile has, in hundredths
+	stage    [spaces]int       // the stage in front
+	stages   int               // the last stage given
+	line     []uint32          // the order of the tiles and of the strip
+	trees    map[string]*split // how the tiles of a workspace on a screen split its room
+	scroll   map[string]int    // how far each strip is moved along
 	overview bool
 	piled    bool   // the overview shows the windows one behind the other
 	seen     int    // the window chosen in the overview
@@ -117,7 +119,9 @@ type note struct {
 	Scroll  map[string]int
 }
 
-func New() *Layout { return &Layout{windows: map[uint32]*window{}, scroll: map[string]int{}} }
+func New() *Layout {
+	return &Layout{windows: map[uint32]*window{}, scroll: map[string]int{}, trees: map[string]*split{}}
+}
 
 // Handle takes a report and gives the answer to it.
 func (l *Layout) Handle(r link.Report) link.Answer {
@@ -579,6 +583,9 @@ func (l *Layout) scene() *link.Scene {
 		s.Guide = d.zone
 	} else if d != nil && d.swap != 0 && l.windows[d.swap] != nil {
 		r := l.rect(l.windows[d.swap])
+		if d.onto != 0 {
+			r = part(r, d.onto) // the half of it that the window takes
+		}
 		s.Guide = &r
 	} else if d != nil && d.guided {
 		r := part(d.over.Area, d.side)
