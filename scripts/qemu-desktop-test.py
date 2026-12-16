@@ -266,6 +266,9 @@ class Desktop(base.Settings):
         self.until("the installer window", lambda: self.run(f"pgrep -x coda-install && grep -q 'painted by' {log}")[0] == 0, 180)
         time.sleep(5)
         self.screen("installer")
+        if self.run("grep -q 'Step %d of %d' \"$(command -v coda-install)\"")[0]:
+            self.install_one_page()  # a release from before the installer had pages
+            return
         # Step 1: language, keyboard, time zone; then past Quit to Next.
         self.key("tab"), self.key("tab"), self.key("ctrl", "a")
         self.type("Europe/Lisbon\t")
@@ -294,6 +297,28 @@ class Desktop(base.Settings):
         self.key("ret")  # the safe answer
         time.sleep(2)
         assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
+        self.installing(log)
+
+    def install_one_page(self):
+        """The installer as it was before it had pages: everything on one page."""
+        self.key("tab"), self.key("tab"), self.key("ctrl", "a")  # the time zone
+        self.type("Europe/Lisbon\t")
+        self.key("ctrl", "a")
+        self.type("attic\t" + base.USER + "\t" + base.PASSWORD + "\t" + base.PASSWORD)
+        self.key("tab"), self.key("tab")  # the disk, encryption
+        if self.disk == "plain":
+            self.key("end")  # No
+        self.key("tab"), self.key("tab")  # Quit, Install
+        self.key("ret")
+        time.sleep(2)
+        self.screen("erase")
+        self.key("ret")  # the safe answer
+        time.sleep(2)
+        assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
+        self.installing("/tmp/coda-install.log")
+
+    def installing(self, log):
+        """Past the question whether to erase the disk, then until it is installed."""
         self.key("ret"), time.sleep(2)
         self.key("shift", "tab"), self.key("ret")
         def done():
