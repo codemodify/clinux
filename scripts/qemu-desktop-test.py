@@ -273,7 +273,8 @@ class Desktop(base.Settings):
         self.until("the installer window", lambda: self.run(f"pgrep -x coda-install && grep -q 'painted by' {log}")[0] == 0, 180)
         time.sleep(5)
         self.screen("installer")
-        if self.run("grep -q 'Step %d of %d' \"$(command -v coda-install)\"")[0]:
+        # The running installer's own file: it is not in PATH.
+        if self.run("grep -q 'Step %d of %d' /proc/$(pgrep -x coda-install | head -1)/exe")[0]:
             self.install_one_page()  # a release from before the installer had pages
             return
         # Step 1: language, keyboard, time zone; then past Quit to Next.
