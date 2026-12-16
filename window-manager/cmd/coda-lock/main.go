@@ -200,15 +200,16 @@ func (s *screen) content() widget.Component {
 	last.AddFlex(widgets.NewSpacer(), 1)
 	power := func(mark style.ToolIcon, name, what string) {
 		last.Add(widgets.NewFlatIconButton(mark, name, func() {
-			if out, err := exec.Command("systemctl", what).CombinedOutput(); err != nil {
+			// Through system-config, which lets the person at the machine do it.
+			if out, err := exec.Command("system-config", "--yes", "do", "power", what).CombinedOutput(); err != nil {
 				s.say(strings.TrimSpace(string(out)), true)
 			}
 		}))
 	}
-	power(style.IconMoon, "Sleep", "suspend")
+	power(style.IconMoon, "Sleep", "sleep")
 	if s.login {
-		power(style.IconUpdate, "Restart", "reboot")
-		power(style.IconQuit, "Shut down", "poweroff")
+		power(style.IconUpdate, "Restart", "restart")
+		power(style.IconQuit, "Shut down", "off")
 	}
 
 	all := widgets.NewColumn(s.clock, s.day, widgets.NewSpacerSize(1, 8), s.name).WithGap(8).WithAlign(layout.AlignStretch)

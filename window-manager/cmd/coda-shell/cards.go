@@ -157,10 +157,10 @@ func (s *shell) leave() *card {
 	}
 	lock := big(style.IconLock, "Lock", func() { s.send(talk.Order{Lock: true}) })
 	return s.show(560, 112, inMiddle, line(8, lock,
-		big(style.IconMoon, "Sleep", func() { s.run("systemctl", "suspend") }),
+		big(style.IconMoon, "Sleep", func() { s.run("system-config", "--yes", "do", "power", "sleep") }),
 		big(style.IconQuit, "Log out", func() { s.end("Log out", func() { s.send(talk.Order{Leave: true}) }) }),
-		big(style.IconUpdate, "Restart", func() { s.end("Restart", func() { s.run("systemctl", "reboot") }) }),
-		big(markPower, "Shut down", func() { s.end("Shut down", func() { s.run("systemctl", "poweroff") }) })), lock)
+		big(style.IconUpdate, "Restart", func() { s.end("Restart", func() { s.run("system-config", "--yes", "do", "power", "restart") }) }),
+		big(markPower, "Shut down", func() { s.end("Shut down", func() { s.run("system-config", "--yes", "do", "power", "off") }) })), lock)
 }
 
 // end closes all windows first, so that apps can ask about what is not saved.

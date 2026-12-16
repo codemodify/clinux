@@ -135,7 +135,7 @@ class Desktop(base.Settings):
 
     def session(self):
         self.step("the session is complete and has no errors")
-        for name in ("wireplumber", "pipewire-pulse", "polkit-gnome-au", "xdg-desktop-por"):
+        for name in ("wireplumber", "pipewire-pulse", "xdg-desktop-por"):
             self.until(name, lambda: self.guest(f"pgrep -u {base.USER} {name}"))
         assert self.user("systemctl --user --failed --plain --no-legend") == ""
         self.same("systemctl --failed --plain --no-legend", "")

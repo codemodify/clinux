@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"unsafe"
 
 	dl "goframework.io/system-native-dl"
@@ -40,30 +41,30 @@ type (
 // at is memory of C.
 func at[T any](p uintptr) *T { return (*T)(*(*unsafe.Pointer)(unsafe.Pointer(&p))) }
 
-// check says whether it is the password of a person, and what PAM has to say about it. The
-// password is not kept.
-func check(user string, password []byte) (said string, err error) {
-	pam, err := dl.Open("libpam.so.0")
-	if err != nil {
-		return "", fmt.Errorf("passwords cannot be checked: %w", err)
-	}
+// The conversation PAM calls back is made once: the framework keeps at most 1024 such
+// callbacks for the life of a program. Checks take turns, and the one running keeps
+// its password and PAM's words here.
+var (
+	turn     sync.Mutex
+	talkOnce sync.Once
+	pamTalk  uintptr
+	talkErr  error
+	calloc   uintptr
+	asked    []byte   // the password of the check running
+	words    []string // what PAM had to say to it
+)
+
+func conversationOnce() {
 	libc, err := dl.Open("libc.so.6")
 	if err != nil {
-		return "", err
+		talkErr = err
+		return
 	}
-	call := map[string]uintptr{}
-	for _, name := range []string{"pam_start", "pam_authenticate", "pam_acct_mgmt", "pam_end", "pam_strerror"} {
-		if call[name] = pam.Symbol(name); call[name] == 0 {
-			return "", errors.New("libpam has no " + name)
-		}
+	if calloc = libc.Symbol("calloc"); calloc == 0 {
+		talkErr = errors.New("the C library has no calloc")
+		return
 	}
-	calloc := libc.Symbol("calloc")
-	if calloc == 0 {
-		return "", errors.New("the C library has no calloc")
-	}
-
-	var words []string
-	talk, err := dl.NewCallback(func(a *dl.CallbackArgs) {
+	pamTalk, talkErr = dl.NewCallback(func(a *dl.CallbackArgs) {
 		n, messages, replies := int(int32(a.Ints[0])), a.Ints[1], a.Ints[2]
 		a.R1 = pamConversation
 		if n <= 0 || n > 32 {
@@ -77,11 +78,11 @@ func check(user string, password []byte) (said string, err error) {
 			m := at[message](*at[uintptr](messages + i*unsafe.Sizeof(uintptr(0))))
 			switch m.style {
 			case pamHidden, pamAsked:
-				text := dl.Call(calloc, uintptr(len(password)+1), 1)
+				text := dl.Call(calloc, uintptr(len(asked)+1), 1)
 				if text == 0 {
 					return
 				}
-				copy(dl.Bytes(text, len(password)), password)
+				copy(dl.Bytes(text, len(asked)), asked)
 				at[reply](all + i*unsafe.Sizeof(reply{})).text = text
 			case pamError, pamInfo:
 				words = append(words, strings.TrimSpace(dl.GoString(m.text)))
@@ -90,13 +91,32 @@ func check(user string, password []byte) (said string, err error) {
 		*at[uintptr](replies) = all
 		a.R1 = 0
 	})
+}
+
+// check says whether it is the password of a person, and what PAM has to say about it.
+// The password is not kept.
+func check(user string, password []byte) (said string, err error) {
+	pam, err := dl.Open("libpam.so.0")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("passwords cannot be checked: %w", err)
 	}
+	call := map[string]uintptr{}
+	for _, name := range []string{"pam_start", "pam_authenticate", "pam_acct_mgmt", "pam_end", "pam_strerror"} {
+		if call[name] = pam.Symbol(name); call[name] == 0 {
+			return "", errors.New("libpam has no " + name)
+		}
+	}
+	if talkOnce.Do(conversationOnce); talkErr != nil {
+		return "", talkErr
+	}
+	turn.Lock()
+	defer turn.Unlock()
+	asked, words = password, nil
+	defer func() { asked, words = nil, nil }()
 
 	runtime.LockOSThread() // PAM keeps things by thread
 	defer runtime.UnlockOSThread()
-	conv := &conversation{talk: talk}
+	conv := &conversation{talk: pamTalk}
 	handle := new(uintptr)
 	var pin runtime.Pinner
 	defer pin.Unpin()

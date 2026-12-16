@@ -18,13 +18,17 @@ depends=(
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session
   greetd xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-  xdg-user-dirs xdg-utils polkit-gnome
+  xdg-user-dirs xdg-utils
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
   # Letters of every language, to show them (typing is in English for now)
   adobe-source-han-sans-otc-fonts
+  # Sound, Bluetooth, removable disks, battery and brightness: Baseline leaves them to
+  # a desktop
+  pipewire pipewire-audio pipewire-pulse wireplumber bluez bluez-utils udisks2 upower
+  brightnessctl
   # What the panel shows and changes
-  bluez wireplumber libpulse playerctl brightnessctl
+  libpulse playerctl
   # Programs the desktop opens
   foot nwg-look system-config commander
   # Opens the folders other programs hand over, which commander does not take yet
