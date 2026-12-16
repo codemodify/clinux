@@ -1,5 +1,18 @@
 #!/bin/sh
 # coda-display runs this once it is ready for apps. Services may only start now, as they
 # must find the desktop.
+
+# Dark until the person chooses otherwise, in their own GTK settings: GTK programs, the
+# desktop portal (coda-shell) and system-config all read it there.
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+if [ ! -e "$config/gtk-3.0/settings.ini" ]; then
+  mkdir -p "$config/gtk-3.0" &&
+    printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-theme-name=Adwaita-dark\n' >"$config/gtk-3.0/settings.ini"
+fi
+if [ ! -e "$config/gtk-4.0/settings.ini" ]; then
+  mkdir -p "$config/gtk-4.0" &&
+    printf '[Settings]\ngtk-application-prefer-dark-theme=1\n' >"$config/gtk-4.0/settings.ini"
+fi
+
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
 systemctl --user start pipewire pipewire-pulse wireplumber coda-session.target

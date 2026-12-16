@@ -13,7 +13,9 @@ Done: steps 1 to 5, our own shell, 6, ways to arrange windows, and 7, order and 
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
 - `coda-shell` is the panel, the launcher, quick settings, notifications, what was copied,
-  pictures of the screen, the tray and the list an app's screen sharing is chosen from. The
+  pictures of the screen, the tray, the list an app's screen sharing is chosen from, and
+  the desktop portal (dark or light, file dialogs, pictures of the screen, sharing it,
+  opening links and files) that apps reach on the session bus. The
   display starts it, and again if it ends. `coda-shell state` says what it knows,
   `coda-shell watch` says it again on every change, `coda-shell open launcher` opens one of
   its cards, and `coda-shell key Super+t` does what that shortcut does.
@@ -64,8 +66,8 @@ Known, and not solved:
 
 - **Sharing** asks nobody: any program may see the screens and the windows (the owner's
   choice, docs/design-choice-log.md 22), directly through the capture protocols or through
-  `xdg-desktop-portal-wlr`, which gets the screen with the pointer, or the window in use
-  where only a window is wanted. Firefox and Chromium share from their sandboxes (tried for
+  the desktop portal (coda-shell, which hands it to `xdg-desktop-portal-wlr`), which gets
+  the screen with the pointer, or the window in use where only a window is wanted. Firefox and Chromium share from their sandboxes (tried for
   minutes, no stop). With GStreamer as the one that watches, about one start in three
   stops after the first picture: that program and GStreamer lose one of the two buffers
   they share when GStreamer pauses right after it has begun. Our pictures are delivered.

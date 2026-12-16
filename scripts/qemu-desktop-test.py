@@ -135,8 +135,14 @@ class Desktop(base.Settings):
 
     def session(self):
         self.step("the session is complete and has no errors")
-        for name in ("wireplumber", "pipewire-pulse", "xdg-desktop-por"):
+        for name in ("wireplumber", "pipewire-pulse"):
             self.until(name, lambda: self.guest(f"pgrep -u {base.USER} {name}"))
+        # The shell is the desktop portal, dark until the person chooses otherwise.
+        portal = "org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal."
+        self.until("the portal", lambda: "Comm=coda-shell" in self.user("busctl --user status org.freedesktop.portal.Desktop"))
+        dark = self.user(f"busctl --user call {portal}Settings ReadOne ss org.freedesktop.appearance color-scheme").strip()
+        assert dark == "v u 1", f"not dark: {dark!r}"
+        assert not self.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'")[1].strip(), "the portal that the wlr part brings runs"
         assert self.user("systemctl --user --failed --plain --no-legend") == ""
         self.same("systemctl --failed --plain --no-legend", "")
         self.same("systemctl is-active getty@tty1", "active")

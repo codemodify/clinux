@@ -33,7 +33,11 @@ The shell is started by coda-display. These talk to the one that runs:
   coda-shell open NAME   launcher, clipboard, quick, notices, keys or leave
   coda-shell choose      ask which of the lines given is to be shared, and print it
   coda-shell key NAME    do what a shortcut does, as if it was pressed: "Super+t"
-  coda-shell watch       the state as JSON, one line each time it changes`
+  coda-shell watch       the state as JSON, one line each time it changes
+
+The portal runs this for an app's file dialog:
+
+  coda-shell pick        a file dialog for what is given as JSON, and the paths chosen`
 
 func main() {
 	log.SetFlags(0)
@@ -51,6 +55,8 @@ func main() {
 		_, err = ask(request{Do: "open", Name: args[1]})
 	case args[0] == "key" && len(args) == 2:
 		_, err = ask(request{Do: "key", Name: args[1]})
+	case args[0] == "pick" && len(args) == 1:
+		err = choosePick()
 	case args[0] == "watch" && len(args) == 1:
 		err = watch()
 	case args[0] == "choose" && len(args) == 1:

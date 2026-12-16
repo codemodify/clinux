@@ -240,10 +240,16 @@ func folder() string {
 	return filepath.Join(home, "Pictures/Screenshots")
 }
 
+// shoot takes a picture into the pictures folder, and tells done where it is.
+func (s *shell) shoot(p talk.Picture, done func(talk.Saved)) {
+	p.File = filepath.Join(folder(), time.Now().Format("2006-01-02 15.04.05.00")+".png")
+	s.saved = append(s.saved, done)
+	s.send(talk.Order{Picture: &p})
+}
+
 // picture takes a picture and says where it is.
 func (s *shell) picture(p talk.Picture) {
-	p.File = filepath.Join(folder(), time.Now().Format("2006-01-02 15.04.05.00")+".png")
-	s.saved = append(s.saved, func(r talk.Saved) {
+	s.shoot(p, func(r talk.Saved) {
 		if r.Error != "" {
 			s.tell("No picture was taken", r.Error, "", nil, nil)
 			return
@@ -257,11 +263,20 @@ func (s *shell) picture(p talk.Picture) {
 				}
 			})
 	})
-	s.send(talk.Order{Picture: &p})
 }
 
-// pictureArea lets a part of the screen be drawn with the pointer.
+// pictureArea lets a part of the screen be drawn with the pointer, and takes its picture.
 func (s *shell) pictureArea() {
+	s.chooseArea(func(part *link.Rect) {
+		if part != nil {
+			s.picture(talk.Picture{Area: part})
+		}
+	})
+}
+
+// chooseArea lets a part of the screen be drawn with the pointer: done is given it, a
+// moment after the veil is gone so that it is not in a picture, or nil.
+func (s *shell) chooseArea(done func(*link.Rect)) {
 	s.close()
 	on := s.screen().Area
 	a := &area{}
@@ -270,6 +285,7 @@ func (s *shell) pictureArea() {
 		Place: platform.PlaceAtScreen, Decorations: platform.DecorationsNone, SkipTaskbar: true, Headless: s.headless})
 	if err != nil {
 		log.Printf("no area can be chosen: %v", err)
+		done(nil)
 		return
 	}
 	w.SetFrameShadow(false)
@@ -287,7 +303,9 @@ func (s *shell) pictureArea() {
 		w.Close()
 		if f := w.Scale(); ok && r.Dx() >= 3 && r.Dy() >= 3 {
 			part := link.Rect{X: on.X + int(r.Min.X/f), Y: on.Y + int(r.Min.Y/f), W: int(r.Dx() / f), H: int(r.Dy() / f)}
-			s.after(120*time.Millisecond, func() { s.picture(talk.Picture{Area: &part}) }) // without us in it
+			s.after(120*time.Millisecond, func() { done(&part) })
+		} else {
+			done(nil)
 		}
 	}
 	w.RequestFocus(a)

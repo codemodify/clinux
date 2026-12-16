@@ -16,9 +16,9 @@ makedepends=(go)
 depends=(
   # What coda-display is built on
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
-  # Session
-  xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-  xdg-utils
+  # Session. coda-shell is the desktop portal; the wlr part films the screen for it, and
+  # brings xdg-desktop-portal along, which is kept from starting.
+  xdg-desktop-portal-wlr xdg-utils
   # Graphics: Intel and AMD, and virtual machines
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
   # Letters of every language, to show them (typing is in English for now)
@@ -36,7 +36,6 @@ depends=(
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
-  dconf gsettings-desktop-schemas
   adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
 )
 
@@ -56,7 +55,6 @@ package() {
   install -Dm755 -t "$lib/codalinux" "$here/coda-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/codalinux/default.png"
   install -Dm644 -t "$share/codalinux" "$here/look.json" "$here/portal.conf"
-  install -Dm644 "$here/codalinux.gschema.override" "$share/glib-2.0/schemas/90_codalinux.gschema.override"
   install -Dm644 -t "$share/applications" "$here/coda-settings.desktop"
   # The default apps open the file types they say they open (packaging/suite).
   if [[ -n "${SUITE_SOURCE:-}" ]]; then
@@ -75,8 +73,8 @@ package() {
   install -Dm644 "$here/tmpfiles.conf" "$lib/tmpfiles.d/codalinux.conf"
 
   install -Dm644 -t "$lib/systemd/user" "$here/coda-session.target"
-  install -Dm644 -t "$share/xdg-desktop-portal" "$here/codalinux-portals.conf"
   install -Dm644 "$here/portal-wlr.conf" "$lib/systemd/user/xdg-desktop-portal-wlr.service.d/codalinux.conf"
+  install -Dm644 "$here/portal-off.conf" "$lib/systemd/user/xdg-desktop-portal.service.d/codalinux.conf"
 
   # The print service starts with the first print.
   install -d "$lib/systemd/system/sockets.target.wants"

@@ -230,5 +230,8 @@ func (s *shell) connectBus() {
 		log.Printf("notifications: %v", err)
 	}
 	s.serveTray(bus)
+	if err := s.servePortal(bus); err != nil {
+		log.Printf("the desktop portal: %v", err)
+	}
 	s.app.Post(func() { s.bus = bus })
 }
