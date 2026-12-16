@@ -56,14 +56,14 @@ on a real machine, and nothing is pushed.
    update's own check needs it. The tracing switches are off unless set.
 6. Our own package repository and release pipeline: signed, versioned builds, an
    update channel that machines follow, Secure Boot signing.
-   *Where it stands (2026-12-16):* done, apart from the owner's choices.
+   *Where it stands (2026-12-16):* done.
    `scripts/release.sh` makes a release: the update channel (a signed repository), the
    installer image whose machines follow it, and signed checksums. Machines take
    updates from the channel and check every package against the key (Baseline
    122cea2). Secure Boot uses keys of each machine's own, enrolled at installation
-   with Microsoft's, and every system is a signed kernel image (Baseline 6a4e213). Open
-   for the owner: where the channel is published, and the release key that signs it
-   (`BASELINE_SIGNING_HOME`); until then the development key signs.
+   with Microsoft's, and every system is a signed kernel image (Baseline 6a4e213). Where
+   the channel is published, and the release key that signs it (`BASELINE_SIGNING_HOME`),
+   are chosen at phase D (the owner, 2026-12-16); until then the development key signs.
 7. App confinement enforced in real launches, with permissions given at installation
    and shown in Settings.
    *Where it stands (2026-12-15):* done. Baseline's sandbox now also confines apps
