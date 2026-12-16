@@ -82,6 +82,44 @@ on a real machine, and nothing is pushed.
    before, installed with Secure Boot, updated from its channel to the new one, then
    used. It passed all three.
 
+## B+. A slim Baseline, and nothing borrowed in CodaLinux
+
+Asked by the owner on 2026-12-16. Baseline installs quickly and small, like an
+advanced Arch Linux that anyone could put KDE on by hand. CodaLinux ships nothing that
+brings GTK or Qt; goframework is its only toolkit. GLib and D-Bus are accepted where
+Arch's own base and systemd bring them, but our programs use neither library.
+
+Baseline:
+
+B1. The package list holds only a minimal robust system. Python, man pages, git, vim
+    and tmux go. Sound, Bluetooth, removable disks, battery and brightness move to
+    CodaLinux. iwd stays for Wi-Fi. logrotate stays, with a rule for the plain log files
+    under /var/log. Only English is built (no glibc-locales).
+B2. Baseline's own tests check the installed machine without Python on it.
+B3. No polkit: system-config decides itself who may change settings (the admin group,
+    with the password checked through PAM).
+B4. The standard folders (Documents, Downloads and the rest) and the file that names
+    them come from system-config's account setup, without xdg-user-dirs.
+
+CodaLinux:
+
+B5. Our own login service in place of greetd.
+B6. Our own terminal, on goframework, in place of foot.
+B7. Our own desktop portal (file dialogs, screenshots, screen sharing, dark mode,
+    opening links) in place of xdg-desktop-portal and its wlr and GTK parts.
+B8. Commander opens the folders other programs hand over, with its own thumbnails;
+    Thunar, tumbler and gvfs go.
+B9. Dropped: nwg-look (system-config writes the theme GTK programs read), wl-clipboard,
+    libnotify, dconf and its schemas, playerctl and the play keys (the panel gets
+    plugins later), libpulse (the panel watches PipeWire itself). PipeWire, its ALSA and
+    JACK parts, and rtkit stay.
+B10. A check that nothing in CodaLinux brings GTK or Qt, then a sweep for what is left
+    over or no longer agrees: files, settings, services, code and documents that name
+    what is gone.
+
+Still open for the owner: firmware for every machine or only this one's, printing
+always or only when a printer is set up, and the Chinese, Japanese and Korean letters.
+
 ## C. Real machines, when the owner says it is close
 
 9. The owner's Intel or AMD machine: the real graphics card with pictures shown
