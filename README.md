@@ -44,13 +44,29 @@ Mail, team chat, LAN chat, music, videos, pictures, podcasts, documents, sheets,
 presentations, the calculator and secretvault come installed: the goframework suite, each
 built from its own commit with its own build script. Their menu entries, icons and file
 types come from each app's App Katalog manifest; the desktop opens pictures, music,
-videos and office files with them. They are not confined yet: Baseline's sandbox takes
-its packages from Arch's mirrors, and ours have no place there until our own package
-repository (roadmap B6) and confinement in real launches (B7).
+videos and office files with them. Each runs in a sandbox of its own, on the system's
+files, with only the access its manifest asks for (network, the person's folders,
+notifications; sound for players and chats): `packaging/suite` writes a Baseline sandbox
+profile for each, and every user gets them at login. Settings shows them under Apps, as
+part of the system, with that access.
+
+## Releases
+
+```sh
+scripts/release.sh VERSION CHANNEL_URL
+```
+
+makes `build/release/VERSION`: the update channel (a signed package repository, to be
+published at CHANNEL_URL as it is), the installer image, whose machines follow that
+channel, and signed checksums. `BASELINE_SIGNING_HOME` names the GnuPG folder of the
+release key; without it Baseline's development key signs, for tests only. Machines check
+every package against that key. Installed machines use Secure Boot with keys of their own
+(see Baseline's design.md), so a release needs no key from anyone else.
 
 ## Test and try
 
 ```sh
+scripts/test-matrix.sh                                         # what every release must pass
 scripts/qemu-desktop-test.py --iso IMAGE --out build/desktop   # install, log in, use it
 scripts/try-vm.py start                                        # use it by hand in a window
 scripts/try-vm.py change                                       # bring changes into that VM

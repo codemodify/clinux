@@ -10,7 +10,9 @@
                                           named wins a type
 
 Every program is installed but the browser UIs (-wui), which a desktop does not need.
-A program with a menu entry gets one; a terminal UI's opens in a terminal.
+A program with a menu entry gets one; a terminal UI's opens in a terminal. Each app
+also gets a profile for Baseline's sandbox: it is part of the system, every user gets
+it, and it runs in a sandbox of its own with the access its manifest declares.
 """
 import json
 import shutil
@@ -59,6 +61,32 @@ def defaults(folders):
     return "[Default Applications]\n" + "".join(f"{m}={d}\n" for m, d in sorted(chosen.items()))
 
 
+# The manifest's permissions, as the sandbox's words. "devices" (security keys) and
+# "autostart" have none: such apps run without them for now.
+ACCESS = {
+    "network": ["internet", "local"],
+    "files-all": ["documents", "downloads", "music", "pictures", "videos"],
+    "files-home": ["documents", "downloads", "music", "pictures", "videos"],
+    "notifications": ["notifications"],
+}
+
+
+def profile(m):
+    access = ["screen", "graphics"]
+    name = short(m)
+    if name.startswith(("media-player-", "comms-")):
+        access.append("sound")  # players play, and chats ring
+    for permission in m.get("permissions") or []:
+        for word in ACCESS.get(permission, []):
+            if word not in access:
+                access.append(word)
+    main = next((c for c in m["commands"] if c.get("main") and "menu" in c), None)
+    p = {"title": m["title"]["en"], "packages": [name], "access": access, "system": True, "default": True}
+    if main:
+        p["start"] = main["name"]
+    return p
+
+
 def entry(m, c, icon):
     menu = c["menu"]
     lines = ["[Desktop Entry]", "Type=Application", "Name=" + menu["title"]["en"]]
@@ -90,6 +118,9 @@ def install(folder, out):
             desktop = out / "usr/share/applications" / (c["name"] + ".desktop")
             desktop.parent.mkdir(parents=True, exist_ok=True)
             desktop.write_text(entry(m, c, name))
+    target = out / "usr/share/baseline/apps.d" / (name + ".json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(profile(m), indent=2) + "\n")
     icon = folder / m["media"]["icon"]
     head = icon.read_bytes()[:24]
     if head[:8] != b"\x89PNG\r\n\x1a\n":
