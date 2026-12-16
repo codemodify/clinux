@@ -31,7 +31,7 @@ func TestPeople(t *testing.T) {
 	}
 }
 
-// greetd answers as the real one does.
+// greetd answers as coda-login does: its protocol.
 func greetd(c net.Conn, password string, got chan<- map[string]any) {
 	defer c.Close()
 	for {

@@ -50,7 +50,7 @@ func called(all []person, login string) person {
 	return person{login: login, name: login}
 }
 
-// greet has greetd log somebody in, and begin the session when the login screen has ended.
+// greet has coda-login (greetd's protocol) log somebody in, and begin the session when the login screen has ended.
 // what it says on the way is told.
 func greet(login string, password []byte, command []string) (said string, err error) {
 	c, err := net.Dial("unix", os.Getenv("GREETD_SOCK"))
@@ -94,9 +94,9 @@ func greetOver(c io.ReadWriter, login string, password []byte, command []string)
 			}
 			return strings.Join(words, "\n"), errors.New(a.Description)
 		}
-		return "", errors.New("greetd says something that is not known: " + a.Type)
+		return "", errors.New("the login service says something that is not known: " + a.Type)
 	}
-	return "", errors.New("greetd asks too much")
+	return "", errors.New("the login service asks too much")
 }
 
 type greetAnswer struct {
@@ -127,7 +127,7 @@ func exchange(c io.ReadWriter, message any) (greetAnswer, error) {
 	}
 	n := binary.NativeEndian.Uint32(size[:])
 	if n > 1<<20 {
-		return a, errors.New("greetd says too much")
+		return a, errors.New("the login service says too much")
 	}
 	in := make([]byte, n)
 	if _, err := io.ReadFull(c, in); err != nil {
