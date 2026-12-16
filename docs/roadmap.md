@@ -121,7 +121,7 @@ B10. A check that nothing in CodaLinux brings GTK or Qt, then a sweep for what i
 release test in virtual machines is to show them together. B7: coda-shell is the portal;
 sharing the screen still goes through the wlr part, which films for it, and that part
 brings xdg-desktop-portal along, installed but never started; a filming part of our own
-(PipeWire in Go) would let both go. B8 waits for commander: opening a given folder is
+(PipeWire in Go, goframework R876, after v0.0.7) would let both go. B8 waits for commander: opening a given folder is
 planned for its first round after goframework v0.0.7 (commander/handover.md), and
 org.freedesktop.FileManager1 is put to the owner by the apps' session; Thunar, tumbler
 and gvfs stay until then, and they are the only GTK in CodaLinux. B9: libpulse and dconf
