@@ -37,8 +37,7 @@ on a real machine, and nothing is pushed.
    calculator and secretvault, each built from a tested commit by its own build script,
    and packed from its App Katalog manifest (`packaging/suite`). Pictures, music, videos
    and office files open with them. The desktop test installs a machine and opens each
-   one. Not confined yet: Baseline's sandbox installs from Arch's mirrors only, so our
-   packages need our own repository first (B6); confinement comes with B7. App Katalog
+   one. Each runs confined (B7). App Katalog
    itself is not among them: its window needs the browser runtime (CEF), and its use is
    for installing more apps once there are published releases.
 4. A graphical installer on goframework, on the engine of Baseline's installer.
@@ -56,6 +55,14 @@ on a real machine, and nothing is pushed.
    update channel that machines follow, Secure Boot signing.
 7. App confinement enforced in real launches, with permissions given at installation
    and shown in Settings.
+   *Where it stands (2026-12-15):* done. Baseline's sandbox now also confines apps
+   that are part of the system (Baseline fb5e61c): they run on the system's own files,
+   read-only, with a home of their own and only the access their profile gives; their
+   menu entries take the place of the package's. Each default app gets such a profile
+   from its App Katalog manifest (network, the person's folders, notifications; sound for
+   players and chats), and every user gets them at login. Settings lists them under Apps
+   as part of the system, with that access. The desktop test opens each one from its menu
+   entry and checks that it runs in its sandbox and cannot see the person's files.
 8. Tests that run by themselves: the whole desktop test on a 3D card and a plain one,
    updates from the release before, encrypted and plain machines.
 

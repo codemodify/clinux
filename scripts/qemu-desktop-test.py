@@ -4,15 +4,29 @@
 Keys are pressed on the virtual machine's keyboard, and what happened is read from
 the panel. Screenshots go to the output folder. BASELINE is the baselinelinux folder,
 by default next to this repository.
+
+  --card 3d       a graphics card with 3D, backed by the real one (virtio-vga-gl); the
+                  default is the plain one, painted by the processor
+  --disk plain    install without encryption; the default encrypts the disk
+  --secure-boot   firmware that enforces Secure Boot once the installer gave it the
+                  machine's keys
+  --channel DIR   update to the release in DIR (made by scripts/release.sh) after
+                  installing, before using the desktop: the image in --iso is then the
+                  release before, and its update channel must be CHANNEL_URL
+
+scripts/test-matrix.sh runs the combinations that every release must pass.
 """
 from __future__ import annotations
 
 import argparse
+import functools
+import http.server
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shlex
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,8 +40,13 @@ spec.loader.exec_module(base)
 # have in the menu.
 DEFAULT_APPS = [p for p in json.loads((ROOT / "distro.json").read_text())["packages"]
                 if (ROOT.parent / p / "appkatalog-app.json").is_file() and p != "commander"]
-GUIS = [c["name"] for p in DEFAULT_APPS for c in json.loads((ROOT.parent / p / "appkatalog-app.json").read_text())["commands"]
+GUIS = [(p, c["name"]) for p in DEFAULT_APPS for c in json.loads((ROOT.parent / p / "appkatalog-app.json").read_text())["commands"]
         if "menu" in c and not c["menu"].get("terminal")]
+
+# Where a machine reaches the host in QEMU's own network; an image made for --channel
+# follows this address.
+CHANNEL_PORT = 8737
+CHANNEL_URL = f"http://10.0.2.2:{CHANNEL_PORT}"
 
 MACHINE = {
     "video": "virtio-vga,xres=1920,yres=1080",
@@ -38,6 +57,24 @@ MACHINE = {
 
 
 class Desktop(base.Settings):
+    graphics = "plain"
+    disk = "encrypted"
+    channel = None
+    secure_boot = False
+    pictureless = False
+
+    def screen(self, name):
+        # QEMU can not take a picture of a 3D card that shows nowhere: the test goes on
+        # without it.
+        try:
+            super().screen(name)
+        except RuntimeError as err:
+            if self.graphics != "3d":
+                raise
+            if not self.pictureless:
+                print("desktop-test: no pictures of the 3D card:", err, flush=True)
+                self.pictureless = True
+
     def step(self, text):
         print("desktop-test:", text, flush=True)
 
@@ -123,7 +160,8 @@ class Desktop(base.Settings):
         self.screen("settings")
         self.key("meta_l", "e")
         self.until("the file manager", lambda: self.window("commander"))
-        assert len(self.state()["Windows"]) == 3
+        windows = [(w["App"], w.get("Title")) for w in self.state()["Windows"]]
+        assert len(windows) == 3, f"three windows, not {windows}"
 
         self.step("what the panel opens")
         for name, key in (("quick", "a"), ("keys", "slash"), ("leave", "esc")):
@@ -232,8 +270,10 @@ class Desktop(base.Settings):
         self.type("Europe/Lisbon\t")
         self.key("ctrl", "a")
         self.type("attic\t" + base.USER + "\t" + base.PASSWORD + "\t" + base.PASSWORD)
-        for _ in range(4):  # the disk, encryption, Quit, Install
-            self.key("tab")
+        self.key("tab"), self.key("tab")  # the disk, encryption
+        if self.disk == "plain":
+            self.key("end")  # No
+        self.key("tab"), self.key("tab")  # Quit, Install
         self.key("ret")
         time.sleep(2)
         self.screen("erase")
@@ -252,20 +292,65 @@ class Desktop(base.Settings):
         self.vm.start()
         self.vm.wait(420)
 
+    def painted(self):
+        self.step(f"the desktop is painted as the {self.graphics} card should")
+        # The guest agent logs the commands it runs, this one too.
+        log = self.guest("journalctl -b --no-pager | grep -v guest-exec | grep -o 'painted by [a-z ]*' | tail -1").decode().strip()
+        want = "painted by the graphics card" if self.graphics == "3d" else "painted by the processor"
+        assert log.startswith(want), f"the desktop says {log!r}, not {want!r}"
+        encrypted = self.run("lsblk -no TYPE | grep -qx crypt")[0] == 0
+        assert encrypted == (self.disk == "encrypted"), f"the disk is {'' if encrypted else 'not '}encrypted"
+
+    def secured(self):
+        self.step("the firmware enforces Secure Boot, and the system it started is signed")
+        status = json.loads(self.guest("baseline-update secure-boot status --json"))
+        assert status == {"keys": True, "setup_mode": False, "enforced": True, "signed": True}, status
+
+    def update(self):
+        """The machine follows its update channel: the release in --channel is served
+        where its image said, and the update takes it from there."""
+        self.step("update to the new release from the update channel")
+        before = self.guest("pacman -Q codalinux-desktop").decode().split()[1]
+        serve = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(self.channel))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", CHANNEL_PORT), serve)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            code, out, err = self.run("baseline-update --yes >/var/tmp/update.log 2>&1", 3600)
+            if code:
+                raise AssertionError("the update failed: " + self.guest("tail -40 /var/tmp/update.log").decode(errors="replace"))
+        finally:
+            server.shutdown()
+        self.vm.stop()
+        self.vm.start()
+        self.vm.wait(420)
+        after = self.guest("pacman -Q codalinux-desktop").decode().split()[1]
+        assert after != before, f"the machine still has {before} after the update"
+        self.step(f"updated from {before} to {after}")
+
     def apps(self):
-        self.step("every default app opens its window, and opens its file types")
-        entries = self.user("grep -l '^Terminal=false' /usr/share/applications/*.desktop | xargs grep -h '^Exec=' | cut -d= -f2 | cut -d' ' -f1")
-        programs = [p for p in entries.split() if p not in ("coda-settings", "commander-gui", "thunar", "foot", "nwg-look")]
-        programs = [p for p in programs if self.run("pacman -Qoq /usr/bin/" + p)[1].decode().strip() in DEFAULT_APPS]
-        assert len(programs) == len(GUIS), f"the default apps' windows: {programs}"
-        for program in programs:
+        self.step("every default app opens its window in its own sandbox, and opens its file types")
+        home = f"/home/{base.USER}"
+        self.user(f"echo private >{home}/private-note")
+        for package, name in GUIS:
+            # The sandbox's entry takes the place of the package's, as the menu sees it.
+            entry = self.user(f"cat {home}/.local/share/applications/{name}.desktop")
+            command = next(line[5:] for line in entry.splitlines() if line.startswith("Exec="))
+            assert command.split()[1:4] == ["open", package, "--"], f"{name} starts outside its sandbox: {command}"
+            program = command.split()[4]
+            command = " ".join(word for word in command.split() if not word.startswith("%"))
             before = len(self.state()["Windows"] or [])
-            self.user(f"setsid -f {program} >/tmp/{program}.log 2>&1")
+            self.user(f"setsid -f {command} >/tmp/{name}.log 2>&1")
             self.until(program + "'s window", lambda: len(self.state()["Windows"] or []) > before, 60)
             time.sleep(2)
-            self.screen("app-" + program)
-            self.user(f"pkill -x {program[:15]}")  # the kernel keeps 15 letters of a name
+            self.screen("app-" + name)
+            pid = self.guest(f"pgrep -n -x -u {base.USER} {program[:15]}").decode().split()[0]  # the kernel keeps 15 letters
+            unit = self.guest(f"cat /proc/{pid}/cgroup").decode()
+            assert f"-{package}-" in unit and "baseline-sandbox-" in unit, f"{program} runs outside its sandbox: {unit}"
+            seen = self.run(f"ls /proc/{pid}/root{home}/private-note")[0] == 0
+            assert not seen, f"{program} sees the person's home"
+            self.user(f"baseline-sandbox stop {package} >/dev/null 2>&1 || pkill -x {program[:15]}")
             self.until(program + " to close", lambda: len(self.state()["Windows"] or []) == before)
+        self.user(f"rm {home}/private-note")
         for mime, entry in (("image/png", "media-player-image.desktop"), ("audio/mpeg", "media-player-music.desktop"),
                             ("video/mp4", "media-player-video.desktop"), ("application/vnd.oasis.opendocument.text", "office-documents-gui.desktop")):
             found = self.user(f"XDG_CURRENT_DESKTOP=CodaLinux xdg-mime query default {mime}").strip()
@@ -307,9 +392,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--only", nargs="*", help="run these steps on an installed test machine that is running")
+    parser.add_argument("--only", nargs="*", help="run these steps on an installed test machine; it is started if it is not running")
+    parser.add_argument("--card", choices=("plain", "3d"), default="plain")
+    parser.add_argument("--disk", choices=("encrypted", "plain"), default="encrypted")
+    parser.add_argument("--channel", type=Path)
+    parser.add_argument("--secure-boot", action="store_true")
     args = parser.parse_args()
     test = Desktop(args.out, ROOT / "distro.json")
+    test.graphics, test.disk, test.channel = args.card, args.disk, args.channel
+    test.secure_boot = test.vm.secure_boot = args.secure_boot
+    machine = dict(MACHINE)
+    if args.card == "3d":
+        machine |= {"video": "virtio-vga-gl,xres=1920,yres=1080", "display": "egl-headless"}
     if args.only is None:
         # A sound card that nobody hears, a full size screen, and a keyboard as on USB: the
         # older kind sends Alt+Print in a way that the kernel keeps to itself.
@@ -317,14 +411,19 @@ def main():
 
         def start(iso=False):
             path = test.vm.out / "vm.json"
-            path.write_text(json.dumps(json.loads(path.read_text()) | MACHINE, indent=2) + "\n")
+            path.write_text(json.dumps(json.loads(path.read_text()) | machine, indent=2) + "\n")
             begin(iso=iso)
 
         test.vm.start = start
         test.vm.create(args.iso, "64G", "6G", 4)
         test.vm.wait(300)
+    elif not test.vm.running():
+        test.vm.start()
+        test.vm.wait(420)
     try:
-        for name in ["install", "check", "login", "session", "apps", "check", "logout"] if args.only is None else args.only:
+        secured = ["secured"] if args.secure_boot else []
+        steps = ["install", "check"] + secured + (["update", "check"] + secured if args.channel else []) + ["login", "painted", "session", "apps", "check", "logout"]
+        for name in steps if args.only is None else args.only:
             getattr(test, name)()
         print("desktop-test: passed")
     finally:
