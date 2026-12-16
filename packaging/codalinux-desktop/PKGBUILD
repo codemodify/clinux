@@ -37,6 +37,8 @@ depends=(
   cups cups-filters ghostscript ipp-usb
   # Look
   adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
+  # Chinese, Japanese and Korean letters show; typing stays English
+  noto-fonts-cjk
 )
 
 build() {

@@ -128,8 +128,11 @@ and gvfs stay until then, and they are the only GTK in CodaLinux. B9: libpulse a
 are still installed, as Arch's pipewire-pulse needs them, which programs that play sound
 the PulseAudio way (browsers) need; nothing of ours uses them.
 
-Still open for the owner: firmware for every machine or only this one's, printing
-always or only when a printer is set up, and the Chinese, Japanese and Korean letters.
+The owner decided (2026-12-16): firmware for every vendor (linux-firmware, as now);
+printing always installed (CUPS, started by the first print, as now); the Chinese,
+Japanese and Korean letters kept (noto-fonts-cjk, added). "Show in folder"
+(org.freedesktop.FileManager1) is not commander's: a separate app, File Explorer
+(`file-explorer`), will implement it.
 
 ## C. Real machines, when the owner says it is close
 
