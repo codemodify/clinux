@@ -46,11 +46,21 @@ done | sort | tail -1)"
 export COMMANDER_VERSION
 
 # File Explorer is worked on elsewhere too: this commit was tested on this desktop.
-file_explorer=645735c
+file_explorer=5bb675b
 export FILE_EXPLORER_SOURCE="$work/src/github.com/codemodify/file-explorer"
 mkdir -p "$FILE_EXPLORER_SOURCE"
 git -C "$apps/file-explorer" archive "$file_explorer" | tar -x -C "$FILE_EXPLORER_SOURCE"
 python3 "$framework/tools/app-workspace.py" "$FILE_EXPLORER_SOURCE" >/dev/null
+# R886 (a window comes forward with the caller's activation token) is on goframework's
+# r886-activate branch until the release after v0.0.7: File Explorer builds against it.
+declare -A r886=(
+  [desktop-ui]=2b8d757 [desktop-ui-platform-wayland]=095d149 [desktop-ui-platform-x11]=358f6b8
+)
+for name in "${!r886[@]}"; do
+  mkdir -p "$work/goframework/$name"
+  git -C "$framework/$name" archive "${r886[$name]}" | tar -x -C "$work/goframework/$name"
+  (cd "$FILE_EXPLORER_SOURCE" && go work edit -dropuse="$framework/$name" -use="$work/goframework/$name")
+done
 FILE_EXPLORER_VERSION="$(git -C "$apps/file-explorer" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "$file_explorer")"
 export FILE_EXPLORER_VERSION
 
