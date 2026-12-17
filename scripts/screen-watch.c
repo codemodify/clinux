@@ -94,8 +94,15 @@ static void on_process(void *data) {
 		pw_main_loop_quit(loop);
 }
 
+static void on_state(void *data, enum pw_stream_state old, enum pw_stream_state state, const char *error) {
+	(void)data;
+	fprintf(stderr, "screen-watch: %s -> %s%s%s\n", pw_stream_state_as_string(old),
+			pw_stream_state_as_string(state), error ? ": " : "", error ? error : "");
+}
+
 static const struct pw_stream_events events = {
 	PW_VERSION_STREAM_EVENTS,
+	.state_changed = on_state,
 	.param_changed = on_param,
 	.process = on_process,
 };

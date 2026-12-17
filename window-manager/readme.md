@@ -69,7 +69,9 @@ Known, and not solved:
   the desktop portal (coda-shell; coda-display films into a PipeWire source of its own,
   internal/pipewire, PipeWire's protocol written in Go, since 2026-12-17), which gets the
   screen with the pointer, or the window in use where only a window is wanted. The desktop
-  test reads it with libpipewire, as browsers do. Firefox and Chromium shared from their
+  test reads it with libpipewire, as browsers do: a window, then the screen, in one
+  session. The portal closes the PipeWire connections it gave an app when its session
+  ends, or an app that is gone would keep its stream, and hold up the next sharing. Firefox and Chromium shared from their
   sandboxes through xdg-desktop-portal-wlr before (tried for minutes, no stop); with our
   own source they are not tried yet.
 - Pictures for sharing are painted again and copied by the processor, in red-green-blue

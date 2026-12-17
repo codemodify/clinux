@@ -58,12 +58,13 @@ func (d *display) shareScreen(s talk.Share) {
 			sh.source = source
 			sh.film = d.desk.StreamFilm(s.Window, s.Screen, s.Pointer, source, func() { d.unshare(s.ID, true) })
 			w, h := source.Size()
+			log.Printf("sharing %s: node %d, %dx%d", description, source.Node(), w, h)
 			d.shell.line.tell(talk.News{Shared: &talk.Shared{ID: s.ID, Node: source.Node(), Width: w, Height: h}})
 			go func() {
 				<-source.Done()
 				d.saved <- func() {
 					if d.shares[s.ID] == sh {
-						log.Printf("sharing %s: %v", description, source.Err())
+						log.Printf("sharing %s: over: %v", description, source.Err())
 						d.unshare(s.ID, true)
 					}
 				}
@@ -86,6 +87,7 @@ func (d *display) unshare(id uint32, tell bool) {
 	if sh.source != nil {
 		sh.source.Close()
 	}
+	log.Printf("sharing %d: ended", id)
 	if tell {
 		d.shell.line.tell(talk.News{Shared: &talk.Shared{ID: id, Over: true}})
 	}

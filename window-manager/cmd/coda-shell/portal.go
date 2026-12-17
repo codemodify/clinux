@@ -57,6 +57,9 @@ type session struct {
 	cursor uint32 // 1 the pointer is not seen, 2 it is in the picture
 	shares []uint32
 	begun  bool
+	// remotes are the PipeWire connections given to the app: the bus sends a copy and
+	// keeps this one open, which would keep the app's streams alive after it ends.
+	remotes []*os.File
 }
 
 type results = map[string]dbus.Variant
@@ -360,7 +363,19 @@ func (p *portal) screenCast() dbus.Interface {
 			if _, err := p.owner(path, call.Sender); err != nil {
 				return nil, err
 			}
-			return pipeWire()
+			remote, err := pipeWire()
+			if err != nil {
+				return nil, err
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			s := p.sessions[path]
+			if s == nil {
+				remote.Close()
+				return nil, dbus.NewError("org.freedesktop.portal.Error.Failed", "the session is over")
+			}
+			s.remotes = append(s.remotes, remote)
+			return remote, nil
 		},
 	}, Properties: map[string]dbus.Property{
 		"AvailableSourceTypes": {Value: uint32(3), Emits: dbus.EmitsConst}, // screens and windows
@@ -497,6 +512,9 @@ func (p *portal) close(path dbus.ObjectPath, tell bool) {
 	}
 	for _, id := range s.shares {
 		p.unshare(id)
+	}
+	for _, remote := range s.remotes {
+		remote.Close()
 	}
 	p.bus.Unexport(path, portalAPI+"Session")
 	if tell {

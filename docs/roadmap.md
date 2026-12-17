@@ -21,7 +21,10 @@ on a real machine, and nothing is pushed.
    share from their sandboxes with no question asked. Pictures in the display's own
    colour order are copied without a swap (6c01a2c). Handing pictures over in the
    graphics card's memory waits on the framework: R855, and R854 for the blur, both
-   after goframework v0.0.7. xdg-desktop-portal-wlr stays: the fault was not there.
+   after goframework v0.0.7. Since 2026-12-17 coda-display films into a PipeWire source
+   of its own (window-manager/internal/pipewire, PipeWire's protocol in Go), and
+   xdg-desktop-portal-wlr is gone; the release test reads a window and then the screen
+   through the portal with libpipewire. Firefox and Chromium are to be tried with it.
 2. The everyday gaps of the window manager: touchpad gestures and drawing tablets,
    screens plugged in and out with mixed scales, drag and drop between apps, old X11
    apps, more than one graphics card.
@@ -118,10 +121,10 @@ B10. A check that nothing in CodaLinux brings GTK or Qt, then a sweep for what i
     what is gone.
 
 *Where it stands (2026-12-16):* B1 to B10 are done and committed locally; the
-release test in virtual machines is to show them together. B7: coda-shell is the portal;
-sharing the screen still goes through the wlr part, which films for it, and that part
-brings xdg-desktop-portal along, installed but never started; a filming part of our own
-(PipeWire in Go, goframework R876, after v0.0.7) would let both go. B8 is done another way (2026-12-17): File
+release test in virtual machines is to show them together. B7: coda-shell is the portal,
+and since 2026-12-17 coda-display films for it into a PipeWire source of its own,
+written in Go in CodaLinux (the old goframework R876, withdrawn): xdg-desktop-portal-wlr
+and xdg-desktop-portal are no longer installed. B8 is done another way (2026-12-17): File
 Explorer (codemodify/file-explorer), a suite app of its own, opens the folders other
 programs hand over and answers "Show in folder" (org.freedesktop.FileManager1); Thunar,
 tumbler and gvfs are gone, and with them the last GTK in CodaLinux. Commander stays the

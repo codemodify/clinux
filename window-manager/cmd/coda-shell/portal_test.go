@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -226,6 +227,11 @@ func TestPortalSharing(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
+	remote, err := pw.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remote.Close()
 	other, _ := dbus.Connect(ctx, bus.Address())
 	if err := other.Object(portalName, portalPath).Call(ctx, portalAPI+"ScreenCast.OpenPipeWireRemote", session, results{}).Err; err == nil {
 		t.Fatal("another app reached the session")
@@ -234,6 +240,12 @@ func TestPortalSharing(t *testing.T) {
 	app.Close()
 	if o := d.waitOrder(func(o talk.Order) bool { return o.Unshare != 0 }); o.Unshare != share.ID {
 		t.Fatalf("unshared %d, not %d", o.Unshare, share.ID)
+	}
+	// The app is gone and so is its PipeWire connection: the portal keeps no copy open,
+	// which would keep the app's streams alive.
+	remote.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := remote.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("the PipeWire connection is still open after the app: %d %v", n, err)
 	}
 }
 

@@ -23,6 +23,7 @@ const (
 // Methods and events (pipewire/core.h, client.h, extensions/client-node.h).
 const (
 	coreHello        = 1
+	coreVersion      = 4 // below 4 the server says bound_id, not bound_props
 	corePong         = 3
 	coreCreateObject = 6
 
@@ -30,6 +31,7 @@ const (
 
 	coreEventPing       = 2
 	coreEventError      = 3
+	coreEventBoundID    = 5
 	coreEventBoundProps = 8
 	coreEventAddMem     = 6
 	coreEventRemoveMem  = 7
@@ -269,7 +271,7 @@ func (s *Source) clear() {
 // introduce says hello, names this program and makes the node with its one port.
 func (s *Source) introduce() error {
 	c := s.conn
-	if err := c.send(coreID, coreHello, func(w *writer) { w.Struct(func() { w.Int(3) }) }); err != nil {
+	if err := c.send(coreID, coreHello, func(w *writer) { w.Struct(func() { w.Int(coreVersion) }) }); err != nil {
 		return err
 	}
 	app := [][2]string{{"application.name", "CodaLinux"}, {"application.process.id", strconv.Itoa(os.Getpid())}}
@@ -302,12 +304,14 @@ func (s *Source) introduce() error {
 			w.Int(1<<0 | 1<<1) // params, info
 			w.Int(0)
 			w.Struct(func() {
-				w.Int(0)          // inputs
-				w.Int(1)          // outputs
-				w.Long(1 | 2 | 4) // flags, props, params
-				w.Long(1)         // in real time
-				w.Int(0)          // props, given already
-				w.Int(0)          // params
+				w.Int(0) // inputs
+				w.Int(1) // outputs
+				// flags and params; never the props bit with no props:
+				// the server then updates from a NULL dict and crashes.
+				w.Long(1 | 4)
+				w.Long(1) // in real time
+				w.Int(0)  // props, given already
+				w.Int(0)  // params
 			})
 		})
 	})
@@ -512,7 +516,7 @@ func (s *Source) handle(m message) error {
 		if len(v) == 3 && (v[0] == coreID || v[0] == nodeID) {
 			return fmt.Errorf("pipewire: %s (%d)", text, int32(v[2]))
 		}
-	case m.id == coreID && m.op == coreEventBoundProps:
+	case m.id == coreID && (m.op == coreEventBoundProps || m.op == coreEventBoundID):
 		v, ok := ints(2)
 		if ok && v[0] == nodeID && s.node == 0 {
 			s.node = v[1]

@@ -232,17 +232,30 @@ class Desktop(base.Settings):
         self.guest("chmod 755 /tmp/screen-watch")
         assert not self.run("pacman -Q xdg-desktop-portal-wlr")[0] == 0, "the wlr part is installed"
         screen = self.state()["Screens"][0]
-        try:
-            got = self.user("/tmp/screen-watch 1 2").split()
-        except AssertionError:
-            print(self.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|portal|coda-shell|coda-display|film' | tail -80")[1].decode(errors="replace"), flush=True)
-            raise
+        # Only what changes is filmed, as on any desktop: a clock that ticks is shared, in
+        # the active window.
+        self.user("setsid -f coda-terminal --app-id ticker -- bash -c 'while :; do date +%T.%N; sleep 0.05; done' "
+                  ">/dev/null 2>&1 </dev/null")
+        self.until("the ticking window", lambda: (self.window("ticker") or {}).get("Active"))
+        # The nodes and links while the reader waits are shown if it fails.
+        def watch(args):
+            try:
+                return self.user(f"""/tmp/screen-watch {args} >/tmp/sw.out 2>/tmp/sw.err & p=$!
+                    sleep 4; {{ pw-link -lI; pw-cli ls Node | grep -E 'id |node.name|media.class'; }} >/tmp/sw.mid 2>&1
+                    wait $p && cat /tmp/sw.out || {{ r=$?; cat /tmp/sw.out /tmp/sw.err /tmp/sw.mid >&2; exit $r; }}""").split()
+            except AssertionError:
+                print(self.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|wireplumber|portal|coda-shell|coda-display|film' | grep -v 'qemu-ga' | tail -150")[1].decode(errors="replace"), flush=True)
+                raise
+        # The window first, then the screen: the second sharing of a session is checked too.
+        got = watch("2 1")
+        print(f"desktop-test: a window shared: {' '.join(got)}", flush=True)
+        assert int(got[got.index("frames") + 1]) >= 10
+        got = watch("1 2")
         print(f"desktop-test: the screen shared: {' '.join(got)}", flush=True)
         assert got[got.index("size") + 1] == f"{screen['Area']['W']}x{screen['Area']['H']}", f"not the screen's size: {got}"
         assert int(got[got.index("frames") + 1]) >= 10
-        got = self.user("/tmp/screen-watch 2 1").split()
-        print(f"desktop-test: a window shared: {' '.join(got)}", flush=True)
-        assert int(got[got.index("frames") + 1]) >= 10
+        self.user("pkill -f -- '[-]-app-id ticker'")  # the brackets: never its own shell
+        self.until("the ticking window closed", lambda: not self.window("ticker"))
         self.until("the films are over", lambda: self.state()["Films"] == 0, 20)
 
         self.step("arranging: tiled, the overview, tabs")
