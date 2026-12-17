@@ -194,10 +194,19 @@ func TestPortalSharing(t *testing.T) {
 	defer pw.Close()
 
 	responses, _ := app.Subscribe(ctx, dbus.Match{Interface: portalAPI + "Request", Member: "Response"})
+	// An answer goes to the app that asked alone, as a sandbox's bus filter passes it.
+	listener, _ := dbus.Connect(ctx, bus.Address())
+	defer listener.Close()
+	overheard, _ := listener.Subscribe(ctx, dbus.Match{Interface: portalAPI + "Request", Member: "Response"})
 	o := app.Object(portalName, portalPath)
 	asked := token("a")
 	asked["session_handle_token"] = dbus.MakeVariant("s1")
 	code, r := d.answer(responses, call(t, o, "ScreenCast.CreateSession", asked))
+	select {
+	case <-overheard.C:
+		t.Fatal("another app heard the answer")
+	case <-time.After(100 * time.Millisecond):
+	}
 	session := dbus.ObjectPath(value[string](r["session_handle"]))
 	if code != answered || session != dbus.ObjectPath("/org/freedesktop/portal/desktop/session/"+part(app.UniqueName())+"/s1") {
 		t.Fatal(code, r)

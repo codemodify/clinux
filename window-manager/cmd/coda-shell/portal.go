@@ -48,6 +48,7 @@ type portal struct {
 	mu       sync.Mutex
 	sessions map[dbus.ObjectPath]*session // screens shared
 	shares   atomic.Uint32                // the last ID the display was given
+	askers   sync.Map                     // request path: the app that asked, to answer it alone
 }
 
 // session is an app's, in which it shares screens or windows.
@@ -101,7 +102,22 @@ func (p *portal) token(options results, key string) string {
 
 // request is where the answer to a call will be: the path the app expects.
 func (p *portal) request(call *dbus.Message, options results) dbus.ObjectPath {
-	return dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + part(call.Sender) + "/" + p.token(options, "handle_token"))
+	path := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/" + part(call.Sender) + "/" + p.token(options, "handle_token"))
+	p.askers.Store(path, call.Sender)
+	return path
+}
+
+// tell sends a signal to one app, as xdg-desktop-portal does: a sandbox's bus filter
+// passes what is sent to the app, where a signal to all may be held back.
+func (p *portal) tell(app string, path dbus.ObjectPath, iface, member string, args ...any) {
+	signal := &dbus.Message{Type: dbus.TypeSignal, Path: path, Interface: iface, Member: member, Destination: app}
+	err := signal.SetBody(args...)
+	if err == nil {
+		err = p.bus.Send(context.Background(), signal)
+	}
+	if err != nil {
+		log.Printf("telling %s %s.%s: %v", app, iface, member, err)
+	}
 }
 
 // later answers a request once work is done. An app that closes the request first gets no
@@ -111,6 +127,7 @@ func (p *portal) later(path dbus.ObjectPath, stop func(), work func() (uint32, r
 	p.bus.Export(path, dbus.Interface{Name: portalAPI + "Request", Methods: map[string]any{
 		"Close": func() {
 			if over.CompareAndSwap(false, true) {
+				p.askers.Delete(path)
 				p.bus.Unexport(path, portalAPI+"Request")
 				if stop != nil {
 					stop()
@@ -124,7 +141,9 @@ func (p *portal) later(path dbus.ObjectPath, stop func(), work func() (uint32, r
 			r = results{}
 		}
 		if over.CompareAndSwap(false, true) {
-			p.bus.Emit(path, portalAPI+"Request.Response", code, r)
+			app, _ := p.askers.LoadAndDelete(path)
+			to, _ := app.(string)
+			p.tell(to, path, portalAPI+"Request", "Response", code, r)
 			p.bus.Unexport(path, portalAPI+"Request")
 		}
 	}()
@@ -518,7 +537,7 @@ func (p *portal) close(path dbus.ObjectPath, tell bool) {
 	}
 	p.bus.Unexport(path, portalAPI+"Session")
 	if tell {
-		p.bus.Emit(path, portalAPI+"Session.Closed", results{})
+		p.tell(s.app, path, portalAPI+"Session", "Closed", results{})
 	}
 }
 

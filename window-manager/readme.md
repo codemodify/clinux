@@ -71,9 +71,10 @@ Known, and not solved:
   screen with the pointer, or the window in use where only a window is wanted. The desktop
   test reads it with libpipewire, as browsers do: a window, then the screen, in one
   session. The portal closes the PipeWire connections it gave an app when its session
-  ends, or an app that is gone would keep its stream, and hold up the next sharing. Firefox and Chromium shared from their
-  sandboxes through xdg-desktop-portal-wlr before (tried for minutes, no stop); with our
-  own source they are not tried yet.
+  ends, or an app that is gone would keep its stream, and hold up the next sharing. Firefox and Chromium share from their
+  sandboxes with it. The portal answers each request to the app that asked alone, as
+  xdg-desktop-portal does: the sandbox's bus filter passes that, where an answer to all
+  is held back.
 - Pictures for sharing are painted again and copied by the processor, in red-green-blue
   order without a swap where the watcher takes it. Handing them over in the graphics
   card's memory waits on goframework (R855).

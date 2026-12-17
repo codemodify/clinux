@@ -24,7 +24,9 @@ on a real machine, and nothing is pushed.
    after goframework v0.0.7. Since 2026-12-17 coda-display films into a PipeWire source
    of its own (window-manager/internal/pipewire, PipeWire's protocol in Go), and
    xdg-desktop-portal-wlr is gone; the release test reads a window and then the screen
-   through the portal with libpipewire. Firefox and Chromium are to be tried with it.
+   through the portal with libpipewire. Firefox and Chromium share from their sandboxes
+   with it (2026-12-17, tried in a virtual machine): the screen live in the page, and
+   Chromium's "Stop sharing" ends it.
 2. The everyday gaps of the window manager: touchpad gestures and drawing tablets,
    screens plugged in and out with mixed scales, drag and drop between apps, old X11
    apps, more than one graphics card.
