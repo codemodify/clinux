@@ -1,0 +1,27 @@
+# Terminal: a window with a program in a terminal, by default the person's shell. The
+# desktop starts it for Super+Return, the drop-down terminal and apps that run in a
+# terminal. Run by scripts/build-packages.sh, which puts the committed sources in
+# TERMINAL_SOURCE.
+pkgname=terminal
+pkgver=${TERMINAL_VERSION:?}
+pkgrel=1
+pkgdesc="Terminal: a window with a program in a terminal"
+arch=(x86_64)
+url=https://github.com/codemodify/terminal
+license=(custom)
+options=(!debug)
+depends=(glibc mesa)
+makedepends=(go)
+
+build() {
+  export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
+  cd "$TERMINAL_SOURCE"
+  go build -ldflags="-s -w -X main.Version=$pkgver" -o "$srcdir/terminal" .
+}
+
+package() {
+  local from="$TERMINAL_SOURCE"
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/terminal"
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$from/packaging/net.codemodify.Terminal.desktop"
+  install -Dm644 "$from/license" "$pkgdir/usr/share/licenses/terminal/license"
+}

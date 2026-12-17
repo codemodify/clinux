@@ -272,7 +272,7 @@ func (l *Layout) dropDown(a *link.Answer) {
 		}
 		return
 	}
-	a.Run = append(a.Run, []string{"coda-terminal", "--app-id=" + dropApp})
+	a.Run = append(a.Run, []string{"terminal", "--app-id=" + dropApp})
 }
 
 // dropPlace puts the drop-down terminal at the top of the screen in use.

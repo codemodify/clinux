@@ -67,7 +67,7 @@ func TestDropDown(t *testing.T) {
 	l := withStore(memory{})
 	l.app(1, "coda-terminal")
 	a := l.Handle(link.Report{Key: "Super+grave"})
-	check(t, "started", a.Run, [][]string{{"coda-terminal", "--app-id=coda-drop"}})
+	check(t, "started", a.Run, [][]string{{"terminal", "--app-id=coda-drop"}})
 	s := l.app(2, dropApp)
 	check(t, "at the top", rectOf(t, s, 2), link.Rect{W: 1000, H: 360})
 	s = *l.Handle(link.Report{Changed: &link.Window{ID: 2, App: dropApp, Place: link.Rect{W: 400, H: 300}}}).Scene

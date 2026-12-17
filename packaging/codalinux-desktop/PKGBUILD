@@ -31,6 +31,8 @@ depends=(
   system-config commander
   # Opens the folders other programs hand over, and their "Show in folder"
   file-explorer
+  # Super+Return, the drop-down terminal, and apps that run in a terminal
+  terminal
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit
   # Printing without drivers, on the network and on USB
@@ -42,7 +44,7 @@ depends=(
 build() {
   export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
   local program
-  for program in coda-display coda-windows coda-shell coda-lock coda-login coda-terminal; do
+  for program in coda-display coda-windows coda-shell coda-lock coda-login; do
     (cd "$CODA_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
   done
   (cd "$CODA_SOURCE/settings" && go build -ldflags='-s -w' -o "$srcdir/coda-settings" .)
@@ -51,7 +53,7 @@ build() {
 package() {
   local from="$CODA_SOURCE" here="$CODA_SOURCE/packaging/codalinux-desktop"
   local share="$pkgdir/usr/share" lib="$pkgdir/usr/lib"
-  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/coda-session" "$srcdir"/coda-{display,windows,shell,lock,login,terminal,settings}
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/coda-session" "$srcdir"/coda-{display,windows,shell,lock,login,settings}
   install -Dm755 -t "$lib/codalinux" "$here/coda-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/codalinux/default.png"
   install -Dm644 -t "$share/codalinux" "$here/look.json"

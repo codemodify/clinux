@@ -141,7 +141,6 @@ Known, and not solved:
 | `cmd/coda-shell` | the panel and everything it opens |
 | `cmd/coda-lock` | the lock and the login screen |
 | `cmd/coda-login` | logs people in, in the place of greetd: starts the login screen, checks with PAM, opens the session as logind wants and starts it; it speaks greetd's protocol to the login screen |
-| `cmd/coda-terminal` | the terminal: goframework's terminal view on a pseudo-terminal |
 | `internal/talk` | what the display, the shell and the lock screen tell each other |
 | `internal/own` | how the two take their own connection to the display |
 | `internal/entries` | the apps that are installed, and their icons |

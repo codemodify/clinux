@@ -64,6 +64,15 @@ done
 FILE_EXPLORER_VERSION="$(git -C "$apps/file-explorer" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "$file_explorer")"
 export FILE_EXPLORER_VERSION
 
+# The Terminal is worked on elsewhere too: this commit was tested on this desktop.
+terminal=3fae249
+export TERMINAL_SOURCE="$work/src/github.com/codemodify/terminal"
+mkdir -p "$TERMINAL_SOURCE"
+git -C "$apps/terminal" archive "$terminal" | tar -x -C "$TERMINAL_SOURCE"
+python3 "$framework/tools/app-workspace.py" "$TERMINAL_SOURCE" >/dev/null
+TERMINAL_VERSION="$(git -C "$apps/terminal" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "$terminal")"
+export TERMINAL_VERSION
+
 # The other apps of the goframework suite, the default apps, are worked on elsewhere too.
 # Each is built from its commit by its own build-all.sh, and packed from its App Katalog
 # manifest (packaging/suite). The office apps build with office-shared beside them.
@@ -81,7 +90,7 @@ for name in "${!suite[@]}" "${!libraries[@]}"; do
   git -C "$apps/$name" archive "${suite[$name]:-${libraries[$name]}}" | tar -x -C "$SUITE_SOURCE/$name"
 done
 
-for name in codalinux-desktop codalinux-installer commander file-explorer; do
+for name in codalinux-desktop codalinux-installer commander file-explorer terminal; do
   mkdir "$work/$name"
   cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
   (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \

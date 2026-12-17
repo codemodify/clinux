@@ -38,7 +38,7 @@ func TestApps(t *testing.T) {
 	if want := []string{"sh", "-c", `echo "a b" % `, "--name", "Schreiber"}; !slices.Equal(all[1].Command(), want) {
 		t.Errorf("command %q, want %q", all[1].Command(), want)
 	}
-	if want := []string{"env", "-C", "/tmp", "coda-terminal", "--title", "Top", "top"}; !slices.Equal(all[2].Command(), want) {
+	if want := []string{"env", "-C", "/tmp", "terminal", "--title", "Top", "top"}; !slices.Equal(all[2].Command(), want) {
 		t.Errorf("command %q, want %q", all[2].Command(), want)
 	}
 	for window, want := range map[string]string{"org.example.text": "org.example.Text", "Text": "org.example.Text", "kde-top": "kde-top", "none": ""} {

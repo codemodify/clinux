@@ -154,7 +154,7 @@ class Desktop(base.Settings):
 
         self.step("terminal, launcher, settings and files")
         self.key("meta_l", "ret")
-        self.until("the terminal", lambda: self.window("coda-terminal"))
+        self.until("the terminal", lambda: self.window("net.codemodify.Terminal"))
         self.type("touch typed\n")
         self.until("typing in the terminal", lambda: self.guest(f"ls /home/{base.USER}/typed"))
         self.card("launcher", "meta_l")
@@ -234,7 +234,7 @@ class Desktop(base.Settings):
         screen = self.state()["Screens"][0]
         # Only what changes is filmed, as on any desktop: a clock that ticks is shared, in
         # the active window.
-        self.user("setsid -f coda-terminal --app-id ticker -- bash -c 'while :; do date +%T.%N; sleep 0.05; done' "
+        self.user("setsid -f terminal --app-id ticker -- bash -c 'while :; do date +%T.%N; sleep 0.05; done' "
                   ">/dev/null 2>&1 </dev/null")
         self.until("the ticking window", lambda: (self.window("ticker") or {}).get("Active"))
         # The nodes and links while the reader waits are shown if it fails.
@@ -262,8 +262,8 @@ class Desktop(base.Settings):
         self.key("meta_l", "t")
         self.until("tiled", lambda: self.state().get("Mode") == "tile")
         tall = lambda app: self.window(app)["Place"]["H"] > full["H"] - 100  # all but the panel and the gaps
-        self.until("side by side", lambda: tall("coda-terminal") and tall("coda-settings") and
-                   self.window("coda-terminal")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
+        self.until("side by side", lambda: tall("net.codemodify.Terminal") and tall("coda-settings") and
+                   self.window("net.codemodify.Terminal")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
         self.screen("tiled")
         self.key("meta_l", "w")
         time.sleep(2)
@@ -279,7 +279,7 @@ class Desktop(base.Settings):
             first = self.running(name)
             self.guest("pkill -9 -x " + name)
             self.until("a new " + name, lambda: self.running(name) not in ("", first))
-            self.until("the same windows", lambda: self.window("coda-terminal") and self.window("coda-settings") and self.state()["Panels"])
+            self.until("the same windows", lambda: self.window("net.codemodify.Terminal") and self.window("coda-settings") and self.state()["Panels"])
         assert self.state().get("Mode") == "tile", "the window logic forgot how the windows are arranged"
         for _ in range(3):
             self.key("meta_l", "t")
@@ -463,7 +463,7 @@ class Desktop(base.Settings):
         self.until("unlocking", lambda: not self.running("coda-lock", base.USER))
         # Only typing in the terminal proves that it opened.
         for _ in range(4):
-            if (self.window("coda-terminal") or {}).get("Active"):
+            if (self.window("net.codemodify.Terminal") or {}).get("Active"):
                 break
             self.key("alt", "tab")
             time.sleep(1)
