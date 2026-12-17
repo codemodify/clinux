@@ -18,9 +18,6 @@ type helpers struct {
 	sockets chan chan *os.File // asks the loop for a connection
 }
 
-// The portal's part for sharing the screen. Apps talk to the portal, which asks the person.
-var portalProgram = []string{"/usr/lib/xdg-desktop-portal-wlr", "--config=/usr/share/codalinux/portal.conf"}
-
 // keep runs a helper until ctx ends, again if it crashes. Without the program there is
 // none.
 func (h *helpers) keep(ctx context.Context, what string, command []string, env ...string) {

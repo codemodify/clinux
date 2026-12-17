@@ -162,6 +162,7 @@ func (d *display) shellOver(err error) {
 	s.failures++
 	log.Printf("the shell has ended: %v", err)
 	d.desk.KeysAt(nil)
+	d.unshareAll() // the apps it shared with are told by the bus that the portal is gone
 	s.timer.Reset(min(time.Duration(s.failures-1)*time.Second, 30*time.Second) + time.Millisecond)
 }
 
@@ -240,6 +241,12 @@ func (d *display) obey(o talk.Order) {
 	}
 	if o.Picture != nil {
 		d.take(*o.Picture)
+	}
+	if o.Share != nil {
+		d.shareScreen(*o.Share)
+	}
+	if o.Unshare != 0 {
+		d.unshare(o.Unshare, false)
 	}
 	if o.Lock {
 		d.lock()

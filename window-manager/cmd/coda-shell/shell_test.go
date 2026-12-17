@@ -287,25 +287,6 @@ func TestNotices(t *testing.T) {
 
 // TestPick: an app that shares the screen gets it without a question: the screen with the
 // pointer, or the window in use where it only wants a window.
-func TestPick(t *testing.T) {
-	s := &shell{state: talk.State{Used: "B", Screens: []talk.Screen{{Name: "A"}, {Name: "B"}},
-		Windows: []talk.Window{{Title: "Notes"}, {Title: "Inbox (7)", Active: true}}}}
-	for _, c := range []struct {
-		lines []string
-		want  string
-	}{
-		{[]string{"Monitor: A", "Monitor: B", "Window: Inbox (7)"}, "Monitor: B"},
-		{[]string{"Monitor: A", "Window: Inbox (7)"}, "Monitor: A"},
-		{[]string{"Window: Notes", "Window: Inbox (7)"}, "Window: Inbox (7)"},
-		{[]string{"Window: Notes"}, "Window: Notes"},
-		{nil, ""},
-	} {
-		if got := s.pick(c.lines); got != c.want {
-			t.Errorf("%q: %q, want %q", c.lines, got, c.want)
-		}
-	}
-}
-
 func TestArea(t *testing.T) {
 	d := begin(t)
 	d.s.do("picture area")

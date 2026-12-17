@@ -257,3 +257,74 @@ func TestAnyoneFilms(t *testing.T) {
 		}
 	}
 }
+
+// shown is a stream that keeps the pictures it is given.
+type shown struct {
+	wants  bool
+	pics   [][]byte
+	stride int
+	size   image.Point
+}
+
+func (s *shown) Wants() bool { return s.wants }
+
+func (s *shown) Put(pix []byte, stride int) bool {
+	s.pics, s.stride = append(s.pics, append([]byte(nil), pix...)), stride
+	return true
+}
+
+func (s *shown) Resize(w, h int) error {
+	s.size = image.Pt(w, h)
+	return nil
+}
+
+// TestFilmStream: a screen filmed for a stream, a PipeWire source, which gets a picture
+// when it wants one and something has changed.
+func TestFilmStream(t *testing.T) {
+	r := start(t)
+	a := r.raw(t)
+	a.window()
+	s := &shown{}
+	var film *Streamed
+	r.do(func() {
+		if size, ok := r.StreamSize(0, "test"); !ok || size != image.Pt(1000, 800) {
+			t.Error("size", size, ok)
+		}
+		if _, ok := r.StreamSize(0, "nowhere"); ok {
+			t.Error("a screen that is not there has a size")
+		}
+		film = r.StreamFilm(0, "test", false, s, func() { t.Error("over") })
+	})
+	r.do(func() {})
+	if len(s.pics) != 0 {
+		t.Fatal("a picture nobody wants")
+	}
+	r.do(func() { s.wants = true })
+	r.do(func() {})
+	if len(s.pics) != 1 {
+		t.Fatalf("%d pictures, not 1", len(s.pics))
+	}
+	pix := s.pics[0][400*s.stride+510*4:]
+	if [3]byte{pix[0], pix[1], pix[2]} != [3]byte{128, 64, 255} {
+		t.Error("the window is not in the picture", pix[:3])
+	}
+	r.do(func() {})
+	r.do(func() {})
+	if len(s.pics) != 1 {
+		t.Fatal("a picture of nothing new")
+	}
+	r.do(func() { r.damage(image.Rect(20, 30, 40, 50)) })
+	r.do(func() {})
+	if len(s.pics) != 2 {
+		t.Fatalf("%d pictures after a change", len(s.pics))
+	}
+	r.do(func() {
+		if r.Films() != 1 {
+			t.Error("films", r.Films())
+		}
+		film.Stop()
+		if r.Films() != 0 {
+			t.Error("films after the end", r.Films())
+		}
+	})
+}

@@ -12,8 +12,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/codemodify/codalinux/window-manager/internal/own"
@@ -31,7 +29,6 @@ The shell is started by coda-display. These talk to the one that runs:
 
   coda-shell state       what it knows, as JSON
   coda-shell open NAME   launcher, clipboard, quick, notices, keys or leave
-  coda-shell choose      ask which of the lines given is to be shared, and print it
   coda-shell key NAME    do what a shortcut does, as if it was pressed: "Super+t"
   coda-shell watch       the state as JSON, one line each time it changes
 
@@ -59,19 +56,6 @@ func main() {
 		err = choosePick()
 	case args[0] == "watch" && len(args) == 1:
 		err = watch()
-	case args[0] == "choose" && len(args) == 1:
-		var in []byte
-		if in, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20)); err != nil {
-			break
-		}
-		var a answer
-		a, err = ask(request{Do: "choose", Lines: strings.Split(strings.TrimSpace(string(in)), "\n")})
-		if err == nil && a.Line == "" {
-			os.Exit(1)
-		}
-		if err == nil {
-			fmt.Println(a.Line)
-		}
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -119,21 +103,19 @@ func run() error {
 		}
 	}()
 	if err := s.serve(); err != nil {
-		log.Printf("coda-shell open and choose do not work: %v", err)
+		log.Printf("coda-shell open does not work: %v", err)
 	}
 	return app.Run()
 }
 
 // request comes from another coda-shell.
 type request struct {
-	Do    string
-	Name  string   `json:",omitempty"`
-	Lines []string `json:",omitempty"`
+	Do   string
+	Name string `json:",omitempty"`
 }
 
 type answer struct {
 	State json.RawMessage `json:",omitempty"`
-	Line  string          `json:",omitempty"`
 	Error string          `json:",omitempty"`
 }
 
@@ -243,8 +225,6 @@ func (s *shell) reply(r request, say func(answer)) {
 		}
 		s.send(talk.Order{Key: r.Name})
 		say(answer{})
-	case "choose":
-		say(answer{Line: s.pick(slices.DeleteFunc(r.Lines, func(l string) bool { return l == "" }))})
 	default:
 		say(answer{Error: "not understood"})
 	}

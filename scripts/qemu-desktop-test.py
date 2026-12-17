@@ -26,6 +26,8 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import tempfile
 import threading
 import time
 
@@ -142,7 +144,7 @@ class Desktop(base.Settings):
         self.until("the portal", lambda: "Comm=coda-shell" in self.user("busctl --user status org.freedesktop.portal.Desktop"))
         dark = self.user(f"busctl --user call {portal}Settings ReadOne ss org.freedesktop.appearance color-scheme").strip()
         assert dark == "v u 1", f"not dark: {dark!r}"
-        assert not self.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'")[1].strip(), "the portal that the wlr part brings runs"
+        assert not self.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'")[1].strip(), "xdg-desktop-portal runs beside ours"
         assert self.user("systemctl --user --failed --plain --no-legend") == ""
         self.same("systemctl --failed --plain --no-legend", "")
         self.same("systemctl is-active getty@tty1", "active")
@@ -218,6 +220,26 @@ class Desktop(base.Settings):
         self.screen("show-in-folder")
         self.user("pkill -x file-explorer")
         self.until("File Explorer closed", lambda: not explorer())
+
+        self.step("sharing the screen and a window, as an app does through the portal")
+        # Read with libpipewire, PipeWire's own library: coda-display's source is checked
+        # against the real thing, as browsers read it.
+        watch = Path(tempfile.mkdtemp()) / "screen-watch"
+        subprocess.run(["gcc", "-O2", "-o", str(watch), str(ROOT / "scripts/screen-watch.c"),
+                        *subprocess.run(["pkg-config", "--cflags", "--libs", "libpipewire-0.3", "libsystemd"],
+                                        check=True, capture_output=True, text=True).stdout.split()], check=True)
+        self.vm.upload(watch, "/tmp/screen-watch")
+        self.guest("chmod 755 /tmp/screen-watch")
+        assert not self.run("pacman -Q xdg-desktop-portal-wlr")[0] == 0, "the wlr part is installed"
+        screen = self.state()["Screens"][0]
+        got = self.user("/tmp/screen-watch 1 2").split()
+        print(f"desktop-test: the screen shared: {' '.join(got)}", flush=True)
+        assert got[got.index("size") + 1] == f"{screen['Area']['W']}x{screen['Area']['H']}", f"not the screen's size: {got}"
+        assert int(got[got.index("frames") + 1]) >= 10
+        got = self.user("/tmp/screen-watch 2 1").split()
+        print(f"desktop-test: a window shared: {' '.join(got)}", flush=True)
+        assert int(got[got.index("frames") + 1]) >= 10
+        self.until("the films are over", lambda: self.state()["Films"] == 0, 20)
 
         self.step("arranging: tiled, the overview, tabs")
         self.key("meta_l", "t")

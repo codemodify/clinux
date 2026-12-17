@@ -176,48 +176,12 @@ func TestPortalLinks(t *testing.T) {
 	}
 }
 
-// TestPortalSharing: sharing the screen goes to the wlr part, and an app's session is its
-// own, and ends with it.
+// TestPortalSharing: an app shares the window in use with the pointer in it; the display
+// films it into a PipeWire node the app is told of, and the film ends with the app.
 func TestPortalSharing(t *testing.T) {
 	d := begin(t)
 	bus, app := onBus(d)
 	ctx := context.Background()
-	wlr, err := dbus.Connect(ctx, bus.Address())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer wlr.Close()
-	closed := make(chan dbus.ObjectPath, 4)
-	var calls []string
-	ok := func(name string) any {
-		return func(call *dbus.Message) (uint32, results) {
-			calls = append(calls, name)
-			if name == "Start" {
-				return 0, results{"streams": dbus.MakeVariant([]struct {
-					Node  uint32
-					Props results
-				}{{42, results{}}})}
-			}
-			return 0, results{}
-		}
-	}
-	wlr.Export(portalPath, dbus.Interface{Name: filmAPI + "ScreenCast", Methods: map[string]any{
-		"CreateSession": func(call *dbus.Message, handle, session dbus.ObjectPath, app string, options results) (uint32, results) {
-			calls = append(calls, "CreateSession")
-			wlr.Export(session, dbus.Interface{Name: filmAPI + "Session", Methods: map[string]any{"Close": func() { closed <- session }}})
-			return 0, results{"session_id": dbus.MakeVariant("x")}
-		},
-		"SelectSources": func(handle, session dbus.ObjectPath, app string, options results) (uint32, results) {
-			calls = append(calls, "SelectSources")
-			return 0, results{}
-		},
-		"Start": func(handle, session dbus.ObjectPath, app, parent string, options results) (uint32, results) {
-			return ok("Start").(func(*dbus.Message) (uint32, results))(nil)
-		},
-	}})
-	if _, err := wlr.RequestName(ctx, filming, 0); err != nil {
-		t.Fatal(err)
-	}
 	runtime := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
 	t.Setenv("PIPEWIRE_RUNTIME_DIR", "")
@@ -237,12 +201,25 @@ func TestPortalSharing(t *testing.T) {
 	if code != answered || session != dbus.ObjectPath("/org/freedesktop/portal/desktop/session/"+part(app.UniqueName())+"/s1") {
 		t.Fatal(code, r)
 	}
-	if code, _ = d.answer(responses, call(t, o, "ScreenCast.SelectSources", session, token("b"))); code != answered {
+	sources := token("b")
+	sources["types"] = dbus.MakeVariant(uint32(2))
+	sources["cursor_mode"] = dbus.MakeVariant(uint32(2))
+	if code, _ = d.answer(responses, call(t, o, "ScreenCast.SelectSources", session, sources)); code != answered {
 		t.Fatal("sources:", code)
 	}
-	code, r = d.answer(responses, call(t, o, "ScreenCast.Start", session, "", token("c")))
+	started := call(t, o, "ScreenCast.Start", session, "", token("c"))
+	share := d.waitOrder(func(o talk.Order) bool { return o.Share != nil }).Share
+	if share.Window != 1 || share.Screen != "" || !share.Pointer {
+		t.Fatalf("shared %+v, not the window in use with the pointer", share)
+	}
+	d.s.hear(talk.News{Shared: &talk.Shared{ID: share.ID, Node: 42, Width: 640, Height: 480}})
+	code, r = d.answer(responses, started)
 	if code != answered || r["streams"].Signature() != "a(ua{sv})" {
 		t.Fatal("start:", code, r)
+	}
+	var streams []stream
+	if err := r["streams"].Store(&streams); err != nil || len(streams) != 1 || streams[0].Node != 42 || value[uint32](streams[0].Props["source_type"]) != 2 {
+		t.Fatalf("streams %+v %v", streams, err)
 	}
 	var f *os.File
 	if err := o.Call(ctx, portalAPI+"ScreenCast.OpenPipeWireRemote", session, results{}).Store(&f); err != nil {
@@ -255,17 +232,59 @@ func TestPortalSharing(t *testing.T) {
 	}
 	other.Close()
 	app.Close()
+	if o := d.waitOrder(func(o talk.Order) bool { return o.Unshare != 0 }); o.Unshare != share.ID {
+		t.Fatalf("unshared %d, not %d", o.Unshare, share.ID)
+	}
+}
+
+// TestPortalSharingOver: the screen in use is shared; when the display ends the film, the
+// app is told that its session is closed.
+func TestPortalSharingOver(t *testing.T) {
+	d := begin(t)
+	_, app := onBus(d)
+	ctx := context.Background()
+	responses, _ := app.Subscribe(ctx, dbus.Match{Interface: portalAPI + "Request", Member: "Response"})
+	closed, _ := app.Subscribe(ctx, dbus.Match{Interface: portalAPI + "Session", Member: "Closed"})
+	o := app.Object(portalName, portalPath)
+	_, r := d.answer(responses, call(t, o, "ScreenCast.CreateSession", token("a")))
+	session := dbus.ObjectPath(value[string](r["session_handle"]))
+	d.answer(responses, call(t, o, "ScreenCast.SelectSources", session, token("b")))
+	started := call(t, o, "ScreenCast.Start", session, "", token("c"))
+	share := d.waitOrder(func(o talk.Order) bool { return o.Share != nil }).Share
+	if share.Screen != "A" || share.Window != 0 || share.Pointer {
+		t.Fatalf("shared %+v, not the screen in use without the pointer", share)
+	}
+	d.s.hear(talk.News{Shared: &talk.Shared{ID: share.ID, Node: 7, Width: 1280, Height: 800}})
+	if code, _ := d.answer(responses, started); code != answered {
+		t.Fatal("start:", code)
+	}
+	d.s.hear(talk.News{Shared: &talk.Shared{ID: share.ID, Over: true}})
 	select {
-	case gone := <-closed:
-		if gone != session {
-			t.Fatal("closed", gone)
+	case m := <-closed.C:
+		if m.Path != session {
+			t.Fatal("closed", m.Path)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("the session goes on without its app")
+		t.Fatal("the app is not told")
 	}
-	if !slices.Equal(calls, []string{"CreateSession", "SelectSources", "Start"}) {
-		t.Fatal(calls)
+	if err := o.Call(ctx, portalAPI+"ScreenCast.OpenPipeWireRemote", session, results{}).Err; err == nil {
+		t.Fatal("the session goes on")
 	}
+}
+
+// waitOrder waits for an order the shell sends, doing what it was asked meanwhile.
+func (d *desk) waitOrder(match func(talk.Order) bool) talk.Order {
+	d.Helper()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		d.s.app.DrainPosted()
+		for _, o := range d.orders {
+			if match(o) {
+				return o
+			}
+		}
+	}
+	d.Fatal("no such order")
+	return talk.Order{}
 }
 
 func TestChooserOptions(t *testing.T) {

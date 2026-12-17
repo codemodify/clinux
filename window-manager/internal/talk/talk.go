@@ -22,6 +22,7 @@ type News struct {
 	Do      string  `json:",omitempty"` // a shortcut for the shell was pressed: "launcher"
 	Copied  *string `json:",omitempty"` // an app has copied this text
 	Picture *Saved  `json:",omitempty"`
+	Shared  *Shared `json:",omitempty"`
 }
 
 // State is all that the shell shows of the windows.
@@ -57,6 +58,24 @@ type Window struct {
 // Saved says where a picture of the screen is, or why there is none.
 type Saved struct{ Path, Error string }
 
+// Shared is how a screen or a window is shared: the PipeWire node apps read it from, or
+// why it is not, or that it is over.
+type Shared struct {
+	ID            uint32
+	Node          uint32 `json:",omitempty"`
+	Width, Height int    `json:",omitempty"`
+	Error         string `json:",omitempty"`
+	Over          bool   `json:",omitempty"`
+}
+
+// Share is a screen or a window to share, as a PipeWire video source. ID is the shell's.
+type Share struct {
+	ID      uint32
+	Window  uint32 `json:",omitempty"`
+	Screen  string `json:",omitempty"`
+	Pointer bool   `json:",omitempty"`
+}
+
 // Order is what the program wants. All its parts are carried out.
 type Order struct {
 	Strips   map[string]int `json:",omitempty"` // what the panel has at the top of each screen
@@ -70,6 +89,8 @@ type Order struct {
 	Run      []string       `json:",omitempty"`
 	Copy     *string        `json:",omitempty"`
 	Picture  *Picture       `json:",omitempty"`
+	Share    *Share         `json:",omitempty"`
+	Unshare  uint32         `json:",omitempty"` // a Share's ID
 	Lock     bool           `json:",omitempty"`
 	Leave    bool           `json:",omitempty"` // ends the session
 	Unlock   bool           `json:",omitempty"` // only from the lock screen

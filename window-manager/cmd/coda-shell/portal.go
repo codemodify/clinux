@@ -24,15 +24,13 @@ import (
 
 // The desktop portal is how apps reach the desktop: whether it is dark, file dialogs,
 // pictures of the screen, sharing it, and opening links and files. The shell is it, as it
-// can take pictures and open windows already; sharing the screen is passed on to the
-// wlr portal's part that coda-display runs, which films it. Nothing is asked of the
-// person that they did not start: no app is kept from the screen (the owner, 2026-12-15).
+// can take pictures and open windows already; a screen shared is filmed by coda-display
+// into a PipeWire source of its own. Nothing is asked of the person that they did not
+// start: no app is kept from the screen (the owner, 2026-12-15).
 const (
 	portalName = "org.freedesktop.portal.Desktop"
 	portalPath = dbus.ObjectPath("/org/freedesktop/portal/desktop")
 	portalAPI  = "org.freedesktop.portal."
-	filming    = "org.freedesktop.impl.portal.desktop.wlr"
-	filmAPI    = "org.freedesktop.impl.portal."
 )
 
 // The answers a request ends with.
@@ -48,20 +46,29 @@ type portal struct {
 	next atomic.Uint64
 
 	mu       sync.Mutex
-	sessions map[dbus.ObjectPath]string // screens shared: the session, and the app's name on the bus
+	sessions map[dbus.ObjectPath]*session // screens shared
+	shares   atomic.Uint32                // the last ID the display was given
+}
+
+// session is an app's, in which it shares screens or windows.
+type session struct {
+	app    string // its name on the bus
+	types  uint32 // what it may share: 1 screens, 2 windows
+	cursor uint32 // 1 the pointer is not seen, 2 it is in the picture
+	shares []uint32
+	begun  bool
 }
 
 type results = map[string]dbus.Variant
 
 func (s *shell) servePortal(bus *dbus.Conn) error {
-	p := &portal{s: s, bus: bus, sessions: map[dbus.ObjectPath]string{}}
+	p := &portal{s: s, bus: bus, sessions: map[dbus.ObjectPath]*session{}}
 	for _, i := range []dbus.Interface{p.settings(), p.screenshot(), p.screenCast(), p.openURI(), p.fileChooser()} {
 		if err := bus.Export(portalPath, i); err != nil {
 			return err
 		}
 	}
 	go p.watchLook()
-	go p.watchFilming()
 	go p.watchApps()
 	return ours(bus, portalName)
 }
@@ -277,87 +284,171 @@ func (p *portal) takePicture(choose bool) (uint32, results) {
 	}
 }
 
-// ScreenCast: what is shared is picked by the wlr portal's part, which asks coda-shell
-// choose; the stream comes from PipeWire, which the app reaches through us.
+// ScreenCast: what is shared is picked at once, nobody asked: the screen the person is
+// at, or the window in use where the app wants a window only (the owner, 2026-12-15).
+// coda-display films it into a PipeWire source; the app reaches PipeWire through us.
 
-func (p *portal) film(ctx context.Context, method string, args ...any) (uint32, results) {
-	var code uint32
-	var r results
-	if err := p.bus.Object(filming, portalPath).Call(ctx, filmAPI+method, args...).Store(&code, &r); err != nil {
-		log.Printf("sharing the screen: %v", err)
-		return failed, nil
-	}
-	return code, r
-}
-
-// owner is whether a session is the app's.
-func (p *portal) owner(session dbus.ObjectPath, app string) error {
+// owner is the session, if it is the app's.
+func (p *portal) owner(path dbus.ObjectPath, app string) (*session, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.sessions[session] != app {
-		return invalid("no such session")
+	if s := p.sessions[path]; s != nil && s.app == app {
+		return s, nil
 	}
-	return nil
+	return nil, invalid("no such session")
 }
 
-// forFilming is the options as the app gave them, less what was for us.
-func forFilming(options results) results {
-	r := results{}
-	for k, v := range options {
-		if k != "handle_token" && k != "session_handle_token" {
-			r[k] = v
+// stream is one of what Start answers: the PipeWire node, and what it shows.
+type stream struct {
+	Node  uint32
+	Props results
+}
+
+type pair struct{ A, B int32 }
+
+func option(options results, key string, otherwise uint32) uint32 {
+	if v, ok := options[key]; ok {
+		var n uint32
+		if v.Store(&n) == nil {
+			return n
 		}
 	}
-	return r
+	return otherwise
 }
 
 func (p *portal) screenCast() dbus.Interface {
 	return dbus.Interface{Name: portalAPI + "ScreenCast", Methods: map[string]any{
-		"CreateSession": func(ctx context.Context, call *dbus.Message, options results) dbus.ObjectPath {
+		"CreateSession": func(call *dbus.Message, options results) dbus.ObjectPath {
 			path := p.request(call, options)
 			session := dbus.ObjectPath("/org/freedesktop/portal/desktop/session/" + part(call.Sender) + "/" + p.token(options, "session_handle_token"))
 			app := call.Sender
 			p.later(path, nil, func() (uint32, results) {
-				code, r := p.film(ctx, "ScreenCast.CreateSession", path, session, "", forFilming(options))
-				if code == answered {
-					p.open(session, app)
-					r = results{"session_handle": dbus.MakeVariant(string(session))}
-				}
-				return code, r
+				p.open(session, app)
+				return answered, results{"session_handle": dbus.MakeVariant(string(session))}
 			})
 			return path
 		},
-		"SelectSources": func(ctx context.Context, call *dbus.Message, session dbus.ObjectPath, options results) (dbus.ObjectPath, error) {
-			if err := p.owner(session, call.Sender); err != nil {
+		"SelectSources": func(call *dbus.Message, path dbus.ObjectPath, options results) (dbus.ObjectPath, error) {
+			s, err := p.owner(path, call.Sender)
+			if err != nil {
 				return "", err
 			}
-			path := p.request(call, options)
-			p.later(path, nil, func() (uint32, results) {
-				return p.film(ctx, "ScreenCast.SelectSources", path, session, "", forFilming(options))
-			})
-			return path, nil
+			types, cursor := option(options, "types", 1), option(options, "cursor_mode", 1)
+			if types&3 == 0 {
+				return "", invalid("only screens and windows are shared")
+			}
+			if cursor&3 == 0 {
+				cursor = 1
+			}
+			p.mu.Lock()
+			s.types, s.cursor = types&3, cursor
+			p.mu.Unlock()
+			request := p.request(call, options)
+			p.later(request, nil, func() (uint32, results) { return answered, results{} })
+			return request, nil
 		},
-		"Start": func(ctx context.Context, call *dbus.Message, session dbus.ObjectPath, parent string, options results) (dbus.ObjectPath, error) {
-			if err := p.owner(session, call.Sender); err != nil {
+		"Start": func(call *dbus.Message, path dbus.ObjectPath, parent string, options results) (dbus.ObjectPath, error) {
+			s, err := p.owner(path, call.Sender)
+			if err != nil {
 				return "", err
 			}
-			path := p.request(call, options)
-			p.later(path, nil, func() (uint32, results) {
-				return p.film(ctx, "ScreenCast.Start", path, session, "", parent, forFilming(options))
-			})
-			return path, nil
+			request := p.request(call, options)
+			p.later(request, nil, func() (uint32, results) { return p.start(path, s) })
+			return request, nil
 		},
-		"OpenPipeWireRemote": func(call *dbus.Message, session dbus.ObjectPath, options results) (*os.File, error) {
-			if err := p.owner(session, call.Sender); err != nil {
+		"OpenPipeWireRemote": func(call *dbus.Message, path dbus.ObjectPath, options results) (*os.File, error) {
+			if _, err := p.owner(path, call.Sender); err != nil {
 				return nil, err
 			}
 			return pipeWire()
 		},
 	}, Properties: map[string]dbus.Property{
-		"AvailableSourceTypes": {Value: uint32(1)}, // screens; what the wlr part says, once it runs
-		"AvailableCursorModes": {Value: uint32(3)},
+		"AvailableSourceTypes": {Value: uint32(3), Emits: dbus.EmitsConst}, // screens and windows
+		"AvailableCursorModes": {Value: uint32(3), Emits: dbus.EmitsConst}, // not seen, or in the picture
 		"version":              {Value: uint32(5), Emits: dbus.EmitsConst},
 	}, Signals: response}
+}
+
+// start has the display film what the session shares, and answers the streams.
+func (p *portal) start(path dbus.ObjectPath, s *session) (uint32, results) {
+	p.mu.Lock()
+	if s.begun {
+		p.mu.Unlock()
+		return failed, nil
+	}
+	s.begun = true
+	types, pointer := s.types, s.cursor == 2
+	p.mu.Unlock()
+	if types == 0 {
+		types = 1
+	}
+	id := p.shares.Add(1)
+	got := make(chan talk.Shared, 1)
+	kind := uint32(1)
+	p.s.app.Post(func() {
+		share := talk.Share{ID: id, Pointer: pointer}
+		if types&1 == 0 {
+			for _, w := range p.s.state.Windows {
+				if w.Active {
+					share.Window, kind = w.ID, 2
+				}
+			}
+		}
+		if share.Window == 0 {
+			share.Screen = p.s.screen().Name
+		}
+		if p.s.shares == nil {
+			p.s.shares = map[uint32]func(talk.Shared){}
+		}
+		first := true
+		p.s.shares[id] = func(r talk.Shared) {
+			if first {
+				first = false
+				got <- r
+				if r.Error == "" {
+					return
+				}
+			}
+			delete(p.s.shares, id)
+			if r.Over {
+				go p.close(path, true)
+			}
+		}
+		p.s.send(talk.Order{Share: &share})
+	})
+	var r talk.Shared
+	select {
+	case r = <-got:
+	case <-time.After(15 * time.Second):
+		p.unshare(id)
+		return failed, nil
+	}
+	if r.Error != "" || r.Over {
+		log.Printf("sharing the screen: %s", r.Error)
+		return failed, nil
+	}
+	p.mu.Lock()
+	still := p.sessions[path] == s
+	if still {
+		s.shares = append(s.shares, id)
+	}
+	p.mu.Unlock()
+	if !still { // closed while it began
+		p.unshare(id)
+		return cancelled, nil
+	}
+	return answered, results{"streams": dbus.MakeVariant([]stream{{Node: r.Node, Props: results{
+		"size":        dbus.MakeVariant(pair{int32(r.Width), int32(r.Height)}),
+		"source_type": dbus.MakeVariant(kind),
+	}}})}
+}
+
+// unshare has the display stop filming.
+func (p *portal) unshare(id uint32) {
+	p.s.app.Post(func() {
+		delete(p.s.shares, id)
+		p.s.send(talk.Order{Unshare: id})
+	})
 }
 
 // pipeWire is a connection to PipeWire for an app, as the portal hands it over.
@@ -379,64 +470,37 @@ func pipeWire() (*os.File, error) {
 }
 
 // open keeps a session the app has, which it can close.
-func (p *portal) open(session dbus.ObjectPath, app string) {
+func (p *portal) open(path dbus.ObjectPath, app string) {
 	p.mu.Lock()
-	p.sessions[session] = app
+	p.sessions[path] = &session{app: app, types: 1, cursor: 1}
 	p.mu.Unlock()
-	p.bus.Export(session, dbus.Interface{Name: portalAPI + "Session", Methods: map[string]any{
+	p.bus.Export(path, dbus.Interface{Name: portalAPI + "Session", Methods: map[string]any{
 		"Close": func(call *dbus.Message) error {
-			if err := p.owner(session, call.Sender); err != nil {
+			if _, err := p.owner(path, call.Sender); err != nil {
 				return err
 			}
-			p.close(session, false)
+			p.close(path, false)
 			return nil
 		},
 	}, Properties: map[string]dbus.Property{"version": {Value: uint32(1), Emits: dbus.EmitsConst}},
 		Signals: []dbus.SignalInfo{{Name: "Closed", Args: []dbus.ArgInfo{{Name: "details", Type: "a{sv}"}}}}})
 }
 
-// close ends a session: the app's doing, or the wlr part's, which the app is told of.
-func (p *portal) close(session dbus.ObjectPath, tell bool) {
+// close ends a session: the app's doing, or ours, which the app is told of.
+func (p *portal) close(path dbus.ObjectPath, tell bool) {
 	p.mu.Lock()
-	_, ok := p.sessions[session]
-	delete(p.sessions, session)
+	s := p.sessions[path]
+	delete(p.sessions, path)
 	p.mu.Unlock()
-	if !ok {
+	if s == nil {
 		return
 	}
-	p.bus.Unexport(session, portalAPI+"Session")
+	for _, id := range s.shares {
+		p.unshare(id)
+	}
+	p.bus.Unexport(path, portalAPI+"Session")
 	if tell {
-		p.bus.Emit(session, portalAPI+"Session.Closed", results{})
-		return
-	}
-	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
-	defer done()
-	p.bus.Object(filming, session).Call(ctx, filmAPI+"Session.Close")
-}
-
-// watchFilming hears the wlr part end a session, and what it can share once it runs.
-func (p *portal) watchFilming() {
-	ctx := context.Background()
-	sub, err := p.bus.Subscribe(ctx, dbus.Match{Sender: filming, Interface: filmAPI + "Session", Member: "Closed"})
-	if err == nil {
-		go func() {
-			for m := range sub.C {
-				p.close(m.Path, true)
-			}
-		}()
-	}
-	for range 30 {
-		o := p.bus.Object(filming, portalPath)
-		asked, done := context.WithTimeout(ctx, 2*time.Second)
-		kinds, err1 := o.GetProperty(asked, filmAPI+"ScreenCast.AvailableSourceTypes")
-		cursors, err2 := o.GetProperty(asked, filmAPI+"ScreenCast.AvailableCursorModes")
-		done()
-		if err1 == nil && err2 == nil {
-			p.bus.SetProperty(portalPath, portalAPI+"ScreenCast", "AvailableSourceTypes", value[uint32](kinds))
-			p.bus.SetProperty(portalPath, portalAPI+"ScreenCast", "AvailableCursorModes", value[uint32](cursors))
-			return
-		}
-		time.Sleep(2 * time.Second)
+		p.bus.Emit(path, portalAPI+"Session.Closed", results{})
 	}
 }
 
@@ -454,8 +518,8 @@ func (p *portal) watchApps() {
 		}
 		p.mu.Lock()
 		var gone []dbus.ObjectPath
-		for session, app := range p.sessions {
-			if app == name {
+		for session, s := range p.sessions {
+			if s.app == name {
 				gone = append(gone, session)
 			}
 		}

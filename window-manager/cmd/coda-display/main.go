@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"image"
@@ -55,8 +54,9 @@ type display struct {
 	helpers helpers
 	shell   shell
 	films   int
-	saved   chan func() // a picture of the screen is saved, or not
-	greeter bool        // nobody is logged in: there is the login screen only
+	saved   chan func() // a picture of the screen is saved, or not; a screen is shared
+	shares  map[uint32]*sharing
+	greeter bool // nobody is logged in: there is the login screen only
 
 	desk      *apps.Desk
 	logic     *logic
@@ -186,16 +186,11 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	}
 	d.applyInput()
 	defer d.runMethod(nil)
-	ctx, end := context.WithCancel(context.Background())
-	defer end()
 	d.logic = newLogic()
 	defer d.logic.stop()
 	if login {
 		d.lock()
 	} else {
-		if !alone {
-			go d.helpers.keep(ctx, "sharing the screen", portalProgram)
-		}
 		d.logic.start(d.desk)
 		if shell != "" {
 			d.shell.command = strings.Fields(shell)

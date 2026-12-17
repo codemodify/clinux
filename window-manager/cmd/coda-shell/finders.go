@@ -150,42 +150,4 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
 }
 
-// pick answers the screen sharing program at once, nobody asked: an app may see the
-// screen, as it may on paper. Of what it can be shown, it gets the screen with the
-// pointer, or where it only wants a window, the window in use.
-func (s *shell) pick(lines []string) string {
-	if len(lines) == 0 {
-		return ""
-	}
-	var window string
-	for _, w := range s.state.Windows {
-		if w.Active {
-			window = w.Title
-		}
-	}
-	screens, windows := 0, 0
-	for _, l := range lines {
-		kind, rest, _ := strings.Cut(l, ": ")
-		switch {
-		case strings.EqualFold(kind, "monitor"):
-			if rest == s.screen().Name {
-				return l
-			}
-			screens++
-		case strings.EqualFold(kind, "window"):
-			windows++
-		}
-	}
-	for _, l := range lines {
-		kind, rest, _ := strings.Cut(l, ": ")
-		if screens > 0 && strings.EqualFold(kind, "monitor") {
-			return l
-		}
-		if screens == 0 && window != "" && strings.EqualFold(kind, "window") && rest == window {
-			return l
-		}
-	}
-	return lines[0]
-}
-
 var _ widget.Component = (*rows)(nil)

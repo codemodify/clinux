@@ -31,9 +31,21 @@ type Canvas interface {
 // filmed is what a film is of: a screen or a window.
 type filmed struct {
 	output *wire.Object
+	screen string // a screen by its name, for a stream
 	window *Window
 	gone   bool
 }
+
+// Stream takes the pictures of a film that no program asks for one by one: a PipeWire
+// source, which apps read when they share the screen.
+type Stream interface {
+	Wants() bool                     // a picture would be read now
+	Put(pix []byte, stride int) bool // a picture, red first, 4 bytes a pixel
+	Resize(width, height int) error
+}
+
+// Streamed is a film made for a stream.
+type Streamed struct{ f *film }
 
 // film is one that is being made: ext_image_copy_capture_session_v1.
 type film struct {
@@ -47,6 +59,9 @@ type film struct {
 	frame   *frame
 	last    int64 // when the last picture was made
 	ended   bool
+	stream  Stream
+	over    func() // the stream is told that what it shows is gone
+	wanted  bool
 }
 
 // Programs get no more pictures than this, in millionths of a second from one to the next.
@@ -194,11 +209,50 @@ func (f *film) view() (*Screen, bool) {
 		return v, !v.area.Empty()
 	}
 	for _, s := range f.desk.screens {
-		if slices.Contains(s.outputs, f.of.output) {
+		if f.of.screen != "" && s.Name == f.of.screen || f.of.output != nil && slices.Contains(s.outputs, f.of.output) {
 			return s.upright(), true
 		}
 	}
 	return nil, false
+}
+
+// StreamSize is the size of the pictures of a window, or of a screen by its name.
+func (d *Desk) StreamSize(window uint32, screen string) (image.Point, bool) {
+	f := &film{desk: d, of: d.filmedFor(window, screen)}
+	v, ok := f.view()
+	if !ok {
+		return image.Point{}, false
+	}
+	return v.Pixels, true
+}
+
+func (d *Desk) filmedFor(window uint32, screen string) *filmed {
+	if window != 0 {
+		w := d.window(window)
+		return &filmed{window: w, gone: w == nil}
+	}
+	return &filmed{screen: screen}
+}
+
+// StreamFilm films a window, or a screen by its name, for a stream. over is called once
+// what is filmed is gone.
+func (d *Desk) StreamFilm(window uint32, screen string, pointer bool, s Stream, over func()) *Streamed {
+	f := &film{desk: d, of: d.filmedFor(window, screen), pointer: pointer, stream: s, over: over}
+	d.films = append(d.films, f)
+	f.look()
+	return &Streamed{f}
+}
+
+// Stop ends the film.
+func (s *Streamed) Stop() {
+	f := s.f
+	d := f.desk
+	d.films = slices.DeleteFunc(d.films, func(o *film) bool { return o == f })
+	if f.canvas != nil {
+		f.canvas.Close()
+		f.canvas = nil
+	}
+	f.ended = true
 }
 
 // look tells the program the size of the pictures, or that there will be no more.
@@ -209,6 +263,12 @@ func (f *film) look() (*Screen, bool) {
 	}
 	if !ok {
 		f.ended = true
+		if f.stream != nil {
+			if f.over != nil {
+				f.over()
+			}
+			return nil, false
+		}
 		if f.frame != nil && f.frame.asked && !f.frame.done {
 			f.frame.fail(protocols.ExtImageCopyCaptureFrameV1FailureReasonStopped)
 		}
@@ -221,6 +281,12 @@ func (f *film) look() (*Screen, bool) {
 		if f.canvas != nil {
 			f.canvas.Close()
 			f.canvas = nil
+		}
+		if f.stream != nil {
+			if err := f.stream.Resize(f.size.X, f.size.Y); err != nil {
+				log.Printf("film %s: %v", v.Name, err)
+			}
+			return v, true
 		}
 		f.object.Send("buffer_size", uint32(f.size.X), uint32(f.size.Y))
 		// The display's own order first: those pictures need no swap.
@@ -311,6 +377,14 @@ func (d *Desk) Film(micros int64) (wait time.Duration) {
 	d.listWindows()
 	for _, f := range slices.Clone(d.films) {
 		v, ok := f.look()
+		if f.stream != nil {
+			if ok {
+				if next := f.share(v, micros); wait == 0 || next < wait {
+					wait = next
+				}
+			}
+			continue
+		}
 		s := f.frame
 		if !ok || s == nil || !s.asked || s.done || len(f.damage) == 0 || d.lock != nil && f.of.window != nil {
 			continue
@@ -347,6 +421,39 @@ func (d *Desk) Film(micros int64) (wait time.Duration) {
 		s.done, f.last, f.damage = true, micros, f.damage[:0]
 	}
 	return wait
+}
+
+// streamWait is how often a stream is looked at while nothing has changed: its reader may
+// have begun to want pictures.
+const streamWait = 50 * time.Millisecond
+
+// share gives the stream a picture where something has changed and one is wanted. It
+// returns when to look again.
+func (f *film) share(v *Screen, micros int64) time.Duration {
+	if !f.stream.Wants() {
+		f.wanted = false
+		return streamWait
+	}
+	if !f.wanted {
+		f.wanted = true
+		f.damage = append(f.damage[:0], image.Rectangle{Max: f.size})
+	}
+	if len(f.damage) == 0 || f.desk.lock != nil && f.of.window != nil {
+		return streamWait
+	}
+	if next := time.Duration(f.last+filmPace-micros) * time.Microsecond; f.last != 0 && next > 0 && next <= filmPace*time.Microsecond {
+		return next
+	}
+	img, err := f.paint(v)
+	if err != nil {
+		log.Printf("film %s: %v", v.Name, err)
+		return streamWait
+	}
+	if !f.stream.Put(img.Pix, img.RowStride()) {
+		return filmPace * time.Microsecond // no buffer is free yet
+	}
+	f.last, f.damage = micros, f.damage[:0]
+	return streamWait
 }
 
 func (f *film) paint(v *Screen) (*paint2d.Image, error) {

@@ -54,6 +54,7 @@ type shell struct {
 
 	copied []string // the newest first
 	saved  []func(talk.Saved)
+	shares map[uint32]func(talk.Shared) // screens shared for apps, by the ID the display knows
 }
 
 func newShell(app *ui.Application, send func(talk.Order)) *shell {
@@ -167,6 +168,11 @@ func (s *shell) hear(n talk.News) {
 		f := s.saved[0]
 		s.saved = s.saved[1:]
 		f(*n.Picture)
+	}
+	if n.Shared != nil {
+		if f := s.shares[n.Shared.ID]; f != nil {
+			f(*n.Shared)
+		}
 	}
 	if n.Do != "" {
 		s.do(n.Do)
