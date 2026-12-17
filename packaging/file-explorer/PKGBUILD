@@ -24,5 +24,10 @@ package() {
   install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/file-explorer"
   install -Dm644 -t "$pkgdir/usr/share/applications" "$from/packaging/net.codemodify.FileExplorer.desktop"
   install -Dm644 -t "$pkgdir/usr/share/dbus-1/services" "$from/packaging/org.freedesktop.FileManager1.service"
+  local icon size
+  for icon in "$from"/packaging/icons/net.codemodify.FileExplorer-*.png; do
+    size="${icon##*-}" size="${size%.png}"
+    install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/net.codemodify.FileExplorer.png"
+  done
   install -Dm644 "$from/license" "$pkgdir/usr/share/licenses/file-explorer/license"
 }

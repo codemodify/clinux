@@ -46,7 +46,7 @@ done | sort | tail -1)"
 export COMMANDER_VERSION
 
 # File Explorer is worked on elsewhere too: this commit was tested on this desktop.
-file_explorer=b41c175
+file_explorer=645735c
 export FILE_EXPLORER_SOURCE="$work/src/github.com/codemodify/file-explorer"
 mkdir -p "$FILE_EXPLORER_SOURCE"
 git -C "$apps/file-explorer" archive "$file_explorer" | tar -x -C "$FILE_EXPLORER_SOURCE"
