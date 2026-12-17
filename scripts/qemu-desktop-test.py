@@ -232,7 +232,11 @@ class Desktop(base.Settings):
         self.guest("chmod 755 /tmp/screen-watch")
         assert not self.run("pacman -Q xdg-desktop-portal-wlr")[0] == 0, "the wlr part is installed"
         screen = self.state()["Screens"][0]
-        got = self.user("/tmp/screen-watch 1 2").split()
+        try:
+            got = self.user("/tmp/screen-watch 1 2").split()
+        except AssertionError:
+            print(self.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|portal|coda-shell|coda-display|film' | tail -80")[1].decode(errors="replace"), flush=True)
+            raise
         print(f"desktop-test: the screen shared: {' '.join(got)}", flush=True)
         assert got[got.index("size") + 1] == f"{screen['Area']['W']}x{screen['Area']['H']}", f"not the screen's size: {got}"
         assert int(got[got.index("frames") + 1]) >= 10
