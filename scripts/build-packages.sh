@@ -45,6 +45,15 @@ COMMANDER_VERSION="$(for name in "${!commander[@]}"; do
 done | sort | tail -1)"
 export COMMANDER_VERSION
 
+# File Explorer is worked on elsewhere too: this commit was tested on this desktop.
+file_explorer=b41c175
+export FILE_EXPLORER_SOURCE="$work/src/github.com/codemodify/file-explorer"
+mkdir -p "$FILE_EXPLORER_SOURCE"
+git -C "$apps/file-explorer" archive "$file_explorer" | tar -x -C "$FILE_EXPLORER_SOURCE"
+python3 "$framework/tools/app-workspace.py" "$FILE_EXPLORER_SOURCE" >/dev/null
+FILE_EXPLORER_VERSION="$(git -C "$apps/file-explorer" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "$file_explorer")"
+export FILE_EXPLORER_VERSION
+
 # The other apps of the goframework suite, the default apps, are worked on elsewhere too.
 # Each is built from its commit by its own build-all.sh, and packed from its App Katalog
 # manifest (packaging/suite). The office apps build with office-shared beside them.
@@ -62,7 +71,7 @@ for name in "${!suite[@]}" "${!libraries[@]}"; do
   git -C "$apps/$name" archive "${suite[$name]:-${libraries[$name]}}" | tar -x -C "$SUITE_SOURCE/$name"
 done
 
-for name in codalinux-desktop codalinux-installer commander; do
+for name in codalinux-desktop codalinux-installer commander file-explorer; do
   mkdir "$work/$name"
   cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
   (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \

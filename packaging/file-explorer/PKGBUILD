@@ -1,0 +1,28 @@
+# File Explorer: browse, open, copy, move, rename and trash files, in tabs. It also opens
+# the folders other programs hand over (inode/directory) and is the session's
+# org.freedesktop.FileManager1, started by the bus ("Show in folder").
+# Run by scripts/build-packages.sh, which puts the committed sources in FILE_EXPLORER_SOURCE.
+pkgname=file-explorer
+pkgver=${FILE_EXPLORER_VERSION:?}
+pkgrel=1
+pkgdesc="File Explorer: browse, open, copy, move, rename and trash files, in tabs"
+arch=(x86_64)
+url=https://github.com/codemodify/file-explorer
+license=(custom)
+options=(!debug)
+depends=(glibc mesa xdg-utils)
+makedepends=(go)
+
+build() {
+  export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
+  cd "$FILE_EXPLORER_SOURCE"
+  go build -ldflags="-s -w -X main.Version=$pkgver" -o "$srcdir/file-explorer" .
+}
+
+package() {
+  local from="$FILE_EXPLORER_SOURCE"
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/file-explorer"
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$from/packaging/net.codemodify.FileExplorer.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/dbus-1/services" "$from/packaging/org.freedesktop.FileManager1.service"
+  install -Dm644 "$from/license" "$pkgdir/usr/share/licenses/file-explorer/license"
+}

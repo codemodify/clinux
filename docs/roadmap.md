@@ -130,7 +130,7 @@ the PulseAudio way (browsers) need; nothing of ours uses them.
 
 The owner decided (2026-12-16): firmware for every vendor (linux-firmware, as now);
 printing always installed (CUPS, started by the first print, as now); the Chinese,
-Japanese and Korean letters kept (noto-fonts-cjk, added). "Show in folder"
+Japanese and Korean letters kept (adobe-source-han-sans-otc-fonts, as now). "Show in folder"
 (org.freedesktop.FileManager1) is not commander's: a separate app, File Explorer
 (`file-explorer`, repository codemodify/file-explorer, GUI only, D-Bus activated), will
 implement it; CodaLinux ships it once it lands.

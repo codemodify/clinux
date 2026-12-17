@@ -146,7 +146,7 @@ class Desktop(base.Settings):
         assert self.user("systemctl --user --failed --plain --no-legend") == ""
         self.same("systemctl --failed --plain --no-legend", "")
         self.same("systemctl is-active getty@tty1", "active")
-        assert "baseline-" not in self.user("gio mount -l"), "the file manager offers the system's own partitions"
+        assert self.guest("pacman -Qq thunar tumbler gvfs 2>/dev/null; true") == b"", "a GTK file manager is installed"
         self.until("sound", lambda: self.state()["Machine"]["Sound"])
         assert self.state()["Machine"]["Net"] == "wired"
 
@@ -205,6 +205,19 @@ class Desktop(base.Settings):
         self.until("closing a window", lambda: not self.window("commander"))
         self.key("meta_l", "1")
         self.until("going back", lambda: self.state()["Space"] == 1)
+
+        self.step("folders and \"Show in folder\" open in File Explorer")
+        explorer = lambda: next((w for w in self.state()["Windows"] or [] if "FileExplorer" in w["App"]), None)
+        default = self.user("XDG_CURRENT_DESKTOP=CodaLinux xdg-mime query default inode/directory").strip()
+        assert default == "net.codemodify.FileExplorer.desktop", f"folders open in {default!r}"
+        # As a browser does for a download: the bus starts File Explorer.
+        self.user(f"busctl --user call -- org.freedesktop.FileManager1 /org/freedesktop/FileManager1 "
+                  f"org.freedesktop.FileManager1 ShowItems ass 1 file:///home/{base.USER}/typed ''")
+        self.until("File Explorer", explorer, 30)
+        time.sleep(2)
+        self.screen("show-in-folder")
+        self.user("pkill -x file-explorer")
+        self.until("File Explorer closed", lambda: not explorer())
 
         self.step("arranging: tiled, the overview, tabs")
         self.key("meta_l", "t")

@@ -29,16 +29,14 @@ depends=(
   brightnessctl
   # Programs the desktop opens
   system-config commander
-  # Opens the folders other programs hand over, which commander does not take yet
-  thunar tumbler gvfs
+  # Opens the folders other programs hand over, and their "Show in folder"
+  file-explorer
   # Sound for programs that use the older interfaces
   pipewire-alsa pipewire-jack rtkit
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
   adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
-  # Chinese, Japanese and Korean letters show; typing stays English
-  noto-fonts-cjk
 )
 
 build() {
@@ -59,10 +57,15 @@ package() {
   install -Dm644 -t "$share/codalinux" "$here/look.json" "$here/portal.conf"
   install -Dm644 -t "$share/applications" "$here/coda-settings.desktop"
   # The default apps open the file types they say they open (packaging/suite).
-  if [[ -n "${SUITE_SOURCE:-}" ]]; then
-    python3 -I "$from/packaging/suite/manifest.py" defaults "$SUITE_SOURCE"/* \
-      >"$share/applications/codalinux-mimeapps.list"
-  fi
+  # Folders open in File Explorer.
+  {
+    if [[ -n "${SUITE_SOURCE:-}" ]]; then
+      python3 -I "$from/packaging/suite/manifest.py" defaults "$SUITE_SOURCE"/*
+    else
+      echo '[Default Applications]'
+    fi
+    echo 'inode/directory=net.codemodify.FileExplorer.desktop'
+  } >"$share/applications/codalinux-mimeapps.list"
 
   # The login screen, started by graphical.target, and the lock screen.
   install -Dm644 -t "$lib/systemd/system" "$here/codalinux-login.service"
