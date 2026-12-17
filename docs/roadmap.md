@@ -117,14 +117,15 @@ B10. A check that nothing in CodaLinux brings GTK or Qt, then a sweep for what i
     over or no longer agrees: files, settings, services, code and documents that name
     what is gone.
 
-*Where it stands (2026-12-16):* B1 to B7, B9 and B10 are done and committed locally; the
+*Where it stands (2026-12-16):* B1 to B10 are done and committed locally; the
 release test in virtual machines is to show them together. B7: coda-shell is the portal;
 sharing the screen still goes through the wlr part, which films for it, and that part
 brings xdg-desktop-portal along, installed but never started; a filming part of our own
-(PipeWire in Go, goframework R876, after v0.0.7) would let both go. B8 waits for commander: opening a given folder is
-planned for its first round after goframework v0.0.7 (commander/handover.md), and
-org.freedesktop.FileManager1 is put to the owner by the apps' session; Thunar, tumbler
-and gvfs stay until then, and they are the only GTK in CodaLinux. B9: libpulse and dconf
+(PipeWire in Go, goframework R876, after v0.0.7) would let both go. B8 is done another way (2026-12-17): File
+Explorer (codemodify/file-explorer), a suite app of its own, opens the folders other
+programs hand over and answers "Show in folder" (org.freedesktop.FileManager1); Thunar,
+tumbler and gvfs are gone, and with them the last GTK in CodaLinux. Commander stays the
+two-pane file manager. B9: libpulse and dconf
 are still installed, as Arch's pipewire-pulse needs them, which programs that play sound
 the PulseAudio way (browsers) need; nothing of ours uses them.
 
