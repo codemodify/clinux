@@ -67,12 +67,13 @@ func setUp() error {
 	for _, app := range strings.Fields(setting("APPS")) {
 		steps = append(steps, []string{"install", app, "--defaults"})
 	}
-	// One run for all: App Katalog's daemon starts on demand and lives as long as the
-	// run, which ends when it is stopped.
+	// One run for all: App Katalog's daemon starts on demand and keeps the run going
+	// until it ends. "daemon stop" stops only its service, so the run ends it itself.
 	script := `set -e; ak=/usr/bin/appkatalog
 registered() { "$ak" registry list 2>/dev/null | grep -qF "$1"; }
 installed() { "$ak" list 2>/dev/null | grep -qF "$1"; }
-trap '"$ak" daemon stop >/dev/null 2>&1 || true' EXIT
+stop() { for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = appkatalogd ] && kill "${p#/proc/}" 2>/dev/null; done; return 0; }
+trap stop EXIT
 `
 	for _, s := range steps {
 		line := `"$ak" ` + quote(s...)
