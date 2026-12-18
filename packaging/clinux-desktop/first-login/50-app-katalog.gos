@@ -7,7 +7,7 @@
 //
 // The settings below can be changed for tests in the environment:
 // CLINUX_APPKATALOG_PACKAGE (the package's address, file:// too), _KEY (the key that
-// signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publisher and key) and _APPS.
+// signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publishers and keys, in pairs) and _APPS.
 
 func main() {
 	if err := setUp(); err != nil {
@@ -18,15 +18,18 @@ func main() {
 
 const sandbox = "apps"
 
-// The publication to follow. Which one ships is the owner's choice (2026-12-18):
-// today only appkatalog.net's is published; codemodify.net's comes with the suite.
+// App Katalog itself is appkatalog.net's; the registry it follows is codemodify.net's,
+// whose apps are the suite (the owner, 2026-12-17). Both publishers are trusted.
 var settings = map[string]string{
 	"PACKAGE":      "https://appkatalog.net/appkatalog-linux-amd64.pkg.tar.zst",
 	"KEY":          "49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
-	"REGISTRY":     "https://appkatalog.net/registry/",
-	"REGISTRY_KEY": "5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU",
-	"TRUST":        "appkatalog.net 49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
-	"APPS":         "codemodify.net/file-explorer",
+	"REGISTRY":     "https://codemodify.net/appkatalog/registry/",
+	"REGISTRY_KEY": "2db7856382dbc38f:ed25519:K-ZrToyISRrPfX_SDIuANa9IORD_mpguqr2T0kVRzFE",
+	"TRUST": "codemodify.net cb99376a049cca13:ed25519:0-92HsDmOIMe6sc-VjMZtEx9yvghauKGKkE4FFIZkFQ " +
+		"appkatalog.net 49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
+	// The apps the desktop starts by role come here once they are published:
+	// codemodify.net/file-explorer is not yet, and comes with the system until then.
+	"APPS": "",
 }
 
 func setting(name string) string {
@@ -56,8 +59,10 @@ func setUp() error {
 	if r := setting("REGISTRY"); r != "" {
 		steps = append(steps, []string{"registry", "add", r, "--key", setting("REGISTRY_KEY")})
 	}
-	if t := strings.Fields(setting("TRUST")); len(t) == 2 {
-		steps = append(steps, []string{"trust", "accept", t[0], t[1]})
+	// Publishers and their keys, in pairs.
+	trust := strings.Fields(setting("TRUST"))
+	for i := 0; i+1 < len(trust); i += 2 {
+		steps = append(steps, []string{"trust", "accept", trust[i], trust[i+1]})
 	}
 	for _, app := range strings.Fields(setting("APPS")) {
 		steps = append(steps, []string{"install", app, "--defaults"})

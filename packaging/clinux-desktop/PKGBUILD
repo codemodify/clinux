@@ -59,6 +59,8 @@ package() {
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/clinux/default.png"
   install -Dm644 -t "$share/clinux" "$here/look.json"
   install -Dm644 -t "$share/system-update/hardware.d" "$here"/hardware.d/*.rules
+  # Each person's App Katalog, in the sandbox "apps", made at their first login
+  install -Dm755 "$here/first-login/50-app-katalog.gos" "$lib/system-installer/first-login.d/50-app-katalog"
   install -Dm644 -t "$share/applications" "$here/clinux-settings.desktop"
   install -Dm644 -t "$lib/environment.d" "$here/50-clinux.conf"
   # The default apps open the file types they say they open (packaging/suite).
