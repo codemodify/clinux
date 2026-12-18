@@ -8,7 +8,8 @@ look="${XDG_CONFIG_HOME:-$HOME/.config}/goframework-desktop-ui/look.json"
 # /usr/lib/environment.d/50-clinux.conf, as ~/.config/environment.d changes them.
 roles=$(/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator 2>/dev/null)
 while IFS= read -r line; do
-  case $line in CLINUX_*=*) export "$line" ;; esac
+  # The generator writes a value with spaces in double quotes, with $ ` " \ escaped.
+  case $line in CLINUX_*=*) eval "export $line" ;; esac
 done <<ROLES
 $roles
 ROLES
