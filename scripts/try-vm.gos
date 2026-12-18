@@ -243,7 +243,7 @@ func run(args []string) error {
 			filepath.Join(root, "scripts/build-packages.gos")); err != nil {
 			return err
 		}
-		if err := command(blinux, nil, filepath.Join(blinux, "scripts/build-packages.sh")); err != nil {
+		if err := command(blinux, nil, filepath.Join(filepath.Dir(root), "alinux/scripts/gos.sh"), filepath.Join(blinux, "scripts/build-packages.gos")); err != nil {
 			return err
 		}
 		files, archive := filepath.Join(out, "files"), filepath.Join(out, "files.tar")

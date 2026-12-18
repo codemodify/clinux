@@ -4,7 +4,7 @@
 // to the layers'.
 //
 //	scripts/gos.sh scripts/build-packages.gos [VERSION]
-//	../blinux/scripts/build-iso.sh --distro distro.json --packages build/packages
+//	../alinux/scripts/gos.sh ../blinux/scripts/build-iso.gos --distro distro.json --packages build/packages
 //
 // Runs as an ordinary user on an up-to-date Arch system. Output: build/packages, or
 // CLINUX_PACKAGES.

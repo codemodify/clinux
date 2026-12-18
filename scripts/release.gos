@@ -175,7 +175,8 @@ func release(args []string) error {
 		}
 	}
 
-	key, err := output(filepath.Join(blinux, "scripts/build-packages.sh"), "--print-key")
+	gos := filepath.Join(alinux, "scripts/gos.sh")
+	key, err := output(gos, filepath.Join(blinux, "scripts/build-packages.gos"), "--print-key")
 	if err != nil {
 		return err
 	}
@@ -199,7 +200,7 @@ func release(args []string) error {
 	if err := run(nil, filepath.Join(root, "scripts/gos.sh"), filepath.Join(root, "scripts/build-packages.gos"), version); err != nil {
 		return err
 	}
-	if err := run(nil, filepath.Join(blinux, "scripts/build-iso.sh"), "--version", version,
+	if err := run(nil, gos, filepath.Join(blinux, "scripts/build-iso.gos"), "--version", version,
 		"--distro", filepath.Join(out, "distro.json"), "--packages", filepath.Join(root, "build/packages")); err != nil {
 		return err
 	}
