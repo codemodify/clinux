@@ -1,0 +1,224 @@
+#!/usr/bin/env gos
+
+// Sets up App Katalog for this person, once, at their first login (run by
+// system-first-login): a sandbox named "apps", App Katalog in it with its registry,
+// and the apps the desktop starts by role. App Katalog keeps them up to date from then
+// on. Run again after a failure, it finishes what is missing.
+//
+// The settings below can be changed for tests in the environment:
+// CLINUX_APPKATALOG_PACKAGE (the package's address, file:// too), _KEY (the key that
+// signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publisher and key) and _APPS.
+
+func main() {
+	if err := setUp(); err != nil {
+		fmt.Fprintln(os.Stderr, "app-katalog:", err)
+		os.Exit(1)
+	}
+}
+
+const (
+	sandbox = "apps"
+	bin     = ".appkatalog/bin"
+)
+
+// The publication to follow. Which one ships is the owner's choice (2026-12-18):
+// today only appkatalog.net's is published; codemodify.net's comes with the suite.
+var settings = map[string]string{
+	"PACKAGE":      "https://appkatalog.net/appkatalog-linux-amd64.pkg.tar.zst",
+	"KEY":          "49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
+	"REGISTRY":     "https://appkatalog.net/registry/",
+	"REGISTRY_KEY": "5f30ab544685222d:ed25519:3xSe5TY8qB8TtKwHQ2f-EjNQs0-RRreECu7cXSY_RTU",
+	"TRUST":        "appkatalog.net 49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
+	"APPS":         "codemodify.net/file-explorer",
+}
+
+func setting(name string) string {
+	if v, ok := os.LookupEnv("CLINUX_APPKATALOG_" + name); ok {
+		return v
+	}
+	return settings[name]
+}
+
+func setUp() error {
+	have, err := sandboxes()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(have, sandbox) {
+		// Its access is the default one: the person changes it in Settings.
+		if err = run("system-sandbox", "--yes", "new", sandbox); err != nil {
+			return err
+		}
+	}
+	if !inSandbox("test", "-x", bin+"/appkatalog") {
+		if err = installAppKatalog(); err != nil {
+			return err
+		}
+	}
+	steps := [][]string{{"setup", "--no-service", "--no-path"}}
+	if r := setting("REGISTRY"); r != "" {
+		steps = append(steps, []string{"registry", "add", r, "--key", setting("REGISTRY_KEY")})
+	}
+	if t := strings.Fields(setting("TRUST")); len(t) == 2 {
+		steps = append(steps, []string{"trust", "accept", t[0], t[1]})
+	}
+	for _, app := range strings.Fields(setting("APPS")) {
+		steps = append(steps, []string{"install", app, "--defaults"})
+	}
+	// One run for all: App Katalog's daemon starts on demand and lives as long as the
+	// run, which ends when it is stopped.
+	script := `set -e; ak=$HOME/` + bin + `/appkatalog
+registered() { "$ak" registry list 2>/dev/null | grep -qF "$1"; }
+installed() { "$ak" list 2>/dev/null | grep -qF "$1"; }
+trap '"$ak" daemon stop >/dev/null 2>&1 || true' EXIT
+`
+	for _, s := range steps {
+		line := `"$ak" ` + quote(s...)
+		switch s[0] {
+		case "registry":
+			line = "registered " + quote(s[2]) + " || " + line
+		case "install":
+			line = "installed " + quote(s[1]) + " || " + line
+		case "trust":
+			line += " >/dev/null 2>&1 || true"
+		}
+		script += line + "\n"
+	}
+	return run("system-sandbox", "run", sandbox, "/bin/sh", "-c", script)
+}
+
+// installAppKatalog downloads App Katalog's package, checks it against the key, and
+// puts its programs in the sandbox's ~/.appkatalog/bin. App Katalog updates itself there.
+func installAppKatalog() error {
+	work, err := os.MkdirTemp("", "app-katalog-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	url := setting("PACKAGE")
+	name := path.Base(url)
+	file := filepath.Join(work, name)
+	for _, suffix := range []string{"", ".sha256", ".ed25519"} {
+		if err = download(url+suffix, file+suffix); err != nil {
+			return err
+		}
+	}
+	if err = verify(file, name, setting("KEY")); err != nil {
+		return err
+	}
+	unpacked := filepath.Join(work, "unpacked")
+	if err = os.Mkdir(unpacked, 0o700); err != nil {
+		return err
+	}
+	if err = run("tar", "--zstd", "-xf", file, "-C", unpacked, "usr/bin"); err != nil {
+		return err
+	}
+	return run("system-sandbox", "import", sandbox, filepath.Join(unpacked, "usr/bin"), bin)
+}
+
+// verify checks a download as App Katalog's own installer does: its SHA-256, and the
+// publisher's Ed25519 signature over "appkatalog/download/v1", then the record
+// {"name","sha256","size"}.
+func verify(file, name, key string) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	got := hex.EncodeToString(sum[:])
+	want, err := os.ReadFile(file + ".sha256")
+	if err != nil {
+		return err
+	}
+	if f := strings.Fields(string(want)); len(f) == 0 || !strings.EqualFold(f[0], got) {
+		return fmt.Errorf("%s: its SHA-256 is %s, not the one published", name, got)
+	}
+	parts := strings.Split(key, ":")
+	if len(parts) != 3 || parts[1] != "ed25519" {
+		return fmt.Errorf("the key %q is not id:ed25519:key", key)
+	}
+	public, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[2], "="))
+	if err != nil || len(public) != ed25519.PublicKeySize {
+		return fmt.Errorf("the key %q is not an Ed25519 key", key)
+	}
+	text, err := os.ReadFile(file + ".ed25519")
+	if err != nil {
+		return err
+	}
+	signature, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(text)))
+	if err != nil {
+		return fmt.Errorf("%s: its signature is not base64", name)
+	}
+	message := fmt.Sprintf("appkatalog/download/v1\n{\"name\":%q,\"sha256\":%q,\"size\":%d}", name, got, len(data))
+	if !ed25519.Verify(public, []byte(message), signature) {
+		return fmt.Errorf("%s: its signature is not by the key %s: not installed", name, parts[0])
+	}
+	return nil
+}
+
+func download(url, file string) error {
+	if p, ok := strings.CutPrefix(url, "file://"); ok {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(file, data, 0o600)
+	}
+	if !strings.HasPrefix(url, "https://") {
+		return fmt.Errorf("%s: only https:// and file:// are fetched", url)
+	}
+	client := &http.Client{Timeout: 10 * time.Minute}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func sandboxes() ([]string, error) {
+	out, err := exec.Command("system-sandbox", "list").Output()
+	if err != nil {
+		return nil, fmt.Errorf("system-sandbox list: %w", err)
+	}
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			names = append(names, f[0])
+		}
+	}
+	return names, nil
+}
+
+func inSandbox(args ...string) bool {
+	return exec.Command("system-sandbox", append([]string{"run", sandbox, "/bin/sh", "-c", `cd && exec "$@"`, "sh"}, args...)...).Run() == nil
+}
+
+func run(name string, args ...string) error {
+	c := exec.Command(name, args...)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("%s %s: %w", name, args[0], err)
+	}
+	return nil
+}
+
+// quote makes words safe in a POSIX shell.
+func quote(words ...string) string {
+	q := make([]string, len(words))
+	for i, w := range words {
+		q[i] = "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
+	}
+	return strings.Join(q, " ")
+}
