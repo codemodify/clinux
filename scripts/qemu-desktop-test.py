@@ -95,9 +95,9 @@ class Desktop(base.Settings):
                     "journalctl -b --no-pager -n 60 -t clinux-session -t clinux-login -u clinux-login").decode(errors="replace"))
             time.sleep(0.5)
 
-    def user(self, script):
+    def user(self, script, timeout=90):
         """Run a command inside the person's desktop session."""
-        return self.guest(f"""pgrep -x -u {base.USER} clinux-shell >/dev/null || exit 9
+        return self.guest(timeout=timeout, script=f"""pgrep -x -u {base.USER} clinux-shell >/dev/null || exit 9
             r=/run/user/$(id -u {base.USER}); w=$(basename $(ls -d $r/wayland-? | head -1))
             exec runuser -u {base.USER} -- env HOME=/home/{base.USER} XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
             DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {shlex.quote(script)}""").decode()
@@ -459,6 +459,33 @@ class Desktop(base.Settings):
             found = self.user(f"XDG_CURRENT_DESKTOP=clinux xdg-mime query default {mime}").strip()
             assert found == entry, f"{mime} opens with {found!r}, not {entry}"
 
+    def app_katalog(self):
+        self.step("App Katalog is set up at the first login, and an app it installs is in the launcher")
+        home = f"/home/{base.USER}"
+        try:
+            # Its sandbox, App Katalog checked against its publisher's key, and the registry.
+            self.until("App Katalog's setup", lambda: "50-app-katalog" in self.run(
+                f"cat {home}/.local/state/system-installer/done")[1].decode(), 1500)
+        except AssertionError:
+            print(self.run("journalctl -b --no-pager -n 80 _SYSTEMD_USER_UNIT=system-first-login.service")[1].decode(errors="replace"))
+            raise
+        ak = "system-sandbox run apps /usr/bin/appkatalog"
+        assert "codemodify.net" in self.user(f"{ak} registry list; {ak} daemon stop >/dev/null 2>&1", 300), "no codemodify.net registry"
+        self.user(f"{ak} install codemodify.net/office-calculator --defaults; s=$?; {ak} daemon stop >/dev/null 2>&1; exit $s", 1200)
+        name = self.until("the calculator in the launcher", lambda: self.user(
+            f"ls {home}/.local/share/applications | grep -m1 '^system-sandbox[.]apps[.].*office-calculator'").strip(), 30)
+        entry = self.user(f"cat {home}/.local/share/applications/{name}")
+        command = next(line[5:] for line in entry.splitlines() if line.startswith("Exec="))
+        assert command.split()[1:4] == ["open", "apps", "--"], f"the calculator starts outside its sandbox: {command}"
+        command = " ".join(word for word in command.split() if not word.startswith("%"))
+        before = len(self.state()["Windows"] or [])
+        self.user(f"setsid -f {command} >/tmp/calculator.log 2>&1")
+        self.until("the calculator's window", lambda: len(self.state()["Windows"] or []) > before, 90)
+        time.sleep(2)
+        self.screen("app-katalog-calculator")
+        self.user("system-sandbox stop apps >/dev/null 2>&1 || true")
+        self.until("the calculator to close", lambda: len(self.state()["Windows"] or []) == before, 60)
+
     def no_crashes(self):
         assert self.run("coredumpctl list --no-legend --no-pager | grep .")[0], self.guest("coredumpctl list --no-pager").decode()
 
@@ -525,7 +552,7 @@ def main():
         test.vm.wait(420)
     try:
         secured = ["secured"] if args.secure_boot else []
-        steps = ["install", "check"] + secured + (["update", "check"] + secured if args.channel else []) + ["login", "painted", "session", "apps", "check", "logout"]
+        steps = ["install", "check"] + secured + (["update", "check"] + secured if args.channel else []) + ["login", "painted", "session", "apps", "app_katalog", "check", "logout"]
         for name in steps if args.only is None else args.only:
             getattr(test, name)()
         print("desktop-test: passed")
