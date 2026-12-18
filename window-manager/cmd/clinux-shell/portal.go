@@ -153,7 +153,7 @@ func (p *portal) later(path dbus.ObjectPath, stop func(), work func() (uint32, r
 var response = []dbus.SignalInfo{{Name: "Response", Args: []dbus.ArgInfo{{Name: "response", Type: "u"}, {Name: "results", Type: "a{sv}"}}}}
 
 // Settings: only whether the desktop is dark or light. It is kept where GTK keeps it,
-// which Baseline's system-config writes; the desktop's choice is the system's file.
+// which blinux's system-config writes; the desktop's choice is the system's file.
 
 const appearance = "org.freedesktop.appearance"
 

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/codemodify/baselinelinux/system-config/settings"
+	"github.com/codemodify/blinux/system-config/settings"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/layout"
 	"goframework.io/desktop-ui/widget"

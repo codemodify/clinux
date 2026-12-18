@@ -11,7 +11,7 @@
 
 Every program is installed but the browser UIs (-wui), which a desktop does not need.
 A program with a menu entry gets one; a terminal UI's opens in a terminal. Each app
-also gets a profile for Baseline's sandbox: it is part of the system, every user gets
+also gets a profile for blinux's sandbox: it is part of the system, every user gets
 it, and it runs in a sandbox of its own with the access its manifest declares.
 """
 import json
@@ -118,7 +118,7 @@ def install(folder, out):
             desktop = out / "usr/share/applications" / (c["name"] + ".desktop")
             desktop.parent.mkdir(parents=True, exist_ok=True)
             desktop.write_text(entry(m, c, name))
-    target = out / "usr/share/baseline/apps.d" / (name + ".json")
+    target = out / "usr/share/blinux/apps.d" / (name + ".json")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(profile(m), indent=2) + "\n")
     icon = folder / m["media"]["icon"]

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build clinux's own packages, which baselinelinux signs and adds to its own.
+# Build clinux's own packages, which blinux signs and adds to its own.
 #
 #   scripts/build-packages.sh [VERSION]
-#   ../baselinelinux/scripts/build-iso.sh --distro distro.json --packages build/packages
+#   ../blinux/scripts/build-iso.sh --distro distro.json --packages build/packages
 #
 # Runs as an ordinary user on an up-to-date Arch system. Output: build/packages, or
 # CLINUX_PACKAGES.
@@ -14,15 +14,15 @@ build="$root/build"
 packages="${CLINUX_PACKAGES:-$build/packages}"
 mkdir -p "$build/sources" "$packages"
 
-# The desktop builds against the local goframework and Baseline until they are published.
+# The desktop builds against the local goframework and blinux until they are published.
 framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
-baseline="$(realpath "${BASELINE:-$root/../baselinelinux}")"
-rm -f "$root/settings/go.work" "$root/installer/go.work"  # they may name another copy of Baseline
+blinux="$(realpath "${BLINUX:-$root/../blinux}")"
+rm -f "$root/settings/go.work" "$root/installer/go.work"  # they may name another copy of blinux
 python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
 python3 "$framework/tools/app-workspace.py" "$root/installer" >/dev/null
 python3 "$framework/tools/app-workspace.py" "$root/window-manager" >/dev/null
-(cd "$root/settings" && go work use "$baseline/system-config")
-(cd "$root/installer" && go work use "$baseline/system-config" "$baseline/installer")
+(cd "$root/settings" && go work use "$blinux/system-config")
+(cd "$root/installer" && go work use "$blinux/system-config" "$blinux/installer")
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT

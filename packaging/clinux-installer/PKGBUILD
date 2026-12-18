@@ -21,7 +21,7 @@ depends=(
   # Letters
   ttf-dejavu ttf-liberation
   # What the installer runs
-  baseline-installer
+  system-installer
 )
 
 build() {

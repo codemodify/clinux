@@ -9,7 +9,7 @@ import (
 // The programs the desktop starts by their role, not by name: the session's variable of
 // that name holds the command (/usr/lib/environment.d/50-clinux.conf, and
 // ~/.config/environment.d to change it). An app that comes from App Katalog lives in a
-// sandbox, so the command may be `baseline-sandbox open apps -- file-explorer`.
+// sandbox, so the command may be `system-sandbox open apps -- file-explorer`.
 const (
 	Terminal     = "$CLINUX_TERMINAL"
 	FileExplorer = "$CLINUX_FILE_EXPLORER"

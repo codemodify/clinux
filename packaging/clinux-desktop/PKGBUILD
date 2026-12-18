@@ -23,7 +23,7 @@ depends=(
   mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
   # Letters of every language, to show them (typing is in English for now)
   adobe-source-han-sans-otc-fonts
-  # Sound, Bluetooth, removable disks, battery and brightness: Baseline leaves them to
+  # Sound, Bluetooth, removable disks, battery and brightness: blinux leaves them to
   # a desktop
   pipewire pipewire-audio pipewire-pulse wireplumber bluez bluez-utils udisks2 upower
   brightnessctl
@@ -89,5 +89,5 @@ package() {
   ln -s ../cups.socket "$lib/systemd/system/sockets.target.wants/cups.socket"
 
   # An update whose desktop does not start is refused.
-  install -Dm755 "$here/50-clinux-desktop" "$lib/baseline/health.d/50-clinux-desktop"
+  install -Dm755 "$here/50-clinux-desktop" "$lib/blinux/health.d/50-clinux-desktop"
 }

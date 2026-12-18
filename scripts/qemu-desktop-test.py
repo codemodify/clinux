@@ -2,7 +2,7 @@
 """Install clinux in disposable QEMU, log in on its login screen and use the desktop.
 
 Keys are pressed on the virtual machine's keyboard, and what happened is read from
-the panel. Screenshots go to the output folder. BASELINE is the baselinelinux folder,
+the panel. Screenshots go to the output folder. BLINUX is the blinux folder,
 by default next to this repository.
 
   --card 3d       a graphics card with 3D, backed by the real one (virtio-vga-gl); the
@@ -32,8 +32,8 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-BASELINE = Path(os.environ.get("BASELINE", ROOT.parent / "baselinelinux"))
-spec = importlib.util.spec_from_file_location("baseline_settings_e2e", BASELINE / "scripts/qemu-settings-e2e.py")
+BLINUX = Path(os.environ.get("BLINUX", ROOT.parent / "blinux"))
+spec = importlib.util.spec_from_file_location("blinux_settings_e2e", BLINUX / "scripts/qemu-settings-e2e.py")
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
@@ -318,7 +318,7 @@ class Desktop(base.Settings):
         self.unlock("again")
 
     def install(self):
-        """The image's own installer window, with keys only, as Baseline's test does with
+        """The image's own installer window, with keys only, as blinux's test does with
         the one in text. Its log tells when it is done."""
         self.step("install with the installer window")
         log = "/tmp/clinux-install.log"
@@ -356,7 +356,7 @@ class Desktop(base.Settings):
         self.screen("erase")
         self.key("ret")  # the safe answer
         time.sleep(2)
-        assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
+        assert self.run("pgrep -x system-update")[0], "Enter alone erased the disk"
         self.installing(log)
 
     def install_one_page(self):
@@ -374,7 +374,7 @@ class Desktop(base.Settings):
         self.screen("erase")
         self.key("ret")  # the safe answer
         time.sleep(2)
-        assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
+        assert self.run("pgrep -x system-update")[0], "Enter alone erased the disk"
         self.installing("/tmp/clinux-install.log")
 
     def installing(self, log):
@@ -402,7 +402,7 @@ class Desktop(base.Settings):
 
     def secured(self):
         self.step("the firmware enforces Secure Boot, and the system it started is signed")
-        status = json.loads(self.guest("baseline-update secure-boot status --json"))
+        status = json.loads(self.guest("system-update secure-boot status --json"))
         assert status == {"keys": True, "setup_mode": False, "enforced": True, "signed": True}, status
 
     def update(self):
@@ -414,7 +414,7 @@ class Desktop(base.Settings):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", CHANNEL_PORT), serve)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            code, out, err = self.run("baseline-update --yes >/var/tmp/update.log 2>&1", 3600)
+            code, out, err = self.run("system-update --yes >/var/tmp/update.log 2>&1", 3600)
             if code:
                 raise AssertionError("the update failed: " + self.guest("tail -40 /var/tmp/update.log").decode(errors="replace"))
         finally:
@@ -444,10 +444,10 @@ class Desktop(base.Settings):
             self.screen("app-" + name)
             pid = self.guest(f"pgrep -n -x -u {base.USER} {program[:15]}").decode().split()[0]  # the kernel keeps 15 letters
             unit = self.guest(f"cat /proc/{pid}/cgroup").decode()
-            assert f"-{package}-" in unit and "baseline-sandbox-" in unit, f"{program} runs outside its sandbox: {unit}"
+            assert f"-{package}-" in unit and "system-sandbox-" in unit, f"{program} runs outside its sandbox: {unit}"
             seen = self.run(f"ls /proc/{pid}/root{home}/private-note")[0] == 0
             assert not seen, f"{program} sees the person's home"
-            self.user(f"baseline-sandbox stop {package} >/dev/null 2>&1 || pkill -x {program[:15]}")
+            self.user(f"system-sandbox stop {package} >/dev/null 2>&1 || pkill -x {program[:15]}")
             self.until(program + " to close", lambda: len(self.state()["Windows"] or []) == before)
         self.user(f"rm {home}/private-note")
         for mime, entry in (("image/png", "media-player-image.desktop"), ("audio/mpeg", "media-player-music.desktop"),
@@ -484,7 +484,7 @@ class Desktop(base.Settings):
 
     def check(self):
         self.step("the check that every update must pass")
-        self.guest("/usr/lib/baseline/health.d/50-clinux-desktop boot", 70)
+        self.guest("/usr/lib/system-update/health.d/50-clinux-desktop boot", 70)
 
 
 def main():

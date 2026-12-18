@@ -1,5 +1,5 @@
 #!/bin/sh
-# Baseline runs this on every new system before accepting it, see distro-format.md.
+# blinux runs this on every new system before accepting it, see distro-format.md.
 fail() { echo "$1"; exit 1; }
 
 # A lock screen that cannot check passwords would keep everybody out.

@@ -4,7 +4,7 @@ Approved by the owner on 2026-12-15: the phases go in this order, A to D. Inside
 phase the work goes on without stopping; the big choices are put to the owner as they
 come.
 
-Where it stands on that day: Baseline installs, updates and goes back safely, with
+Where it stands on that day: blinux installs, updates and goes back safely, with
 encrypted disks, hibernation, sandboxed apps and system-config, all proven in virtual
 machines. clinux has its own window manager, written from scratch (steps 1 to 8 of
 `window-manager.md`), painting with the graphics card, with its own panel, lock screen,
@@ -17,7 +17,7 @@ on a real machine, and nothing is pushed.
    fixed, and pictures no longer copied by the processor. If the fault is in
    xdg-desktop-portal-wlr, our own small portal in Go takes its place.
    *Where it stands (2026-12-15):* no freeze in Firefox over 3 minutes; the stop was
-   the sandbox, which kept apps from the portal (Baseline b915289). Firefox and Chromium
+   the sandbox, which kept apps from the portal (blinux b915289). Firefox and Chromium
    share from their sandboxes with no question asked. Pictures in the display's own
    colour order are copied without a swap (6c01a2c). Handing pictures over in the
    graphics card's memory waits on the framework: R855, and R854 for the blur, both
@@ -45,10 +45,10 @@ on a real machine, and nothing is pushed.
    one. Each runs confined (B7). App Katalog
    itself is not among them: its window needs the browser runtime (CEF), and its use is
    for installing more apps once there are published releases.
-4. A graphical installer on goframework, on the engine of Baseline's installer.
+4. A graphical installer on goframework, on the engine of blinux's installer.
    *Where it stands (2026-12-15):* done. The installer image shows `clinux-install` alone
-   on our display (`clinux-display -alone`); it asks Baseline's questions from the
-   package both installers share (Baseline 52f8f44), and Baseline's installer in text
+   on our display (`clinux-display -alone`); it asks blinux's questions from the
+   package both installers share (blinux 52f8f44), and blinux's installer in text
    takes over if the display cannot start. Tried in a virtual machine: installed an
    encrypted clinux, unlocked the disk at the next start, logged in to the desktop.
    The installer itself stays on the image, not on the machine.
@@ -64,15 +64,15 @@ on a real machine, and nothing is pushed.
    *Where it stands (2026-12-16):* done.
    `scripts/release.sh` makes a release: the update channel (a signed repository), the
    installer image whose machines follow it, and signed checksums. Machines take
-   updates from the channel and check every package against the key (Baseline
+   updates from the channel and check every package against the key (blinux
    122cea2). Secure Boot uses keys of each machine's own, enrolled at installation
-   with Microsoft's, and every system is a signed kernel image (Baseline 6a4e213). Where
-   the channel is published, and the release key that signs it (`BASELINE_SIGNING_HOME`),
+   with Microsoft's, and every system is a signed kernel image (blinux 6a4e213). Where
+   the channel is published, and the release key that signs it (`BLINUX_SIGNING_HOME`),
    are chosen at phase D (the owner, 2026-12-16); until then the development key signs.
 7. App confinement enforced in real launches, with permissions given at installation
    and shown in Settings.
-   *Where it stands (2026-12-15):* done. Baseline's sandbox now also confines apps
-   that are part of the system (Baseline fb5e61c): they run on the system's own files,
+   *Where it stands (2026-12-15):* done. blinux's sandbox now also confines apps
+   that are part of the system (blinux fb5e61c): they run on the system's own files,
    read-only, with a home of their own and only the access their profile gives; their
    menu entries take the place of the package's. Each default app gets such a profile
    from its App Katalog manifest (network, the person's folders, notifications; sound for
@@ -87,20 +87,20 @@ on a real machine, and nothing is pushed.
    before, installed with Secure Boot, updated from its channel to the new one, then
    used. It passed all three.
 
-## B+. A slim Baseline, and nothing borrowed in clinux
+## B+. A slim blinux, and nothing borrowed in clinux
 
-Asked by the owner on 2026-12-16. Baseline installs quickly and small, like an
+Asked by the owner on 2026-12-16. blinux installs quickly and small, like an
 advanced Arch Linux that anyone could put KDE on by hand. clinux ships nothing that
 brings GTK or Qt; goframework is its only toolkit. GLib and D-Bus are accepted where
 Arch's own base and systemd bring them, but our programs use neither library.
 
-Baseline:
+blinux:
 
 B1. The package list holds only a minimal robust system. Python, man pages, git, vim
     and tmux go. Sound, Bluetooth, removable disks, battery and brightness move to
     clinux. iwd stays for Wi-Fi. logrotate stays, with a rule for the plain log files
     under /var/log. Only English is built (no glibc-locales).
-B2. Baseline's own tests check the installed machine without Python on it.
+B2. blinux's own tests check the installed machine without Python on it.
 B3. No polkit: system-config decides itself who may change settings (the admin group,
     with the password checked through PAM).
 B4. The standard folders (Documents, Downloads and the rest) and the file that names
@@ -146,7 +146,7 @@ implement it; clinux ships it once it lands.
 9. The owner's Intel or AMD machine: the real graphics card with pictures shown
    directly, games, HDR and variable refresh, sleep and hibernation, battery,
    brightness, Wi-Fi, Bluetooth and sound.
-10. The owner's machine of every day: steps 3 and 4 of Baseline's order of work.
+10. The owner's machine of every day: steps 3 and 4 of blinux's order of work.
 
 ## D. Public release
 

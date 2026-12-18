@@ -1,5 +1,5 @@
-// clinux-install installs clinux, in a window. It asks what Baseline's installer needs
-// to know and runs it; the questions, their checks and the work are Baseline's own,
+// clinux-install installs clinux, in a window. It asks what blinux's installer needs
+// to know and runs it; the questions, their checks and the work are blinux's own,
 // shared with its terminal installer. The installer image runs it alone on clinux-display.
 package main
 
@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/codemodify/baselinelinux/installer/install"
+	"github.com/codemodify/blinux/installer/install"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
 	_ "goframework.io/desktop-ui-themes-desktop"

@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: >
-        Please add the output of `baseline-update status`. If the problem came with an
-        update, `baseline-update back` returns to the system before it.
+        Please add the output of `system-update status`. If the problem came with an
+        update, `system-update back` returns to the system before it.
   - type: textarea
     id: expected
     attributes:

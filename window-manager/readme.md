@@ -51,7 +51,7 @@ through its settings socket; fade and slide are on at first): new windows fade i
 workspaces slide or turn as the sides of a cube (sideways, or up and down with
 `"vertical": true`), and a dragged window wobbles. They are
 set in Settings, on the Look page, which keeps them with the other settings of the
-display (Baseline's system-config).
+display (blinux's system-config).
 `CLINUX_SLOW=10` shows them ten times slower. Scripts and add-ons work through
 `clinux-shell key NAME` (does what a shortcut does, as if it was pressed: `clinux-shell key
 Super+t`) and `clinux-shell watch` (the state as JSON, one line on each change); a program

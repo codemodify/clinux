@@ -12,8 +12,8 @@ A machine from `new` gets the easy login at once: the disk password is 1, and th
 account is "user" with the password 1. It is for trying only, never for real use.
 
 `change` lays the new files over /usr as a system extension, which survives restarts
-of the machine. The system below it stays as it was installed. BASELINE is the
-baselinelinux folder, by default next to this repository. With HIDDEN=1 the machine
+of the machine. The system below it stays as it was installed. BLINUX is the
+blinux folder, by default next to this repository. With HIDDEN=1 the machine
 starts without its window. Where this machine's QEMU has a 3D card (virtio-vga-gl, with
 virglrenderer) the machine gets one backed by the real card; GL=0 keeps the plain one.
 With SCREENS=2 it has sockets for two screens; the second is plugged in
@@ -35,12 +35,12 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-BASELINE = Path(os.environ.get("BASELINE", ROOT.parent / "baselinelinux"))
+BLINUX = Path(os.environ.get("BLINUX", ROOT.parent / "blinux"))
 OUT = ROOT / os.environ.get("TRY", "build/try")
-spec = importlib.util.spec_from_file_location("baseline_qemu", BASELINE / "scripts/qemu-test.py")
+spec = importlib.util.spec_from_file_location("blinux_qemu", BLINUX / "scripts/qemu-test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
-spec = importlib.util.spec_from_file_location("baseline_settings_e2e", BASELINE / "scripts/qemu-settings-e2e.py")
+spec = importlib.util.spec_from_file_location("blinux_settings_e2e", BLINUX / "scripts/qemu-settings-e2e.py")
 tests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tests)
 
@@ -171,12 +171,12 @@ def main():
     elif command == "change":
         packages = OUT / "packages"
         subprocess.run([ROOT / "scripts/build-packages.sh"], check=True, env=os.environ | {"CLINUX_PACKAGES": str(packages)})
-        subprocess.run([BASELINE / "scripts/build-packages.sh"], check=True)
+        subprocess.run([BLINUX / "scripts/build-packages.sh"], check=True)
         files, tar = OUT / "files", OUT / "files.tar"
         shutil.rmtree(files, ignore_errors=True)
         files.mkdir()
-        ours = ("baseline-sandbox-", "baseline-update-", "system-config-")
-        for package in [*packages.glob("*.pkg.tar.zst"), *(BASELINE / "build/repository").glob("*.pkg.tar.zst")]:
+        ours = ("system-sandbox-", "system-update-", "system-config-")
+        for package in [*packages.glob("*.pkg.tar.zst"), *(BLINUX / "build/repository").glob("*.pkg.tar.zst")]:
             if package.parent == packages or package.name.startswith(ours):
                 subprocess.run(["tar", "-xf", package, "-C", files, "usr"], check=True)
         subprocess.run(["tar", "-cf", tar, "--owner=0", "--group=0", "-C", files, "usr"], check=True)

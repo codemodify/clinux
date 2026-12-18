@@ -80,4 +80,4 @@ The following address defects or establish the requested safety contract; they a
 - Own and version Coda's custom binaries and build inputs, with a managed update path.
 - Enforce the selected app confinement policy in actual launches and permissions.
 
-Existing foundation choices remain the working baseline unless revisited: Arch, x86_64/UEFI, ext4 A/B, stock kernel tooling and systemd/systemd-boot. Placement of supporting services must satisfy the accepted non-graphical administration requirement; future graphical stack details are deferred.
+Existing foundation choices remain the working blinux unless revisited: Arch, x86_64/UEFI, ext4 A/B, stock kernel tooling and systemd/systemd-boot. Placement of supporting services must satisfy the accepted non-graphical administration requirement; future graphical stack details are deferred.

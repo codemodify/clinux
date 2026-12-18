@@ -1,7 +1,7 @@
 # clinux
 
 A desktop Linux distribution for Intel and AMD machines. It is built on
-[Baseline Linux](https://github.com/codemodify/baselinelinux), which brings the latest
+[blinux](https://github.com/codemodify/blinux), which brings the latest
 Arch, updates that are checked before they are used and can be taken back, sandboxed apps
 and one tool for every setting. clinux adds the desktop.
 
@@ -15,22 +15,22 @@ install it on a disk whose contents matter.
 | `distro.json` | What makes this clinux: its name, its packages, its disk sizes |
 | `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
-| `installer/` | The installer window. The installer image shows it alone on our own display; Baseline's installer does the work |
+| `installer/` | The installer window. The installer image shows it alone on our own display; blinux's installer does the work |
 | `packaging/` | The packages `clinux-desktop`, `clinux-installer` (on the installer image only) and `commander`, the file manager; `suite/` packs every other default app from its App Katalog manifest |
 | `branding/` | The wallpaper |
 | `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
 
-Installing, updating, sandboxes and the settings themselves are Baseline's. A setting that
+Installing, updating, sandboxes and the settings themselves are blinux's. A setting that
 is missing is added there, and then shows up in the settings window by itself.
 
 ## Build
 
-Baseline Linux must be in the folder next to this one, or named with `BASELINE`.
+blinux must be in the folder next to this one, or named with `BLINUX`.
 
 ```sh
 scripts/build-packages.sh                     # into build/packages
-cd ../baselinelinux
+cd ../blinux
 scripts/build-iso.sh --distro ../clinux/distro.json --packages ../clinux/build/packages
 ```
 
@@ -46,7 +46,7 @@ built from its own commit with its own build script. Their menu entries, icons a
 types come from each app's App Katalog manifest; the desktop opens pictures, music,
 videos and office files with them. Each runs in a sandbox of its own, on the system's
 files, with only the access its manifest asks for (network, the person's folders,
-notifications; sound for players and chats): `packaging/suite` writes a Baseline sandbox
+notifications; sound for players and chats): `packaging/suite` writes a blinux sandbox
 profile for each, and every user gets them at login. Settings shows them under Apps, as
 part of the system, with that access.
 
@@ -58,10 +58,10 @@ scripts/release.sh VERSION CHANNEL_URL
 
 makes `build/release/VERSION`: the update channel (a signed package repository, to be
 published at CHANNEL_URL as it is), the installer image, whose machines follow that
-channel, and signed checksums. `BASELINE_SIGNING_HOME` names the GnuPG folder of the
-release key; without it Baseline's development key signs, for tests only. Machines check
+channel, and signed checksums. `BLINUX_SIGNING_HOME` names the GnuPG folder of the
+release key; without it blinux's development key signs, for tests only. Machines check
 every package against that key. Installed machines use Secure Boot with keys of their own
-(see Baseline's design.md), so a release needs no key from anyone else.
+(see blinux's design.md), so a release needs no key from anyone else.
 
 ## Test and try
 
@@ -74,9 +74,9 @@ TRY=build/try2 scripts/try-vm.py install IMAGE                  # the installer,
 ```
 
 The installer image starts the installer window on the first console. If our display
-cannot start there, Baseline's installer in text takes its place. Quitting either leaves
+cannot start there, blinux's installer in text takes its place. Quitting either leaves
 a shell; `clinux-install-session` starts the window again.
 
 The choices behind the first prototype are in
-[docs/design-choice-log.md](docs/design-choice-log.md). Where they differ, Baseline's
+[docs/design-choice-log.md](docs/design-choice-log.md). Where they differ, blinux's
 `design.md` is what counts.
