@@ -4,8 +4,8 @@ import (
 	"errors"
 	"image"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
-	say "github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/link"
+	say "github.com/codemodify/clinux/window-manager/internal/talk"
 )
 
 // State is what the shell is told.

@@ -268,13 +268,13 @@ func (w *window) install(v settings.Values) {
 		w.post(func() {
 			w.busy = false
 			if err != nil {
-				w.log("coda-install: the installation stopped: " + err.Error() + "\n")
+				w.log("clinux-install: the installation stopped: " + err.Error() + "\n")
 				w.title.SetText("The installation stopped")
 				w.help.SetText("The messages below say why. Nothing starts from the disk yet; you can try again.")
 				w.setButtons(widgets.NewButton("Quit", w.leave), widgets.NewButton("Try again", w.start))
 				return
 			}
-			w.log("coda-install: installed\n")
+			w.log("clinux-install: installed\n")
 			w.title.SetText("Installed")
 			w.help.SetText(w.distro.Name + " is installed. Remove the installer medium when the machine restarts, then log in as " + v["user"] + ".")
 			restart := widgets.NewButton("Restart now", func() {

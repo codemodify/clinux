@@ -274,7 +274,7 @@ func (s *Source) introduce() error {
 	if err := c.send(coreID, coreHello, func(w *writer) { w.Struct(func() { w.Int(coreVersion) }) }); err != nil {
 		return err
 	}
-	app := [][2]string{{"application.name", "CodaLinux"}, {"application.process.id", strconv.Itoa(os.Getpid())}}
+	app := [][2]string{{"application.name", "clinux"}, {"application.process.id", strconv.Itoa(os.Getpid())}}
 	if err := c.send(clientID, clientUpdateProperties, func(w *writer) { w.Struct(func() { w.Dict(app) }) }); err != nil {
 		return err
 	}

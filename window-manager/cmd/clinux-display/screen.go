@@ -1,0 +1,225 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"log"
+	"os"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/codemodify/clinux/window-manager/internal/apps"
+	"github.com/codemodify/clinux/window-manager/internal/kms"
+	paint2d "goframework.io/graphics-paint2d"
+	gles "goframework.io/graphics-paint2d-gpu-gles"
+)
+
+// trace tells how long each picture took.
+var trace = os.Getenv("CLINUX_TRACE") != ""
+
+// CLINUX_SLOW=10 shows the effects ten times slower.
+func init() {
+	if n, err := strconv.Atoi(os.Getenv("CLINUX_SLOW")); err == nil && n > 0 {
+		apps.Slow = time.Duration(n)
+	}
+}
+
+// screen paints one screen and shows what it painted.
+type screen struct {
+	*kms.Screen
+	is      *apps.Screen
+	card    *kms.Card
+	device  *gles.Device
+	context *paint2d.Context
+	w, h    int
+
+	damage   []paint2d.Rect // what must be painted again
+	waiting  bool           // a picture is on its way to the screen
+	pacing   bool           // it will say when the next one would have been
+	trouble  error          // why the last picture was not shown
+	shown    *paint2d.FrameBuffer
+	next     *paint2d.FrameBuffer
+	pictures map[uint64]*kms.Picture
+	own      [2]*kms.Picture // where the painter has no buffers the card can show
+	turn     int
+	missed   [2][]paint2d.Rect
+	frames   int
+}
+
+func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
+	s := &screen{Screen: k, card: card, w: int(k.Mode.Width), h: int(k.Mode.Height), pictures: map[uint64]*kms.Picture{}}
+	var formats []paint2d.FrameFormat
+	for _, f := range k.Formats {
+		if f.Fourcc == paint2d.FourccXRGB8888 {
+			formats = append(formats, f)
+		}
+	}
+	var err error
+	s.device, err = gles.NewDeviceFrames(paint2d.FramesOptions{Width: s.w, Height: s.h, Formats: formats, DeviceFD: card.FD(), Presenter: s})
+	if err != nil {
+		return nil, fmt.Errorf("paint for %s: %w", k.Name, err)
+	}
+	s.context = paint2d.NewContextDevice(s.device)
+	s.damageAll()
+	return s, nil
+}
+
+// hurt notes pixels that must be painted again. What overlaps becomes one area.
+func (s *screen) hurt(r image.Rectangle) {
+	if r.Empty() {
+		return
+	}
+	area := paint2d.XYWH(float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()))
+	for i := 0; i < len(s.damage); i++ {
+		o := s.damage[i]
+		if o.Min.X < area.Max.X && area.Min.X < o.Max.X && o.Min.Y < area.Max.Y && area.Min.Y < o.Max.Y {
+			area.Min.X, area.Min.Y = min(area.Min.X, o.Min.X), min(area.Min.Y, o.Min.Y)
+			area.Max.X, area.Max.Y = max(area.Max.X, o.Max.X), max(area.Max.Y, o.Max.Y)
+			s.damage = append(s.damage[:i], s.damage[i+1:]...)
+			i = -1
+		}
+	}
+	s.damage = append(s.damage, area)
+}
+
+func (s *screen) damageAll() {
+	s.damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+}
+
+// PresentBuffer shows a frame that is already in the card's memory.
+func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence int) error {
+	if fence >= 0 {
+		defer syscall.Close(fence)
+	}
+	p := s.pictures[b.ID]
+	if p == nil {
+		var err error
+		if p, err = s.card.Import(b); err != nil {
+			log.Printf("%s: %v; copying pictures instead", s.Name, err)
+			return err
+		}
+		s.pictures[b.ID] = p
+	}
+	lit := s.Lit()
+	if err := s.Show(p, fence); err != nil {
+		if !lit && !errors.Is(err, syscall.EACCES) {
+			return err // perhaps copying helps
+		}
+		s.trouble = err
+		return paint2d.ErrFrameBusy // it is not the buffer's fault
+	}
+	s.next, s.waiting = b, true
+	return nil
+}
+
+// PresentImage shows a frame by copying what changed into the card's memory.
+func (s *screen) PresentImage(img *paint2d.Image, damage []paint2d.Rect) error {
+	if damage == nil {
+		damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+	}
+	for i := range s.missed {
+		s.missed[i] = append(s.missed[i], damage...)
+	}
+	p := s.own[s.turn]
+	if p == nil {
+		var err error
+		if p, err = s.card.NewPicture(s.w, s.h); err != nil {
+			return err
+		}
+		s.own[s.turn] = p
+		s.missed[s.turn] = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+	}
+	stride := img.Stride
+	if stride == 0 {
+		stride = img.Width * 4
+	}
+	for _, r := range s.missed[s.turn] {
+		x0, y0 := max(0, int(r.Min.X)), max(0, int(r.Min.Y))
+		x1, y1 := min(s.w, int(r.Max.X+.999)), min(s.h, int(r.Max.Y+.999))
+		for y := y0; y < y1; y++ {
+			from, to := img.Pix[y*stride+x0*4:y*stride+x1*4], p.Pix[y*p.Stride+x0*4:]
+			for i := 0; i+3 < len(from); i += 4 { // the card's order is blue, green, red
+				to[i], to[i+1], to[i+2], to[i+3] = from[i+2], from[i+1], from[i], 255
+			}
+		}
+	}
+	s.missed[s.turn] = nil
+	if err := s.Show(p, -1); err != nil {
+		return err
+	}
+	s.turn, s.waiting = 1-s.turn, true
+	return nil
+}
+
+// flipped is called when the last picture has reached the screen.
+func (s *screen) flipped() {
+	s.waiting = false
+	if s.shown != nil && s.shown != s.next {
+		s.device.ReleaseBuffer(s.shown)
+	}
+	s.shown = s.next
+}
+
+// paint draws what changed, unless the last picture is still on its way.
+// It says whether there is a new picture.
+func (s *screen) paint(draw func(c *paint2d.Context, area paint2d.Rect)) (bool, error) {
+	if s.waiting || len(s.damage) == 0 {
+		return false, nil
+	}
+	if trace {
+		defer func(from time.Time, areas []paint2d.Rect) {
+			log.Printf("%s: %v for %v", s.Name, time.Since(from).Round(10*time.Microsecond), areas)
+		}(time.Now(), append([]paint2d.Rect(nil), s.damage...))
+	}
+	if err := s.device.BeginFrame(); err != nil {
+		return false, err
+	}
+	for _, r := range s.damage {
+		s.context.Save()
+		s.context.ClipDeviceRect(r)
+		draw(s.context, r)
+		s.context.Restore()
+	}
+	if err := s.device.EndFrame(); err != nil {
+		return false, err
+	}
+	s.device.SetPresentDamage(s.damage)
+	s.trouble = nil
+	err := s.device.Present()
+	if s.trouble != nil {
+		return false, s.trouble
+	}
+	if errors.Is(err, paint2d.ErrFrameBusy) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.damage = s.damage[:0]
+	s.frames++
+	return true, nil
+}
+
+// renew makes the pictures it copies to anew with the next paint. The card of a virtual
+// machine loses them while the machine sleeps.
+func (s *screen) renew() {
+	for i, p := range s.own {
+		if p != nil {
+			p.Close()
+			s.own[i] = nil
+		}
+	}
+	s.Forget()
+	s.damageAll()
+}
+
+func (s *screen) close() {
+	s.Dark()
+	for _, p := range s.pictures {
+		p.Close()
+	}
+	s.renew()
+	s.device.Close()
+}

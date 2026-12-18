@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/layout"
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/layout"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // panelled puts up a surface of the shell, in green. It gives the surface and its role.

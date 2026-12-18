@@ -1,4 +1,4 @@
-module github.com/codemodify/codalinux/settings
+module github.com/codemodify/clinux/settings
 
 go 1.27.0
 

@@ -181,7 +181,7 @@ func (s *Seat) Return(major, minor uint32) error {
 // Delay makes the machine wait a little before it sleeps, until the file is closed.
 func (s *Seat) Delay(why string) (*os.File, error) {
 	var file *os.File
-	err := call(s.conn.Object(login, "/org/freedesktop/login1"), login+".Manager.Inhibit", "sleep", "CodaLinux", why, "delay").Store(&file)
+	err := call(s.conn.Object(login, "/org/freedesktop/login1"), login+".Manager.Inhibit", "sleep", "clinux", why, "delay").Store(&file)
 	return file, err
 }
 

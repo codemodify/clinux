@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Settings
-Comment=Show and change this computer's settings
-Exec=coda-settings
-Icon=preferences-system
-Type=Application
-Categories=Settings;System;

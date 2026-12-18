@@ -11,7 +11,7 @@ import (
 )
 
 // Every shape must fit the area that is painted again when the pointer moves. With
-// CODA_SHAPES=file all are drawn there, to look at.
+// CLINUX_SHAPES=file all are drawn there, to look at.
 func TestShapes(t *testing.T) {
 	const across, k = 9, 3
 	sheet := paint2d.NewImage(across*lookSide*k, 4*lookSide*k)
@@ -42,7 +42,7 @@ func TestShapes(t *testing.T) {
 		drawShape(c, n)
 		c.Restore()
 	}
-	if name := os.Getenv("CODA_SHAPES"); name != "" {
+	if name := os.Getenv("CLINUX_SHAPES"); name != "" {
 		f := must(os.Create(name))
 		defer f.Close()
 		out := image.NewRGBA(image.Rect(0, 0, sheet.Width, sheet.Height))

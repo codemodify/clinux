@@ -7,14 +7,14 @@ import (
 )
 
 // The programs the desktop starts by their role, not by name: the session's variable of
-// that name holds the command (/usr/lib/environment.d/50-codalinux.conf, and
+// that name holds the command (/usr/lib/environment.d/50-clinux.conf, and
 // ~/.config/environment.d to change it). An app that comes from App Katalog lives in a
 // sandbox, so the command may be `baseline-sandbox open apps -- file-explorer`.
 const (
-	Terminal     = "$CODA_TERMINAL"
-	FileExplorer = "$CODA_FILE_EXPLORER"
-	Browser      = "$CODA_BROWSER"
-	Settings     = "$CODA_SETTINGS"
+	Terminal     = "$CLINUX_TERMINAL"
+	FileExplorer = "$CLINUX_FILE_EXPLORER"
+	Browser      = "$CLINUX_BROWSER"
+	Settings     = "$CLINUX_SETTINGS"
 )
 
 // Expand gives the command to run: one that begins with a role starts what the role's

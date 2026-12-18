@@ -1,9 +1,9 @@
-# CodaLinux
+# clinux
 
 A desktop Linux distribution for Intel and AMD machines. It is built on
 [Baseline Linux](https://github.com/codemodify/baselinelinux), which brings the latest
 Arch, updates that are checked before they are used and can be taken back, sandboxed apps
-and one tool for every setting. CodaLinux adds the desktop.
+and one tool for every setting. clinux adds the desktop.
 
 This is an early version for its developers, tested in virtual machines only. Do not
 install it on a disk whose contents matter.
@@ -12,11 +12,11 @@ install it on a disk whose contents matter.
 
 | Folder | Contents |
 |---|---|
-| `distro.json` | What makes this CodaLinux: its name, its packages, its disk sizes |
+| `distro.json` | What makes this clinux: its name, its packages, its disk sizes |
 | `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
 | `installer/` | The installer window. The installer image shows it alone on our own display; Baseline's installer does the work |
-| `packaging/` | The packages `codalinux-desktop`, `codalinux-installer` (on the installer image only) and `commander`, the file manager; `suite/` packs every other default app from its App Katalog manifest |
+| `packaging/` | The packages `clinux-desktop`, `clinux-installer` (on the installer image only) and `commander`, the file manager; `suite/` packs every other default app from its App Katalog manifest |
 | `branding/` | The wallpaper |
 | `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
@@ -31,7 +31,7 @@ Baseline Linux must be in the folder next to this one, or named with `BASELINE`.
 ```sh
 scripts/build-packages.sh                     # into build/packages
 cd ../baselinelinux
-scripts/build-iso.sh --distro ../codalinux/distro.json --packages ../codalinux/build/packages
+scripts/build-iso.sh --distro ../clinux/distro.json --packages ../clinux/build/packages
 ```
 
 The desktop and its apps also need goframework, Commander and the other apps of the
@@ -75,7 +75,7 @@ TRY=build/try2 scripts/try-vm.py install IMAGE                  # the installer,
 
 The installer image starts the installer window on the first console. If our display
 cannot start there, Baseline's installer in text takes its place. Quitting either leaves
-a shell; `coda-install-session` starts the window again.
+a shell; `clinux-install-session` starts the window again.
 
 The choices behind the first prototype are in
 [docs/design-choice-log.md](docs/design-choice-log.md). Where they differ, Baseline's

@@ -1,5 +1,5 @@
 name: Bug or hardware report
-description: Something is broken on CodaLinux
+description: Something is broken on clinux
 title: "[bug] "
 labels: []
 body:

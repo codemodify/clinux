@@ -1,8 +1,8 @@
 package apps
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/input"
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/input"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 	wayland "goframework.io/system-wayland"
 )
 

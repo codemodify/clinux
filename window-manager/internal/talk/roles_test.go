@@ -6,8 +6,8 @@ import (
 )
 
 func TestExpand(t *testing.T) {
-	t.Setenv("CODA_TERMINAL", "baseline-sandbox open apps --  terminal")
-	t.Setenv("CODA_BROWSER", "")
+	t.Setenv("CLINUX_TERMINAL", "baseline-sandbox open apps --  terminal")
+	t.Setenv("CLINUX_BROWSER", "")
 	got, err := Expand([]string{Terminal, "--title", "Top", "top"})
 	if want := []string{"baseline-sandbox", "open", "apps", "--", "terminal", "--title", "Top", "top"}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("%q %v", got, err)

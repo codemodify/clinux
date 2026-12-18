@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 	paint2d "goframework.io/graphics-paint2d"
 	glyphs "goframework.io/graphics-paint2d-glyphs"
 )

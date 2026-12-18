@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/codemodify/codalinux/window-manager/internal/language"
+	"github.com/codemodify/clinux/window-manager/internal/language"
 )
 
 // Screen is how a screen is set up, in the form that system-config has too.

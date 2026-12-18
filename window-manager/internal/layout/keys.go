@@ -1,13 +1,13 @@
 package layout
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/talk"
 
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // programs are started by a shortcut.

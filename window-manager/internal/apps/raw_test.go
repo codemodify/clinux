@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/protocols"
+	"github.com/codemodify/clinux/window-manager/internal/protocols"
 	wayland "goframework.io/system-wayland"
 )
 

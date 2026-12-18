@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "id": "codalinux",
-  "name": "CodaLinux",
+  "id": "clinux",
+  "name": "clinux",
   "packages": [
-    "pipewire-jack", "codalinux-desktop", "commander",
+    "pipewire-jack", "clinux-desktop", "commander",
     "comms-mail", "comms-chat-team", "comms-chat-lan", "media-player-music",
     "media-player-video", "media-player-image", "media-player-podcast", "office-documents",
     "office-sheets", "office-present", "office-calculator", "secretvault"
   ],
   "start": "graphical",
-  "installer": { "packages": ["codalinux-installer"], "command": "coda-install-session" },
+  "installer": { "packages": ["clinux-installer"], "command": "clinux-install-session" },
   "disk": { "system_gib": 16 },
-  "defaults": { "hostname": "codabox", "language": "en_US.UTF-8", "user": "user", "password": "1" }
+  "defaults": { "hostname": "clinux", "language": "en_US.UTF-8", "user": "user", "password": "1" }
 }

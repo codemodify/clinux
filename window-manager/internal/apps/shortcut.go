@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 	dl "goframework.io/system-native-dl"
 )
 

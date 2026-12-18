@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/input"
-	"github.com/codemodify/codalinux/window-manager/internal/layout"
-	"github.com/codemodify/codalinux/window-manager/internal/link"
-	"github.com/codemodify/codalinux/window-manager/internal/protocols"
+	"github.com/codemodify/clinux/window-manager/internal/input"
+	"github.com/codemodify/clinux/window-manager/internal/layout"
+	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/protocols"
 	paint2d "goframework.io/graphics-paint2d"
 	wayland "goframework.io/system-wayland"
 )

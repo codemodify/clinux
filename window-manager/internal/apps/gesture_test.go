@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/codemodify/codalinux/window-manager/internal/input"
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/input"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 	wayland "goframework.io/system-wayland"
 )
 

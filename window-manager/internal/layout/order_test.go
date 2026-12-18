@@ -1,12 +1,12 @@
 package layout
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/talk"
 
 	"testing"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 type memory map[string][]byte
@@ -29,7 +29,7 @@ func (l *Layout) app(id uint32, app string) link.Scene {
 func TestSession(t *testing.T) {
 	m := memory{}
 	l := withStore(m)
-	l.app(1, "coda-terminal")
+	l.app(1, "clinux-terminal")
 	l.app(2, "firefox")
 	l.keys("Super+Left", "Super+Shift+3")
 	if len(m["session"]) == 0 {
@@ -39,22 +39,22 @@ func TestSession(t *testing.T) {
 	again := New()
 	again.Store, again.Now = m, l.Now
 	a := again.Handle(link.Report{Hello: &link.Hello{Screens: one}})
-	check(t, "started", a.Shell, []string{"start firefox", "start coda-terminal"})
+	check(t, "started", a.Shell, []string{"start firefox", "start clinux-terminal"})
 	s := again.app(7, "firefox")
 	check(t, "on its workspace, not followed", s.Space, 1)
 	check(t, "where it was", again.windows[7].Space, 2)
 	check(t, "half", again.windows[7].Side, link.Left)
-	again.app(8, "coda-terminal")
+	again.app(8, "clinux-terminal")
 	check(t, "the terminal where it was", again.windows[8].Normal, l.windows[1].Normal)
 	// A window of the same app later gets no old place.
-	again.app(9, "coda-terminal")
+	again.app(9, "clinux-terminal")
 	check(t, "a new one", again.windows[9].Normal != l.windows[1].Normal, true)
 }
 
 func TestRules(t *testing.T) {
 	m := memory{"rules": []byte(`[{"App":"pavucontrol","Space":4,"Float":true,"Size":[600,400],"Corner":"top-right"}]`)}
 	l := withStore(m)
-	l.app(1, "coda-terminal")
+	l.app(1, "clinux-terminal")
 	s := l.app(2, "pavucontrol")
 	check(t, "keyboard stays", s.Focus, uint32(1))
 	w := l.windows[2]
@@ -67,9 +67,9 @@ func TestRules(t *testing.T) {
 
 func TestDropDown(t *testing.T) {
 	l := withStore(memory{})
-	l.app(1, "coda-terminal")
+	l.app(1, "clinux-terminal")
 	a := l.Handle(link.Report{Key: "Super+grave"})
-	check(t, "started", a.Run, [][]string{{talk.Terminal, "--app-id=coda-drop"}})
+	check(t, "started", a.Run, [][]string{{talk.Terminal, "--app-id=clinux-drop"}})
 	s := l.app(2, dropApp)
 	check(t, "at the top", rectOf(t, s, 2), link.Rect{W: 1000, H: 360})
 	s = *l.Handle(link.Report{Changed: &link.Window{ID: 2, App: dropApp, Place: link.Rect{W: 400, H: 300}}}).Scene
@@ -84,7 +84,7 @@ func TestDropDown(t *testing.T) {
 func TestSets(t *testing.T) {
 	m := memory{}
 	l := withStore(m)
-	l.app(1, "coda-terminal")
+	l.app(1, "clinux-terminal")
 	l.app(2, "commander-gui")
 	l.keys("Super+t")
 	a := l.Handle(link.Report{Key: "Super+Alt+s"})
@@ -149,7 +149,7 @@ func TestCornersAndKeys(t *testing.T) {
 func TestPrivate(t *testing.T) {
 	m := memory{"rules": []byte(`[{"App":"keepass","Private":true}]`)}
 	l := withStore(m)
-	l.app(1, "coda-terminal")
+	l.app(1, "clinux-terminal")
 	private := func(s link.Scene, id uint32) bool {
 		for _, p := range s.Windows {
 			if p.ID == id {

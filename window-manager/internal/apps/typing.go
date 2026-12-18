@@ -6,7 +6,7 @@ import (
 	"slices"
 	"unsafe"
 
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 	dl "goframework.io/system-native-dl"
 	wayland "goframework.io/system-wayland"
 )

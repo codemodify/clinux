@@ -5,8 +5,8 @@ import (
 	"os"
 	"slices"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 	wayland "goframework.io/system-wayland"
 )
 

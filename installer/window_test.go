@@ -74,7 +74,7 @@ func start(t *testing.T, f *fake) *screen {
 		t.Fatal(err)
 	}
 	d := install.ReadDistro("")
-	d.Name, d.Defaults.Hostname = "CodaLinux", "coda"
+	d.Name, d.Defaults.Hostname = "clinux", "coda"
 	if f.defaults {
 		d.Defaults.User, d.Defaults.Password = "user", "1"
 	}

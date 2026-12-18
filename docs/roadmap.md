@@ -6,7 +6,7 @@ come.
 
 Where it stands on that day: Baseline installs, updates and goes back safely, with
 encrypted disks, hibernation, sandboxed apps and system-config, all proven in virtual
-machines. CodaLinux has its own window manager, written from scratch (steps 1 to 8 of
+machines. clinux has its own window manager, written from scratch (steps 1 to 8 of
 `window-manager.md`), painting with the graphics card, with its own panel, lock screen,
 Settings window and Commander. Screen capture is open to every program. Nothing has run
 on a real machine, and nothing is pushed.
@@ -21,7 +21,7 @@ on a real machine, and nothing is pushed.
    share from their sandboxes with no question asked. Pictures in the display's own
    colour order are copied without a swap (6c01a2c). Handing pictures over in the
    graphics card's memory waits on the framework: R855, and R854 for the blur, both
-   after goframework v0.0.7. Since 2026-12-17 coda-display films into a PipeWire source
+   after goframework v0.0.7. Since 2026-12-17 clinux-display films into a PipeWire source
    of its own (window-manager/internal/pipewire, PipeWire's protocol in Go), and
    xdg-desktop-portal-wlr is gone; the release test reads a window and then the screen
    through the portal with libpipewire. Firefox and Chromium share from their sandboxes
@@ -46,11 +46,11 @@ on a real machine, and nothing is pushed.
    itself is not among them: its window needs the browser runtime (CEF), and its use is
    for installing more apps once there are published releases.
 4. A graphical installer on goframework, on the engine of Baseline's installer.
-   *Where it stands (2026-12-15):* done. The installer image shows `coda-install` alone
-   on our display (`coda-display -alone`); it asks Baseline's questions from the
+   *Where it stands (2026-12-15):* done. The installer image shows `clinux-install` alone
+   on our display (`clinux-display -alone`); it asks Baseline's questions from the
    package both installers share (Baseline 52f8f44), and Baseline's installer in text
    takes over if the display cannot start. Tried in a virtual machine: installed an
-   encrypted CodaLinux, unlocked the disk at the next start, logged in to the desktop.
+   encrypted clinux, unlocked the disk at the next start, logged in to the desktop.
    The installer itself stays on the image, not on the machine.
 
 ## B. From prototype to product
@@ -87,10 +87,10 @@ on a real machine, and nothing is pushed.
    before, installed with Secure Boot, updated from its channel to the new one, then
    used. It passed all three.
 
-## B+. A slim Baseline, and nothing borrowed in CodaLinux
+## B+. A slim Baseline, and nothing borrowed in clinux
 
 Asked by the owner on 2026-12-16. Baseline installs quickly and small, like an
-advanced Arch Linux that anyone could put KDE on by hand. CodaLinux ships nothing that
+advanced Arch Linux that anyone could put KDE on by hand. clinux ships nothing that
 brings GTK or Qt; goframework is its only toolkit. GLib and D-Bus are accepted where
 Arch's own base and systemd bring them, but our programs use neither library.
 
@@ -98,7 +98,7 @@ Baseline:
 
 B1. The package list holds only a minimal robust system. Python, man pages, git, vim
     and tmux go. Sound, Bluetooth, removable disks, battery and brightness move to
-    CodaLinux. iwd stays for Wi-Fi. logrotate stays, with a rule for the plain log files
+    clinux. iwd stays for Wi-Fi. logrotate stays, with a rule for the plain log files
     under /var/log. Only English is built (no glibc-locales).
 B2. Baseline's own tests check the installed machine without Python on it.
 B3. No polkit: system-config decides itself who may change settings (the admin group,
@@ -106,7 +106,7 @@ B3. No polkit: system-config decides itself who may change settings (the admin g
 B4. The standard folders (Documents, Downloads and the rest) and the file that names
     them come from system-config's account setup, without xdg-user-dirs.
 
-CodaLinux:
+clinux:
 
 B5. Our own login service in place of greetd.
 B6. Our own terminal, on goframework, in place of foot.
@@ -118,18 +118,18 @@ B9. Dropped: nwg-look (system-config writes the theme GTK programs read), wl-cli
     libnotify, dconf and its schemas, playerctl and the play keys (the panel gets
     plugins later), libpulse (the panel watches PipeWire itself). PipeWire, its ALSA and
     JACK parts, and rtkit stay.
-B10. A check that nothing in CodaLinux brings GTK or Qt, then a sweep for what is left
+B10. A check that nothing in clinux brings GTK or Qt, then a sweep for what is left
     over or no longer agrees: files, settings, services, code and documents that name
     what is gone.
 
 *Where it stands (2026-12-16):* B1 to B10 are done and committed locally; the
-release test in virtual machines is to show them together. B7: coda-shell is the portal,
-and since 2026-12-17 coda-display films for it into a PipeWire source of its own,
-written in Go in CodaLinux (the old goframework R876, withdrawn): xdg-desktop-portal-wlr
+release test in virtual machines is to show them together. B7: clinux-shell is the portal,
+and since 2026-12-17 clinux-display films for it into a PipeWire source of its own,
+written in Go in clinux (the old goframework R876, withdrawn): xdg-desktop-portal-wlr
 and xdg-desktop-portal are no longer installed. B8 is done another way (2026-12-17): File
 Explorer (codemodify/file-explorer), a suite app of its own, opens the folders other
 programs hand over and answers "Show in folder" (org.freedesktop.FileManager1); Thunar,
-tumbler and gvfs are gone, and with them the last GTK in CodaLinux. Commander stays the
+tumbler and gvfs are gone, and with them the last GTK in clinux. Commander stays the
 two-pane file manager. B9: libpulse and dconf
 are still installed, as Arch's pipewire-pulse needs them, which programs that play sound
 the PulseAudio way (browsers) need; nothing of ours uses them.
@@ -139,7 +139,7 @@ printing always installed (CUPS, started by the first print, as now); the Chines
 Japanese and Korean letters kept (adobe-source-han-sans-otc-fonts, as now). "Show in folder"
 (org.freedesktop.FileManager1) is not commander's: a separate app, File Explorer
 (`file-explorer`, repository codemodify/file-explorer, GUI only, D-Bus activated), will
-implement it; CodaLinux ships it once it lands.
+implement it; clinux ships it once it lands.
 
 ## C. Real machines, when the owner says it is close
 

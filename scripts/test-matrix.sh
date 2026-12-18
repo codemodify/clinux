@@ -44,9 +44,9 @@ new="$RELEASES/$version"
 failed=0
 for run in "${runs[@]}"; do
   case "$run" in
-    3d) args=(--iso "$new/codalinux-$version-x86_64.iso" --card 3d) ;;
-    plain) args=(--iso "$new/codalinux-$version-x86_64.iso" --disk plain) ;;
-    update) args=(--iso "$(ls "$before"/codalinux-*.iso)" --channel "$new/channel" --secure-boot) ;;
+    3d) args=(--iso "$new/clinux-$version-x86_64.iso" --card 3d) ;;
+    plain) args=(--iso "$new/clinux-$version-x86_64.iso" --disk plain) ;;
+    update) args=(--iso "$(ls "$before"/clinux-*.iso)" --channel "$new/channel" --secure-boot) ;;
     *) echo "test-matrix: no test named $run" >&2; exit 2 ;;
   esac
   echo "test-matrix: $run"

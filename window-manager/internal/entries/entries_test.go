@@ -1,7 +1,7 @@
 package entries
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/talk"
 
 	"os"
 	"path/filepath"

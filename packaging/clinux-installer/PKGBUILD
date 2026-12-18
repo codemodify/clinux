@@ -1,0 +1,43 @@
+# The clinux installer, for the installer image only: the display alone with the
+# installer window on it. Run by scripts/build-packages.sh, which sets CLINUX_SOURCE and
+# CLINUX_VERSION and prepares the go.work files. Its own copies of the display live in
+# /usr/lib/clinux-installer, so that it never meets the desktop's.
+pkgname=clinux-installer
+pkgver=${CLINUX_VERSION:?}
+pkgrel=1
+pkgdesc="The clinux installer, in a window"
+arch=(x86_64)
+url=https://github.com/codemodify/clinux
+license=(custom)
+options=(!debug)
+
+makedepends=(go)
+
+depends=(
+  # What clinux-display is built on
+  libinput libxkbcommon systemd-libs
+  # Graphics: Intel and AMD, and virtual machines
+  mesa
+  # Letters
+  ttf-dejavu ttf-liberation
+  # What the installer runs
+  baseline-installer
+)
+
+build() {
+  export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
+  local program
+  for program in clinux-display clinux-windows; do
+    (cd "$CLINUX_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
+  done
+  (cd "$CLINUX_SOURCE/installer" && go build -ldflags='-s -w' -o "$srcdir/clinux-install" .)
+}
+
+package() {
+  local from="$CLINUX_SOURCE" here="$CLINUX_SOURCE/packaging/clinux-installer"
+  local lib="$pkgdir/usr/lib/clinux-installer"
+  install -Dm755 -t "$lib" "$srcdir"/clinux-{display,windows,install}
+  install -Dm644 "$from/branding/wallpapers/default.png" "$lib/wallpaper.png"
+  install -Dm644 -t "$lib" "$from/packaging/clinux-desktop/look.json"
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/clinux-install-session"
+}

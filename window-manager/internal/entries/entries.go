@@ -2,7 +2,7 @@
 package entries
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/talk"
 
 	"bufio"
 	"os"
@@ -13,7 +13,7 @@ import (
 )
 
 // Desktop is the name that apps say they are for, or not for.
-const Desktop = "CodaLinux"
+const Desktop = "clinux"
 
 type App struct {
 	ID       string // "org.mozilla.firefox"

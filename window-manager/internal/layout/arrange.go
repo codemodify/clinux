@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // The ways a workspace can be arranged, in the order Super+T goes through them.

@@ -1,6 +1,6 @@
 # What other window managers do best
 
-A study for CodaLinux's own window manager, 2026-12-14. It is written from scratch: our
+A study for clinux's own window manager, 2026-12-14. It is written from scratch: our
 own program draws the screen on the graphics card, reads keyboard and mouse, and decides
 how windows behave. No other window manager is underneath. `worldr` is the example for
 reaching the graphics card directly.

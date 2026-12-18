@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 	fonts "goframework.io/graphics-fonts/goframeworkui"
 	paint2d "goframework.io/graphics-paint2d"
 	glyphs "goframework.io/graphics-paint2d-glyphs"

@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 func place(s link.Scene, id uint32) (link.Place, bool) {

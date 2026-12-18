@@ -1,0 +1,11 @@
+#!/bin/sh
+# The installer image's first console: clinux's installer, alone on its own display.
+# It fails when the display or the installer do; the image then starts the installer in
+# text. Quitting it leaves the console's shell.
+here=/usr/lib/clinux-installer
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=clinux
+[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+look="${XDG_CONFIG_HOME:-$HOME/.config}/goframework-desktop-ui/look.json"
+[ -e "$look" ] || install -D -m 600 "$here/look.json" "$look"
+printf '%s\n' 'Starting the installer. Its messages: /tmp/clinux-install.log'
+exec "$here/clinux-display" -alone -wallpaper "$here/wallpaper.png" "$here/clinux-install" >>/tmp/clinux-install.log 2>&1

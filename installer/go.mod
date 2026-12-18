@@ -1,4 +1,4 @@
-module github.com/codemodify/codalinux/installer
+module github.com/codemodify/clinux/installer
 
 go 1.27.0
 

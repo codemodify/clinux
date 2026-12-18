@@ -1,6 +1,6 @@
 /* screen-watch: shares the screen through the desktop portal, as an app does, and reads
  * pictures from the PipeWire stream it is given with libpipewire, PipeWire's own library.
- * The desktop test runs it in the machine: it checks our portal and coda-display's
+ * The desktop test runs it in the machine: it checks our portal and clinux-display's
  * PipeWire source against the real thing. Not shipped.
  *
  *   screen-watch [TYPES [CURSOR]]   TYPES 1 a screen, 2 a window; CURSOR 1 hidden, 2 seen

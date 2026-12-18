@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/codemodify/codalinux/window-manager/internal/link"
+import "github.com/codemodify/clinux/window-manager/internal/link"
 
 // away says where a window was before its screen was unplugged.
 type away struct {

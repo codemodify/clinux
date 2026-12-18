@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Make a release of CodaLinux: signed packages, the update channel and the installer image.
+# Make a release of clinux: signed packages, the update channel and the installer image.
 #
 #   scripts/release.sh VERSION CHANNEL_URL
 #
 # Output, in build/release/VERSION (RELEASES names another folder than build/release):
 #   channel/                     the update channel: publish it at CHANNEL_URL as it is
-#   codalinux-VERSION-x86_64.iso the installer image; machines it installs follow CHANNEL_URL
+#   clinux-VERSION-x86_64.iso the installer image; machines it installs follow CHANNEL_URL
 #   SHA256SUMS, SHA256SUMS.sig   checksums of both, signed with the same key as the packages
 #   release.json                 the version, the channel, and the commit of every part
 #
@@ -43,7 +43,7 @@ PY
 "$baseline/scripts/build-iso.sh" --version "$version" --distro "$out/distro.json" --packages "$root/build/packages"
 
 cp -a "$baseline/build/repository/." "$out/channel/"
-iso="codalinux-$version-x86_64.iso"
+iso="clinux-$version-x86_64.iso"
 cp "$(ls -t "$baseline"/build/out/*.iso | head -1)" "$out/$iso"
 (cd "$out" && sha256sum "$iso" channel/baseline.db.tar.gz >SHA256SUMS)
 GNUPGHOME="${BASELINE_SIGNING_HOME:-$baseline/.dev-key}" gpg --batch --yes --local-user "$key" --detach-sign "$out/SHA256SUMS"
@@ -52,7 +52,7 @@ import json, subprocess, sys
 path, version, channel, key, dirty, *trees = sys.argv[1:]
 commit = lambda tree: subprocess.run(["git", "-C", tree, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 release = {"version": version, "channel": channel, "key": key, "uncommitted_changes": dirty == "true",
-           "commits": {"codalinux": commit(trees[0]), "baselinelinux": commit(trees[1])}}
+           "commits": {"clinux": commit(trees[0]), "baselinelinux": commit(trees[1])}}
 open(path, "w").write(json.dumps(release, indent=2) + "\n")
 PY
 echo "release: $out"

@@ -3,7 +3,7 @@ package layout
 import (
 	"slices"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // The tiles of a workspace on a screen are a tree of splits, as in Hyprland: a window

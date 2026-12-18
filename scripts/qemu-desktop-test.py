@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install CodaLinux in disposable QEMU, log in on its login screen and use the desktop.
+"""Install clinux in disposable QEMU, log in on its login screen and use the desktop.
 
 Keys are pressed on the virtual machine's keyboard, and what happened is read from
 the panel. Screenshots go to the output folder. BASELINE is the baselinelinux folder,
@@ -92,19 +92,19 @@ class Desktop(base.Settings):
             if time.monotonic() > deadline:
                 self.screen("missing")
                 raise AssertionError(what + " did not happen: " + self.guest(
-                    "journalctl -b --no-pager -n 60 -t coda-session -t coda-login -u codalinux-login").decode(errors="replace"))
+                    "journalctl -b --no-pager -n 60 -t clinux-session -t clinux-login -u clinux-login").decode(errors="replace"))
             time.sleep(0.5)
 
     def user(self, script):
         """Run a command inside the person's desktop session."""
-        return self.guest(f"""pgrep -x -u {base.USER} coda-shell >/dev/null || exit 9
+        return self.guest(f"""pgrep -x -u {base.USER} clinux-shell >/dev/null || exit 9
             r=/run/user/$(id -u {base.USER}); w=$(basename $(ls -d $r/wayland-? | head -1))
             exec runuser -u {base.USER} -- env HOME=/home/{base.USER} XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
             DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c {shlex.quote(script)}""").decode()
 
     def state(self):
         """What the panel knows: the screens, the windows, the card that is open."""
-        return json.loads(self.user("coda-shell state"))
+        return json.loads(self.user("clinux-shell state"))
 
     def window(self, app):
         return next((w for w in self.state()["Windows"] or [] if w["App"] == app), None)
@@ -123,13 +123,13 @@ class Desktop(base.Settings):
 
     def login(self):
         self.step("log in on the login screen")
-        self.until("the login screen", lambda: self.running("coda-lock", "greeter"), 90)
+        self.until("the login screen", lambda: self.running("clinux-lock", "greeter"), 90)
         time.sleep(3)
         self.screen("login")
         self.type("wrong\n")
         time.sleep(5)
         self.screen("login-wrong")
-        assert not self.running("coda-shell"), "a wrong password was enough"
+        assert not self.running("clinux-shell"), "a wrong password was enough"
         self.type(base.PASSWORD + "\n")
         self.until("the session", lambda: self.state()["Panels"], 60)
         time.sleep(3)
@@ -141,7 +141,7 @@ class Desktop(base.Settings):
             self.until(name, lambda: self.guest(f"pgrep -u {base.USER} {name}"))
         # The shell is the desktop portal, dark until the person chooses otherwise.
         portal = "org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal."
-        self.until("the portal", lambda: "Comm=coda-shell" in self.user("busctl --user status org.freedesktop.portal.Desktop"))
+        self.until("the portal", lambda: "Comm=clinux-shell" in self.user("busctl --user status org.freedesktop.portal.Desktop"))
         dark = self.user(f"busctl --user call {portal}Settings ReadOne ss org.freedesktop.appearance color-scheme").strip()
         assert dark == "v u 1", f"not dark: {dark!r}"
         assert not self.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'")[1].strip(), "xdg-desktop-portal runs beside ours"
@@ -162,7 +162,7 @@ class Desktop(base.Settings):
         time.sleep(1)
         self.screen("launcher-typed")
         self.key("ret")
-        self.until("settings", lambda: self.window("coda-settings"))
+        self.until("settings", lambda: self.window("clinux-settings"))
         self.closed()
         time.sleep(3)
         self.screen("settings")
@@ -210,7 +210,7 @@ class Desktop(base.Settings):
 
         self.step("folders and \"Show in folder\" open in File Explorer")
         explorer = lambda: next((w for w in self.state()["Windows"] or [] if "FileExplorer" in w["App"]), None)
-        default = self.user("XDG_CURRENT_DESKTOP=CodaLinux xdg-mime query default inode/directory").strip()
+        default = self.user("XDG_CURRENT_DESKTOP=clinux xdg-mime query default inode/directory").strip()
         assert default == "net.codemodify.FileExplorer.desktop", f"folders open in {default!r}"
         # As a browser does for a download: the bus starts File Explorer.
         self.user(f"busctl --user call -- org.freedesktop.FileManager1 /org/freedesktop/FileManager1 "
@@ -222,7 +222,7 @@ class Desktop(base.Settings):
         self.until("File Explorer closed", lambda: not explorer())
 
         self.step("sharing the screen and a window, as an app does through the portal")
-        # Read with libpipewire, PipeWire's own library: coda-display's source is checked
+        # Read with libpipewire, PipeWire's own library: clinux-display's source is checked
         # against the real thing, as browsers read it.
         watch = Path(tempfile.mkdtemp()) / "screen-watch"
         subprocess.run(["gcc", "-O2", "-o", str(watch), str(ROOT / "scripts/screen-watch.c"),
@@ -244,7 +244,7 @@ class Desktop(base.Settings):
                     sleep 4; {{ pw-link -lI; pw-cli ls Node | grep -E 'id |node.name|media.class'; }} >/tmp/sw.mid 2>&1
                     wait $p && cat /tmp/sw.out || {{ r=$?; cat /tmp/sw.out /tmp/sw.err /tmp/sw.mid >&2; exit $r; }}""").split()
             except AssertionError:
-                print(self.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|wireplumber|portal|coda-shell|coda-display|film' | grep -v 'qemu-ga' | tail -150")[1].decode(errors="replace"), flush=True)
+                print(self.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|wireplumber|portal|clinux-shell|clinux-display|film' | grep -v 'qemu-ga' | tail -150")[1].decode(errors="replace"), flush=True)
                 raise
         # The window first, then the screen: the second sharing of a session is checked too.
         got = watch("2 1")
@@ -262,8 +262,8 @@ class Desktop(base.Settings):
         self.key("meta_l", "t")
         self.until("tiled", lambda: self.state().get("Mode") == "tile")
         tall = lambda app: self.window(app)["Place"]["H"] > full["H"] - 100  # all but the panel and the gaps
-        self.until("side by side", lambda: tall("net.codemodify.Terminal") and tall("coda-settings") and
-                   self.window("net.codemodify.Terminal")["Place"]["X"] != self.window("coda-settings")["Place"]["X"])
+        self.until("side by side", lambda: tall("net.codemodify.Terminal") and tall("clinux-settings") and
+                   self.window("net.codemodify.Terminal")["Place"]["X"] != self.window("clinux-settings")["Place"]["X"])
         self.screen("tiled")
         self.key("meta_l", "w")
         time.sleep(2)
@@ -275,11 +275,11 @@ class Desktop(base.Settings):
         self.key("meta_l", "shift", "g")
 
         self.step("the panel and the window logic are killed, and no app closes")
-        for name in ("coda-shell", "coda-windows"):
+        for name in ("clinux-shell", "clinux-windows"):
             first = self.running(name)
             self.guest("pkill -9 -x " + name)
             self.until("a new " + name, lambda: self.running(name) not in ("", first))
-            self.until("the same windows", lambda: self.window("net.codemodify.Terminal") and self.window("coda-settings") and self.state()["Panels"])
+            self.until("the same windows", lambda: self.window("net.codemodify.Terminal") and self.window("clinux-settings") and self.state()["Panels"])
         assert self.state().get("Mode") == "tile", "the window logic forgot how the windows are arranged"
         for _ in range(3):
             self.key("meta_l", "t")
@@ -287,17 +287,17 @@ class Desktop(base.Settings):
         self.no_crashes()
 
         self.step("commands for scripts, private windows")
-        watched = self.user("timeout 6 coda-shell watch & sleep 1; coda-shell key Super+4; sleep 2; "
-                            "coda-shell key Super+1; wait; true")
+        watched = self.user("timeout 6 clinux-shell watch & sleep 1; clinux-shell key Super+4; sleep 2; "
+                            "clinux-shell key Super+1; wait; true")
         seen = [json.loads(line)["Space"] for line in watched.splitlines() if line.strip()]
-        assert 4 in seen and seen[-1] == 1, f"a shortcut from a script, as coda-shell watch saw it: {seen}"
+        assert 4 in seen and seen[-1] == 1, f"a shortcut from a script, as clinux-shell watch saw it: {seen}"
         self.key("meta_l", "alt", "p")
         time.sleep(1)
         self.screen("private")
         self.key("meta_l", "alt", "p")
 
         self.step("lock and unlock")
-        lock = lambda: self.running("coda-lock", base.USER)
+        lock = lambda: self.running("clinux-lock", base.USER)
         self.key("meta_l", "l")
         self.until("the lock screen", lock)
         time.sleep(3)
@@ -309,7 +309,7 @@ class Desktop(base.Settings):
         self.key("meta_l", "l")
         first = self.until("the lock screen", lock)
         time.sleep(3)
-        self.guest("pkill -9 -x coda-lock")
+        self.guest("pkill -9 -x clinux-lock")
         self.until("a new lock", lambda: lock() not in ("", first))
         time.sleep(3)
         self.type("touch leaked\n")  # a wrong password, never a command
@@ -321,12 +321,12 @@ class Desktop(base.Settings):
         """The image's own installer window, with keys only, as Baseline's test does with
         the one in text. Its log tells when it is done."""
         self.step("install with the installer window")
-        log = "/tmp/coda-install.log"
-        self.until("the installer window", lambda: self.run(f"pgrep -x coda-install && grep -q 'painted by' {log}")[0] == 0, 180)
+        log = "/tmp/clinux-install.log"
+        self.until("the installer window", lambda: self.run(f"pgrep -x clinux-install && grep -q 'painted by' {log}")[0] == 0, 180)
         time.sleep(5)
         self.screen("installer")
         # The running installer's own file: it is not in PATH.
-        if self.run("grep -q 'Step %d of %d' /proc/$(pgrep -x coda-install | head -1)/exe")[0]:
+        if self.run("grep -q 'Step %d of %d' /proc/$(pgrep -x clinux-install | head -1)/exe")[0]:
             self.install_one_page()  # a release from before the installer had pages
             return
         # Step 1: language, keyboard, time zone; then past Quit to Next.
@@ -375,16 +375,16 @@ class Desktop(base.Settings):
         self.key("ret")  # the safe answer
         time.sleep(2)
         assert self.run("pgrep -x baseline-update")[0], "Enter alone erased the disk"
-        self.installing("/tmp/coda-install.log")
+        self.installing("/tmp/clinux-install.log")
 
     def installing(self, log):
         """Past the question whether to erase the disk, then until it is installed."""
         self.key("ret"), time.sleep(2)
         self.key("shift", "tab"), self.key("ret")
         def done():
-            if self.run(f"grep -q 'coda-install: the installation stopped' {log}")[0] == 0:
+            if self.run(f"grep -q 'clinux-install: the installation stopped' {log}")[0] == 0:
                 raise RuntimeError("the installation stopped: " + self.guest(f"tail -40 {log}").decode(errors="replace"))
-            return self.run(f"grep -q 'coda-install: installed' {log}")[0] == 0
+            return self.run(f"grep -q 'clinux-install: installed' {log}")[0] == 0
         self.until("the installation", done, 900)
         self.screen("installed")
         self.vm.stop()
@@ -409,7 +409,7 @@ class Desktop(base.Settings):
         """The machine follows its update channel: the release in --channel is served
         where its image said, and the update takes it from there."""
         self.step("update to the new release from the update channel")
-        before = self.guest("pacman -Q codalinux-desktop").decode().split()[1]
+        before = self.guest("pacman -Q clinux-desktop").decode().split()[1]
         serve = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(self.channel))
         server = http.server.ThreadingHTTPServer(("127.0.0.1", CHANNEL_PORT), serve)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -422,7 +422,7 @@ class Desktop(base.Settings):
         self.vm.stop()
         self.vm.start()
         self.vm.wait(420)
-        after = self.guest("pacman -Q codalinux-desktop").decode().split()[1]
+        after = self.guest("pacman -Q clinux-desktop").decode().split()[1]
         assert after != before, f"the machine still has {before} after the update"
         self.step(f"updated from {before} to {after}")
 
@@ -452,7 +452,7 @@ class Desktop(base.Settings):
         self.user(f"rm {home}/private-note")
         for mime, entry in (("image/png", "media-player-image.desktop"), ("audio/mpeg", "media-player-music.desktop"),
                             ("video/mp4", "media-player-video.desktop"), ("application/vnd.oasis.opendocument.text", "office-documents-gui.desktop")):
-            found = self.user(f"XDG_CURRENT_DESKTOP=CodaLinux xdg-mime query default {mime}").strip()
+            found = self.user(f"XDG_CURRENT_DESKTOP=clinux xdg-mime query default {mime}").strip()
             assert found == entry, f"{mime} opens with {found!r}, not {entry}"
 
     def no_crashes(self):
@@ -460,7 +460,7 @@ class Desktop(base.Settings):
 
     def unlock(self, name):
         self.type(base.PASSWORD + "\n")
-        self.until("unlocking", lambda: not self.running("coda-lock", base.USER))
+        self.until("unlocking", lambda: not self.running("clinux-lock", base.USER))
         # Only typing in the terminal proves that it opened.
         for _ in range(4):
             if (self.window("net.codemodify.Terminal") or {}).get("Active"):
@@ -477,14 +477,14 @@ class Desktop(base.Settings):
         for name in ("tab", "tab", "ret"):  # Lock, Sleep, Log out
             time.sleep(0.5)
             self.key(name)
-        self.until("the login screen", lambda: self.running("coda-lock", "greeter"), 60)
-        assert not self.running("coda-display", base.USER), "the desktop goes on after logging out"
+        self.until("the login screen", lambda: self.running("clinux-lock", "greeter"), 60)
+        assert not self.running("clinux-display", base.USER), "the desktop goes on after logging out"
         time.sleep(3)
         self.screen("login-again")
 
     def check(self):
         self.step("the check that every update must pass")
-        self.guest("/usr/lib/baseline/health.d/50-codalinux-desktop boot", 70)
+        self.guest("/usr/lib/baseline/health.d/50-clinux-desktop boot", 70)
 
 
 def main():

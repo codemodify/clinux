@@ -5,7 +5,7 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 	paint2d "goframework.io/graphics-paint2d"
 	wayland "goframework.io/system-wayland"
 )

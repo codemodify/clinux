@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/talk"
+	"github.com/codemodify/clinux/window-manager/internal/talk"
 
 	"bytes"
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // Store keeps what outlives the session: the windows at the end of it, the saved sets and
@@ -22,7 +22,7 @@ type Store interface {
 }
 
 // The app that drops down from the top of the screen.
-const dropApp = "coda-drop"
+const dropApp = "clinux-drop"
 
 // spot is where a window of an app goes, saved with a session or a set.
 type spot struct {

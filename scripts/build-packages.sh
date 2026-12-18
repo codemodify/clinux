@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Build CodaLinux's own packages, which baselinelinux signs and adds to its own.
+# Build clinux's own packages, which baselinelinux signs and adds to its own.
 #
 #   scripts/build-packages.sh [VERSION]
 #   ../baselinelinux/scripts/build-iso.sh --distro distro.json --packages build/packages
 #
 # Runs as an ordinary user on an up-to-date Arch system. Output: build/packages, or
-# CODA_PACKAGES.
+# CLINUX_PACKAGES.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version="${1:-0.1.$(git -C "$root" rev-list --count HEAD)}"
 [[ "$version" =~ ^[0-9][0-9.]*$ ]] || { echo "build-packages: invalid version $version" >&2; exit 2; }
 build="$root/build"
-packages="${CODA_PACKAGES:-$build/packages}"
+packages="${CLINUX_PACKAGES:-$build/packages}"
 mkdir -p "$build/sources" "$packages"
 
 # The desktop builds against the local goframework and Baseline until they are published.
@@ -90,11 +90,11 @@ for name in "${!suite[@]}" "${!libraries[@]}"; do
   git -C "$apps/$name" archive "${suite[$name]:-${libraries[$name]}}" | tar -x -C "$SUITE_SOURCE/$name"
 done
 
-for name in codalinux-desktop codalinux-installer commander file-explorer terminal; do
+for name in clinux-desktop clinux-installer commander file-explorer terminal; do
   mkdir "$work/$name"
   cp "$root/packaging/$name/PKGBUILD" "$work/$name/"
-  (cd "$work/$name" && CODA_SOURCE="$root" CODA_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
-    BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+  (cd "$work/$name" && CLINUX_SOURCE="$root" CLINUX_VERSION="$version" SRCDEST="$build/sources" PKGDEST="$work/out" \
+    BUILDDIR="$work/tmp" PACKAGER='clinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
 done
 
 for name in "${!suite[@]}"; do
@@ -104,10 +104,10 @@ for name in "${!suite[@]}"; do
   mkdir "$work/$name"
   cp "$root/packaging/suite/PKGBUILD" "$work/$name/"
   app_version="$(git -C "$apps/$name" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M "${suite[$name]}")"
-  (cd "$work/$name" && CODA_SOURCE="$root" SUITE_APP="$name" SUITE_VERSION="$app_version" SRCDEST="$build/sources" PKGDEST="$work/out" \
-    BUILDDIR="$work/tmp" PACKAGER='CodaLinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
+  (cd "$work/$name" && CLINUX_SOURCE="$root" SUITE_APP="$name" SUITE_VERSION="$app_version" SRCDEST="$build/sources" PKGDEST="$work/out" \
+    BUILDDIR="$work/tmp" PACKAGER='clinux development' PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm)
 done
 
 rm -f "$packages"/*
 mv "$work/out"/*.pkg.tar.zst "$packages/"
-printf 'CodaLinux packages %s: %s\n' "$version" "$packages"
+printf 'clinux packages %s: %s\n' "$version" "$packages"

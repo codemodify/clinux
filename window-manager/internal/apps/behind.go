@@ -4,7 +4,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 )
 
 // bindBehind lets apps ask for what is behind a part of their window to be blurred.

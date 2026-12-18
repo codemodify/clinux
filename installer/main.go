@@ -1,6 +1,6 @@
-// coda-install installs CodaLinux, in a window. It asks what Baseline's installer needs
+// clinux-install installs clinux, in a window. It asks what Baseline's installer needs
 // to know and runs it; the questions, their checks and the work are Baseline's own,
-// shared with its terminal installer. The installer image runs it alone on coda-display.
+// shared with its terminal installer. The installer image runs it alone on clinux-display.
 package main
 
 import (
@@ -16,22 +16,22 @@ import (
 
 func main() {
 	if len(os.Args) > 1 {
-		fmt.Fprintln(os.Stderr, "Usage: coda-install\n\nRun as root on the installer image; coda-install-session shows it on its own display.")
+		fmt.Fprintln(os.Stderr, "Usage: clinux-install\n\nRun as root on the installer image; clinux-install-session shows it on its own display.")
 		os.Exit(2)
 	}
 	if os.Geteuid() != 0 {
-		fmt.Fprintln(os.Stderr, "coda-install: run the installer as root")
+		fmt.Fprintln(os.Stderr, "clinux-install: run the installer as root")
 		os.Exit(1)
 	}
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "coda-install:", err)
+		fmt.Fprintln(os.Stderr, "clinux-install:", err)
 		os.Exit(1)
 	}
 }
 
 func run() error {
 	distro := install.ReadDistro(install.DistroFile)
-	app := ui.New(ui.Options{AppID: "coda-install"})
+	app := ui.New(ui.Options{AppID: "clinux-install"})
 	win, err := app.NewWindow(platform.WindowOptions{Title: "Install " + distro.Name, Width: 860, Height: 720, MinWidth: 600, MinHeight: 480})
 	if err != nil {
 		return err

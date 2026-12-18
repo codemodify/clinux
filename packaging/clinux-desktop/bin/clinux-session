@@ -1,0 +1,19 @@
+#!/bin/sh
+# The clinux session: clinux-display, until the person logs out.
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=clinux XDG_SESSION_DESKTOP=clinux
+# The look of goframework's programs, until the person chooses another.
+look="${XDG_CONFIG_HOME:-$HOME/.config}/goframework-desktop-ui/look.json"
+[ -e "$look" ] || install -D -m 600 /usr/share/clinux/look.json "$look"
+# The programs the desktop starts by role (CLINUX_TERMINAL and the others): from
+# /usr/lib/environment.d/50-clinux.conf, as ~/.config/environment.d changes them.
+roles=$(/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator 2>/dev/null)
+while IFS= read -r line; do
+  case $line in CLINUX_*=*) export "$line" ;; esac
+done <<ROLES
+$roles
+ROLES
+cd || exit
+systemd-cat --identifier=clinux-session clinux-display /usr/lib/clinux/clinux-begin
+ended=$?
+systemctl --user stop clinux-session.target
+exit $ended

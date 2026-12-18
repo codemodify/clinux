@@ -1,27 +1,27 @@
-# CodaLinux window manager
+# clinux window manager
 
 Our own, from scratch, straight to the graphics card. What it will do and in which order:
 [docs/window-manager.md](../docs/window-manager.md).
 
 Done: steps 1 to 5, our own shell, 6, ways to arrange windows, and 7, order and ways around. Four programs:
 
-- `coda-display` starts on a bare console, has the screens, the keyboard and the mouse,
+- `clinux-display` starts on a bare console, has the screens, the keyboard and the mouse,
   and draws everything, title bars included. It lets other consoles come to the front
   (Ctrl+Alt+F1 to F12) and gives the screen back when it ends (Ctrl+Alt+Backspace for now).
-- `coda-windows` decides where windows go and what shortcuts do. The display starts it,
+- `clinux-windows` decides where windows go and what shortcuts do. The display starts it,
   from its own folder or from PATH. If it ends, or does not answer for 3 seconds, it is
   started again and finds every window where it was. Apps do not notice. Keys and clicks
   meant for it during that time are lost.
-- `coda-shell` is the panel, the launcher, quick settings, notifications, what was copied,
+- `clinux-shell` is the panel, the launcher, quick settings, notifications, what was copied,
   pictures of the screen, the tray, the list an app's screen sharing is chosen from, and
   the desktop portal (dark or light, file dialogs, pictures of the screen, sharing it,
   opening links and files) that apps reach on the session bus. The
-  display starts it, and again if it ends. `coda-shell state` says what it knows,
-  `coda-shell watch` says it again on every change, `coda-shell open launcher` opens one of
-  its cards, and `coda-shell key Super+t` does what that shortcut does.
-- `coda-lock` asks for the password, on a locked screen and, as `coda-display -login`, on
-  the login screen that `coda-login` starts. The display keeps the screen locked by itself: if
-  `coda-lock` crashes, nothing is shown until the next one asks.
+  display starts it, and again if it ends. `clinux-shell state` says what it knows,
+  `clinux-shell watch` says it again on every change, `clinux-shell open launcher` opens one of
+  its cards, and `clinux-shell key Super+t` does what that shortcut does.
+- `clinux-lock` asks for the password, on a locked screen and, as `clinux-display -login`, on
+  the login screen that `clinux-login` starts. The display keeps the screen locked by itself: if
+  `clinux-lock` crashes, nothing is shown until the next one asks.
 
 The last two have a connection of their own to the display, and a line to it for what no
 other app may do (`internal/talk`).
@@ -34,8 +34,8 @@ back to stacked puts them where they were. Besides that: zones, tabs, windows on
 workspace or above the others, and an overview of all windows.
 
 Step 7: when a session begins, the apps of the one before start again and their windows
-go where they were (`~/.local/state/codalinux/windows-session.json`). A workspace can be
-saved and put back. Rules in `~/.config/codalinux/rules.json` say where the windows of an
+go where they were (`~/.local/state/clinux/windows-session.json`). A workspace can be
+saved and put back. Rules in `~/.config/clinux/rules.json` say where the windows of an
 app go, for example `[{"App": "pavucontrol", "Space": 4, "Float": true, "Size": [600, 400],
 "Corner": "top-right"}]`; App, Title (a part of it), Space, Screen, Size, Corner, Float,
 Above, Sticky, Maximized and Fullscreen. A video taken out of a web page stays small and
@@ -52,9 +52,9 @@ workspaces slide or turn as the sides of a cube (sideways, or up and down with
 `"vertical": true`), and a dragged window wobbles. They are
 set in Settings, on the Look page, which keeps them with the other settings of the
 display (Baseline's system-config).
-`CODA_SLOW=10` shows them ten times slower. Scripts and add-ons work through
-`coda-shell key NAME` (does what a shortcut does, as if it was pressed: `coda-shell key
-Super+t`) and `coda-shell watch` (the state as JSON, one line on each change); a program
+`CLINUX_SLOW=10` shows them ten times slower. Scripts and add-ons work through
+`clinux-shell key NAME` (does what a shortcut does, as if it was pressed: `clinux-shell key
+Super+t`) and `clinux-shell watch` (the state as JSON, one line on each change); a program
 in `~/.config/autostart` starts with the session. Super+Shift+W shows the windows of the
 workspace one behind the other, the next one coming to the front with each Tab.
 
@@ -66,7 +66,7 @@ Known, and not solved:
 
 - **Sharing** asks nobody: any program may see the screens and the windows (the owner's
   choice, docs/design-choice-log.md 22), directly through the capture protocols or through
-  the desktop portal (coda-shell; coda-display films into a PipeWire source of its own,
+  the desktop portal (clinux-shell; clinux-display films into a PipeWire source of its own,
   internal/pipewire, PipeWire's protocol written in Go, since 2026-12-17), which gets the
   screen with the pointer, or the window in use where only a window is wanted. The desktop
   test reads it with libpipewire, as browsers do: a window, then the screen, in one
@@ -88,7 +88,7 @@ Known, and not solved:
   machine, never real ones. Pinches and holds go to the app under the pointer; a pen goes
   as a pen, with its pressure and tilt, to an app that knows tablets, and as the mouse
   to any other.
-- CodaLinux types in English only for now: its package leaves out Fcitx, the input method,
+- clinux types in English only for now: its package leaves out Fcitx, the input method,
   and text in every language is still shown. With Fcitx installed, Chinese, Korean and
   Russian were proven; Japanese was not.
 
@@ -136,11 +136,11 @@ Known, and not solved:
 
 | folder | what |
 |---|---|
-| `cmd/coda-display` | the program that has the screens, the keyboard and the mouse |
-| `cmd/coda-windows` | the program that decides where windows go |
-| `cmd/coda-shell` | the panel and everything it opens |
-| `cmd/coda-lock` | the lock and the login screen |
-| `cmd/coda-login` | logs people in, in the place of greetd: starts the login screen, checks with PAM, opens the session as logind wants and starts it; it speaks greetd's protocol to the login screen |
+| `cmd/clinux-display` | the program that has the screens, the keyboard and the mouse |
+| `cmd/clinux-windows` | the program that decides where windows go |
+| `cmd/clinux-shell` | the panel and everything it opens |
+| `cmd/clinux-lock` | the lock and the login screen |
+| `cmd/clinux-login` | logs people in, in the place of greetd: starts the login screen, checks with PAM, opens the session as logind wants and starts it; it speaks greetd's protocol to the login screen |
 | `internal/talk` | what the display, the shell and the lock screen tell each other |
 | `internal/own` | how the two take their own connection to the display |
 | `internal/entries` | the apps that are installed, and their icons |

@@ -10,11 +10,11 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/codemodify/codalinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // Env names the open file that is the connection.
-const Env = "CODA_DISPLAY_LINE"
+const Env = "CLINUX_DISPLAY_LINE"
 
 // News is what the display says. One of its parts is set.
 type News struct {
@@ -121,7 +121,7 @@ func (c *Conn) Receive(message any) error { return c.in.Decode(message) }
 func Dial() (*Conn, error) {
 	n, err := strconv.Atoi(os.Getenv(Env))
 	if err != nil {
-		return nil, errors.New("this program is started by coda-display")
+		return nil, errors.New("this program is started by clinux-display")
 	}
 	os.Unsetenv(Env) // not for what we start
 	f := os.NewFile(uintptr(n), "display")

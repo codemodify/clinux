@@ -22,7 +22,7 @@ build() {
 }
 
 package() {
-  local here="$CODA_SOURCE/packaging/commander" from="$COMMANDER_SOURCE/commander" size
+  local here="$CLINUX_SOURCE/packaging/commander" from="$COMMANDER_SOURCE/commander" size
   install -Dm755 -t "$pkgdir/usr/bin" "$srcdir"/{commanderd,commander-plugins,commander-gui,commander-tui}
   install -Dm644 -t "$pkgdir/usr/share/applications" "$here/commander.desktop"
   for size in 16 22 24 32 48 64 96 128 256 512; do

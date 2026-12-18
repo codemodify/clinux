@@ -3,7 +3,7 @@ package apps
 import (
 	"time"
 
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 )
 
 // rest knows since when nobody has touched the machine.

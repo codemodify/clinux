@@ -1,4 +1,4 @@
-module github.com/codemodify/codalinux/window-manager
+module github.com/codemodify/clinux/window-manager
 
 go 1.27
 

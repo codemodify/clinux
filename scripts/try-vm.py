@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Try CodaLinux by hand in a virtual machine with a window.
+"""Try clinux by hand in a virtual machine with a window.
 
   scripts/try-vm.py new DISK_FOLDER   start from the installed disk of a desktop test
   scripts/try-vm.py install ISO       start on an empty disk, with the installer
@@ -55,18 +55,18 @@ WINDOW = {
 # Runs in the machine. $1 is the package's files.
 APPLY = r'''
 set -e
-tree=/var/lib/extensions/coda-try
+tree=/var/lib/extensions/clinux-try
 rm -rf $tree.new; mkdir -p $tree.new/usr/lib/extension-release.d
-tar -xf /run/coda-try.tar -C $tree.new usr; rm /run/coda-try.tar
-echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.coda-try
+tar -xf /run/clinux-try.tar -C $tree.new usr; rm /run/clinux-try.tar
+echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.clinux-try
 rm -rf $tree; mv $tree.new $tree
 systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
 # What the package manager would do after an installation.
 if glib-compile-schemas --targetdir=$tree/usr/share/glib-2.0/schemas /usr/share/glib-2.0/schemas; then systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1; fi
 systemctl enable systemd-sysext.service 2>&1
 systemctl daemon-reload
-systemd-tmpfiles --create codalinux.conf 2>&1 || true
-pkill -x coda-shell || true
+systemd-tmpfiles --create clinux.conf 2>&1 || true
+pkill -x clinux-shell || true
 '''
 
 # Runs in the machine: the desktop test's login becomes the easy one. The old disk
@@ -75,9 +75,9 @@ SIMPLE = r'''
 set -e
 old=$(cat)
 for disk in $(blkid -t TYPE=crypto_LUKS -o device); do
-    printf %s "$old" > /run/coda-old; printf 1 > /run/coda-new
-    cryptsetup luksChangeKey --batch-mode --key-file=/run/coda-old $disk /run/coda-new || echo "The disk password of $disk was not changed."
-    rm -f /run/coda-old /run/coda-new
+    printf %s "$old" > /run/clinux-old; printf 1 > /run/clinux-new
+    cryptsetup luksChangeKey --batch-mode --key-file=/run/clinux-old $disk /run/clinux-new || echo "The disk password of $disk was not changed."
+    rm -f /run/clinux-old /run/clinux-new
 done
 if id ann >/dev/null 2>&1; then
     loginctl terminate-user ann 2>/dev/null || true
@@ -86,7 +86,7 @@ if id ann >/dev/null 2>&1; then
     usermod -l user -d /home/user -m ann
     groupmod -n user ann
     sed -i 's/^ann:/user:/' /etc/subuid /etc/subgid
-    if [ -f /var/lib/codalinux-login/last ]; then sed -i 's/\bann\b/user/' /var/lib/codalinux-login/last; fi
+    if [ -f /var/lib/clinux-login/last ]; then sed -i 's/\bann\b/user/' /var/lib/clinux-login/last; fi
 fi
 echo user:1 | chpasswd
 echo "The disk password is 1; the account is user, password 1."
@@ -146,7 +146,7 @@ def main():
         OUT.mkdir(mode=0o700)
         for name in ("disk.qcow2", "OVMF_VARS.fd"):
             subprocess.run(["cp", "--reflink=auto", source / name, OUT / name], check=True)
-        runtime = tempfile.mkdtemp(prefix="coda-try-")
+        runtime = tempfile.mkdtemp(prefix="clinux-try-")
         shutil.copyfile(source / "vm.json", OUT / "vm.json")
         configure(vm, runtime=runtime, qga=runtime + "/qga.sock", qmp=runtime + "/qmp.sock", cpus=6)
         vm = tests.Settings(OUT).vm  # it types the test's disk password once
@@ -170,7 +170,7 @@ def main():
         vm.rpc(qmp=True).call("screendump", {"filename": str(Path(sys.argv[2]).resolve()), "format": "png"})
     elif command == "change":
         packages = OUT / "packages"
-        subprocess.run([ROOT / "scripts/build-packages.sh"], check=True, env=os.environ | {"CODA_PACKAGES": str(packages)})
+        subprocess.run([ROOT / "scripts/build-packages.sh"], check=True, env=os.environ | {"CLINUX_PACKAGES": str(packages)})
         subprocess.run([BASELINE / "scripts/build-packages.sh"], check=True)
         files, tar = OUT / "files", OUT / "files.tar"
         shutil.rmtree(files, ignore_errors=True)
@@ -180,7 +180,7 @@ def main():
             if package.parent == packages or package.name.startswith(ours):
                 subprocess.run(["tar", "-xf", package, "-C", files, "usr"], check=True)
         subprocess.run(["tar", "-cf", tar, "--owner=0", "--group=0", "-C", files, "usr"], check=True)
-        vm.upload(tar, "/run/coda-try.tar")
+        vm.upload(tar, "/run/clinux-try.tar")
         code, out, err = vm.execute(["/bin/bash", "-c", APPLY])
         print((out + err).decode(errors="replace").strip())
         if code:

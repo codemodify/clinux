@@ -1,8 +1,8 @@
 package apps
 
 import (
-	"github.com/codemodify/codalinux/window-manager/internal/protocols"
-	"github.com/codemodify/codalinux/window-manager/internal/wire"
+	"github.com/codemodify/clinux/window-manager/internal/protocols"
+	"github.com/codemodify/clinux/window-manager/internal/wire"
 )
 
 // bindMoments lets apps ask when exactly a picture of theirs was seen. Films keep step

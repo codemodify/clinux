@@ -23,7 +23,7 @@ func Connect() error {
 	}
 	private := os.Getenv("WAYLAND_SOCKET")
 	if private == "" {
-		return errors.New("this program is started by coda-display")
+		return errors.New("this program is started by clinux-display")
 	}
 	os.Unsetenv("WAYLAND_SOCKET")
 	screen := platform.Default(false)

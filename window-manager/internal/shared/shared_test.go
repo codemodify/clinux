@@ -46,9 +46,9 @@ func memory(t *testing.T, data []byte) int {
 }
 
 // It needs a graphics driver, so it runs in a virtual machine only, with
-// CODA_CARD_TEST=1 MESA_LOADER_DRIVER_OVERRIDE=swrast and /dev/udmabuf.
+// CLINUX_CARD_TEST=1 MESA_LOADER_DRIVER_OVERRIDE=swrast and /dev/udmabuf.
 func TestDraw(t *testing.T) {
-	if os.Getenv("CODA_CARD_TEST") == "" {
+	if os.Getenv("CLINUX_CARD_TEST") == "" {
 		t.Skip("only in a virtual machine")
 	}
 	painter := func() (*gles.Device, *paint2d.Context) {
