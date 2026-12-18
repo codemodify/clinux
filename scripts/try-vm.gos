@@ -1,0 +1,289 @@
+#!/usr/bin/env gos
+
+// Try clinux by hand in a virtual machine with a window.
+//
+//	scripts/try-vm.gos new DISK_FOLDER   start from the installed disk of a desktop test
+//	scripts/try-vm.gos install ISO       start on an empty disk, with the installer
+//	scripts/try-vm.gos start | stop      the machine keeps its disk in build/try
+//	scripts/try-vm.gos change            build our packages and put them in the running machine
+//	scripts/try-vm.gos shot FILE.png     a picture of its screen
+//	scripts/try-vm.gos simple            give a machine from `new` the easy login
+//
+// A machine from `new` gets the easy login at once: the disk password is 1, and the
+// account is "user" with the password 1. It is for trying only, never for real use.
+//
+// `change` lays the new files over /usr as a system extension, which survives restarts
+// of the machine. The system below it stays as it was installed. BLINUX is the blinux
+// folder, by default next to this repository; alinux must be next to it too, for its
+// tests/vm. With HIDDEN=1 the machine starts without its window. Where this machine's
+// QEMU has a 3D card (virtio-vga-gl, with virglrenderer) the machine gets one backed
+// by the real card; GL=0 keeps the plain one. With SCREENS=2 it has sockets for two
+// screens; the second is plugged in with
+// `echo on > /sys/class/drm/card0-Virtual-2/status` in the machine. With CARDS=2 it has
+// a second, plain graphics card (bochs-display, no 3D) with a screen of its own
+// (1280x800). TRY names another folder than build/try, for a second machine. With
+// SECURE_BOOT=1, `install` gives the machine firmware that enforces Secure Boot once
+// the installer has given it the machine's keys.
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/codemodify/alinux/tests/vm@../../alinux/tests/vm"
+)
+
+// The desktop test's disk password, which `new` changes.
+const testPassword = "correct horse 7"
+
+const usage = `usage: scripts/try-vm.gos new DISK_FOLDER | install ISO | start | stop | change | shot FILE.png | simple`
+
+// apply runs in the machine. /run/clinux-try.tar holds the packages' files.
+const apply = `
+set -e
+tree=/var/lib/extensions/clinux-try
+rm -rf $tree.new; mkdir -p $tree.new/usr/lib/extension-release.d
+tar -xf /run/clinux-try.tar -C $tree.new usr; rm /run/clinux-try.tar
+echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.clinux-try
+rm -rf $tree; mv $tree.new $tree
+systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
+# What the package manager would do after an installation.
+if glib-compile-schemas --targetdir=$tree/usr/share/glib-2.0/schemas /usr/share/glib-2.0/schemas; then systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1; fi
+systemctl enable systemd-sysext.service 2>&1
+systemctl daemon-reload
+systemd-tmpfiles --create clinux.conf 2>&1 || true
+pkill -x clinux-shell || true
+`
+
+// simple runs in the machine: the desktop test's login becomes the easy one. The old
+// disk password comes on its input.
+const simple = `
+set -e
+old=$(cat)
+for disk in $(blkid -t TYPE=crypto_LUKS -o device); do
+    printf %s "$old" > /run/clinux-old; printf 1 > /run/clinux-new
+    cryptsetup luksChangeKey --batch-mode --key-file=/run/clinux-old $disk /run/clinux-new || echo "The disk password of $disk was not changed."
+    rm -f /run/clinux-old /run/clinux-new
+done
+if id ann >/dev/null 2>&1; then
+    loginctl terminate-user ann 2>/dev/null || true
+    for i in $(seq 20); do pgrep -u ann >/dev/null || break; sleep 0.5; done
+    pkill -9 -u ann || true; sleep 1
+    usermod -l user -d /home/user -m ann
+    groupmod -n user ann
+    sed -i 's/^ann:/user:/' /etc/subuid /etc/subgid
+    if [ -f /var/lib/clinux-login/last ]; then sed -i 's/\bann\b/user/' /var/lib/clinux-login/last; fi
+fi
+echo user:1 | chpasswd
+echo "The disk password is 1; the account is user, password 1."
+`
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "try-vm:", err)
+		os.Exit(1)
+	}
+}
+
+func env(name, otherwise string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return otherwise
+}
+
+func command(dir string, extra []string, name string, args ...string) error {
+	c := exec.Command(name, args...)
+	c.Dir, c.Stdout, c.Stderr = dir, os.Stdout, os.Stderr
+	c.Env = append(os.Environ(), extra...)
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// offers tells whether this machine's QEMU has a device or a display of that name.
+func offers(kind, name string) bool {
+	out, _ := exec.Command("qemu-system-x86_64", "-"+kind, "help").Output()
+	return strings.Contains(string(out), `"`+name+`"`) || strings.Contains(string(out), "\n"+name+"\n")
+}
+
+// window gives the machine its window, its devices and its graphics card.
+func window(c *vm.Config) {
+	// With the pointer in the window every key goes to the machine, the Super key too.
+	display := "gtk,zoom-to-fit=on,grab-on-hover=on,show-menubar=off"
+	// Fixed slots: the disk must stay where the firmware found it.
+	devices := []string{"-device", "virtio-tablet-pci,addr=0x10", "-device", "qemu-xhci,id=usb,addr=0x12", "-audiodev", "pipewire,id=sound",
+		"-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"}
+	if os.Getenv("HIDDEN") != "" {
+		display = "none"
+		devices = devices[:4]
+	}
+	// A 3D card backed by this machine's graphics card, where QEMU has one: the display
+	// then paints with the card, as on real hardware. GL=0 keeps the plain one.
+	video := "virtio-vga"
+	if env("GL", "1") != "0" && offers("device", "virtio-vga-gl") {
+		if display == "none" && offers("display", "egl-headless") {
+			video, display = "virtio-vga-gl", "egl-headless"
+		} else if display != "none" {
+			video, display = "virtio-vga-gl", display+",gl=on"
+		}
+	}
+	// The card sits behind a PCIe port, which takes the card's old slot (the disk keeps
+	// its own), so that it can keep what it shows over sleep: on the bus itself it is
+	// reset when the machine sleeps and forgets every picture the display gave it.
+	c.Video = "pcie-root-port,id=video-port,bus=pcie.0,chassis=9,addr=0x1"
+	c.Display = display
+	c.Devices = append(devices, "-device", video+",id=video,max_outputs="+env("SCREENS", "1")+
+		",xres=1920,yres=1080,bus=video-port,x-pcie-pm-no-soft-reset=on")
+	if os.Getenv("CARDS") == "2" {
+		c.Devices = append(c.Devices, "-device", "bochs-display,id=video2,xres=1280,yres=800,addr=0x13")
+	}
+}
+
+func simplify(machine *vm.VM) error {
+	r, err := machine.Execute([]string{"/bin/bash", "-c", simple}, []byte(testPassword), 10*time.Minute)
+	if err != nil {
+		return err
+	}
+	fmt.Println(strings.TrimSpace(string(append(r.Stdout, r.Stderr...))))
+	if r.Code != 0 {
+		return fmt.Errorf("the easy login was not set up (%d)", r.Code)
+	}
+	return nil
+}
+
+func run(args []string) error {
+	script, _ := filepath.Abs(os.Args[0])
+	root := filepath.Dir(filepath.Dir(script))
+	blinux := env("BLINUX", filepath.Join(filepath.Dir(root), "blinux"))
+	out := filepath.Join(root, env("TRY", "build/try"))
+	if len(args) < 1 {
+		return fmt.Errorf("%s", usage)
+	}
+	machine, err := vm.New(out, filepath.Join(filepath.Dir(root), "alinux"))
+	if err != nil {
+		return err
+	}
+	machine.BeforeStart = window
+	switch args[0] {
+	case "new", "install":
+		if len(args) != 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		if _, err := os.Lstat(out); err == nil {
+			return fmt.Errorf("%s exists: stop the machine and remove the folder first", out)
+		}
+		source, err := filepath.Abs(args[1])
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(source); err != nil {
+			return err
+		}
+		if args[0] == "install" {
+			machine.SecureBoot = os.Getenv("SECURE_BOOT") == "1"
+			return machine.Create(source, "64G", "6G", 6)
+		}
+		if err := os.Mkdir(out, 0o700); err != nil {
+			return err
+		}
+		for _, name := range []string{"disk.qcow2", "OVMF_VARS.fd", "vm.json"} {
+			if err := command("", nil, "cp", "--reflink=auto", filepath.Join(source, name), filepath.Join(out, name)); err != nil {
+				return err
+			}
+		}
+		runtime, err := os.MkdirTemp("", "clinux-try-")
+		if err != nil {
+			return err
+		}
+		c, err := machine.Config()
+		if err != nil {
+			return err
+		}
+		c.Runtime, c.QGA, c.QMP, c.CPUs = runtime, filepath.Join(runtime, "qga.sock"), filepath.Join(runtime, "qmp.sock"), 6
+		if err := machine.SetConfig(c); err != nil {
+			return err
+		}
+		// It types the test's disk password once.
+		machine.OnPassword = func() { machine.Type(testPassword + "\n") }
+		if err := machine.Start(false); err != nil {
+			return err
+		}
+		if err := machine.Wait(4 * time.Minute); err != nil {
+			return err
+		}
+		return simplify(machine)
+	case "start":
+		c, err := machine.Config()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(c.Runtime, 0o700); err != nil {
+			return err
+		}
+		return machine.Start(false)
+	case "simple":
+		return simplify(machine)
+	case "stop":
+		return machine.Stop()
+	case "shot":
+		if len(args) != 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		return machine.Screenshot(args[1])
+	case "change":
+		packages := filepath.Join(out, "packages")
+		if err := command(root, []string{"CLINUX_PACKAGES=" + packages}, filepath.Join(root, "scripts/build-packages.sh")); err != nil {
+			return err
+		}
+		if err := command(blinux, nil, filepath.Join(blinux, "scripts/build-packages.sh")); err != nil {
+			return err
+		}
+		files, archive := filepath.Join(out, "files"), filepath.Join(out, "files.tar")
+		if err := os.RemoveAll(files); err != nil {
+			return err
+		}
+		if err := os.Mkdir(files, 0o755); err != nil {
+			return err
+		}
+		mine, _ := filepath.Glob(filepath.Join(packages, "*.pkg.tar.zst"))
+		layers, _ := filepath.Glob(filepath.Join(blinux, "build/repository/*.pkg.tar.zst"))
+		for _, p := range layers {
+			name := filepath.Base(p)
+			for _, prefix := range []string{"system-sandbox-", "system-update-", "system-config-"} {
+				if strings.HasPrefix(name, prefix) {
+					mine = append(mine, p)
+					break
+				}
+			}
+		}
+		for _, p := range mine {
+			if err := command("", nil, "tar", "-xf", p, "-C", files, "usr"); err != nil {
+				return err
+			}
+		}
+		if err := command("", nil, "tar", "-cf", archive, "--owner=0", "--group=0", "-C", files, "usr"); err != nil {
+			return err
+		}
+		if err := machine.Upload(archive, "/run/clinux-try.tar"); err != nil {
+			return err
+		}
+		r, err := machine.Execute([]string{"/bin/bash", "-c", apply}, nil, 10*time.Minute)
+		if err != nil {
+			return err
+		}
+		fmt.Println(strings.TrimSpace(string(append(r.Stdout, r.Stderr...))))
+		if r.Code != 0 {
+			return fmt.Errorf("the new files were not put in (%d)", r.Code)
+		}
+		fmt.Println("The new files are in. The panel has restarted; the rest shows after logging out and in.")
+		return nil
+	}
+	return fmt.Errorf("%s", usage)
+}

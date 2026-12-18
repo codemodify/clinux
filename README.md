@@ -68,9 +68,9 @@ every package against that key. Installed machines use Secure Boot with keys of 
 ```sh
 scripts/test-matrix.sh                                         # what every release must pass
 scripts/qemu-desktop-test.py --iso IMAGE --out build/desktop   # install, log in, use it
-scripts/try-vm.py start                                        # use it by hand in a window
-scripts/try-vm.py change                                       # bring changes into that VM
-TRY=build/try2 scripts/try-vm.py install IMAGE                  # the installer, in a second VM
+scripts/try-vm.gos start                                        # use it by hand in a window
+scripts/try-vm.gos change                                       # bring changes into that VM
+TRY=build/try2 scripts/try-vm.gos install IMAGE                  # the installer, in a second VM
 ```
 
 The installer image starts the installer window on the first console. If our display
