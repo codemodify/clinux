@@ -2,6 +2,8 @@
 package entries
 
 import (
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
+
 	"bufio"
 	"os"
 	"os/exec"
@@ -184,11 +186,11 @@ func command(line string, a App, path string) []string {
 // Command starts the app.
 func (a App) Command() []string {
 	c := a.Exec
-	if a.Terminal {
-		c = append([]string{"terminal", "--title", a.Name}, c...)
-	}
 	if a.Folder != "" {
 		c = append([]string{"env", "-C", a.Folder}, c...)
+	}
+	if a.Terminal { // first: the desktop fills in the terminal (talk.Expand)
+		c = append([]string{talk.Terminal, "--title", a.Name}, c...)
 	}
 	return c
 }

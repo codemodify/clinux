@@ -446,6 +446,11 @@ func (d *display) shortcut(e input.Event) bool {
 // start runs a program that shows its windows here, and says whether it started. over,
 // if any, is called on another goroutine when the program has ended.
 func (d *display) start(command []string, over func(error)) bool {
+	command, err := talk.Expand(command)
+	if err != nil {
+		log.Print(err)
+		return false
+	}
 	c := exec.Command(command[0], command[1:]...)
 	own := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, paint2d.EnvPaintMSAA+"=") })
 	c.Env = append(own, "WAYLAND_DISPLAY="+d.desk.Server.Name, "XDG_SESSION_TYPE=wayland", "XDG_ACTIVATION_TOKEN="+d.desk.Pass())

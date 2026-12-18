@@ -80,7 +80,7 @@ func (s *shell) newPanel(x talk.Screen) (*panel, error) {
 	p.clock.strong = true
 	p.bar.middle.Add(p.clock)
 
-	settings := func(area string) func() { return func() { s.run("coda-settings", area) } }
+	settings := func(area string) func() { return func() { s.run(talk.Settings, area) } }
 	p.film = newTile(style.IconVideo, "", "The screen or a window is being shared", nil)
 	p.film.alert = true
 	p.language = newTile(0, "", "", nil)
@@ -365,7 +365,7 @@ func (p *panel) languages(at paint2d.Point) {
 		lines = append(lines, &widgets.MenuItem{Text: p.s.languageName(id), Checkable: true, RadioGroup: "language", Checked: i == p.s.state.Language,
 			OnClick: func() { p.s.send(talk.Order{Language: &i}) }})
 	}
-	lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: "Languages…", Icon: style.IconSettings, OnClick: func() { p.s.run("coda-settings", "language") }})
+	lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: "Languages…", Icon: style.IconSettings, OnClick: func() { p.s.run(talk.Settings, "language") }})
 	p.s.hang(p.language, at, lines)
 }
 

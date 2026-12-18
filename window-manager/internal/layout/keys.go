@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
+
 	"slices"
 	"strconv"
 	"strings"
@@ -10,10 +12,10 @@ import (
 
 // programs are started by a shortcut.
 var programs = map[string][]string{
-	"Super+Return":          {"terminal"},
-	"Super+e":               {"commander-gui"},
-	"Super+f":               {"firefox"},
-	"Super+comma":           {"coda-settings"},
+	"Super+Return":          {talk.Terminal},
+	"Super+e":               {talk.FileExplorer},
+	"Super+f":               {talk.Browser},
+	"Super+comma":           {talk.Settings},
 	"XF86AudioRaiseVolume":  {"wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "5%+"},
 	"XF86AudioLowerVolume":  {"wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"},
 	"XF86AudioMute":         {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"},

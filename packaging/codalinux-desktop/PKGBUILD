@@ -58,6 +58,7 @@ package() {
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/codalinux/default.png"
   install -Dm644 -t "$share/codalinux" "$here/look.json"
   install -Dm644 -t "$share/applications" "$here/coda-settings.desktop"
+  install -Dm644 -t "$lib/environment.d" "$here/50-codalinux.conf"
   # The default apps open the file types they say they open (packaging/suite).
   # Folders open in File Explorer.
   {

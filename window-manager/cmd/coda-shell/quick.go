@@ -22,7 +22,7 @@ func (s *shell) quick() *card {
 		t.widest = 168
 		return t
 	}
-	area := func(name string) func() { return func() { s.close(); s.run("coda-settings", name) } }
+	area := func(name string) func() { return func() { s.close(); s.run(talk.Settings, name) } }
 	net := big(markOffline, area("network"))
 	blue := big(markBluetooth, func() { on := !s.status.BlueOn; go s.machine.power("org.bluez", "org.bluez.Adapter1", on) })
 	wifi := big(markWifi[3], func() {
@@ -41,7 +41,7 @@ func (s *shell) quick() *card {
 	lightLine.AddFlex(light, 1)
 
 	power := muted("")
-	settings := newTile(style.IconSettings, "All settings", "Super+,", func() { s.close(); s.run("coda-settings") })
+	settings := newTile(style.IconSettings, "All settings", "Super+,", func() { s.close(); s.run(talk.Settings) })
 	leave := newTile(markPower, "Leave", "Lock, sleep, restart, shut down or log out", func() { s.swap("leave", s.leave) })
 	lock := newTile(style.IconLock, "Lock", "Super+L", func() { s.close(); s.send(talk.Order{Lock: true}) })
 	last := widgets.NewRow(settings).WithGap(4).WithAlign(layout.AlignCenter)

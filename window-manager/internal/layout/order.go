@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"github.com/codemodify/codalinux/window-manager/internal/talk"
+
 	"bytes"
 	"encoding/json"
 	"maps"
@@ -272,7 +274,7 @@ func (l *Layout) dropDown(a *link.Answer) {
 		}
 		return
 	}
-	a.Run = append(a.Run, []string{"terminal", "--app-id=" + dropApp})
+	a.Run = append(a.Run, []string{talk.Terminal, "--app-id=" + dropApp})
 }
 
 // dropPlace puts the drop-down terminal at the top of the screen in use.

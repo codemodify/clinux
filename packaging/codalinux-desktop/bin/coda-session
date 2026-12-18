@@ -4,6 +4,14 @@ export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=CodaLinux XDG_SESSION_DESKTO
 # The look of goframework's programs, until the person chooses another.
 look="${XDG_CONFIG_HOME:-$HOME/.config}/goframework-desktop-ui/look.json"
 [ -e "$look" ] || install -D -m 600 /usr/share/codalinux/look.json "$look"
+# The programs the desktop starts by role (CODA_TERMINAL and the others): from
+# /usr/lib/environment.d/50-codalinux.conf, as ~/.config/environment.d changes them.
+roles=$(/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator 2>/dev/null)
+while IFS= read -r line; do
+  case $line in CODA_*=*) export "$line" ;; esac
+done <<ROLES
+$roles
+ROLES
 cd || exit
 systemd-cat --identifier=coda-session coda-display /usr/lib/codalinux/coda-begin
 ended=$?
