@@ -119,7 +119,12 @@ if os.environ.get("GL", "1") != "0" and offers("device", "virtio-vga-gl"):
         video, WINDOW["display"] = "virtio-vga-gl", "egl-headless"
     elif WINDOW["display"] != "none":
         video, WINDOW["display"] = "virtio-vga-gl", WINDOW["display"] + ",gl=on"
-WINDOW["video"] = f"{video},id=video,max_outputs={int(os.environ.get('SCREENS', 1))},xres=1920,yres=1080"
+# The card sits behind a PCIe port, which takes the card's old slot (the disk keeps its
+# own), so that it can keep what it shows over sleep: on the bus itself it is reset when
+# the machine sleeps and forgets every picture the display gave it.
+WINDOW["video"] = "pcie-root-port,id=video-port,bus=pcie.0,chassis=9,addr=0x1"
+WINDOW["devices"] = WINDOW["devices"] + ["-device", f"{video},id=video,max_outputs={int(os.environ.get('SCREENS', 1))},"
+                                         "xres=1920,yres=1080,bus=video-port,x-pcie-pm-no-soft-reset=on"]
 if os.environ.get("CARDS", "1") == "2":
     WINDOW["devices"] = WINDOW["devices"] + ["-device", "bochs-display,id=video2,xres=1280,yres=800,addr=0x13"]
 
