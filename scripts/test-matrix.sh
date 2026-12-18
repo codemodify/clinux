@@ -26,6 +26,11 @@ stamp() { echo "0.1.$(git -C "$root" rev-list --count HEAD).$(date -u +%Y%m%d%H%
 export RELEASES="$root/build/matrix/releases"
 release() { RELEASE_DIRTY=1 "$capped" -m 10G "$root/scripts/release.sh" "$1" "$channel" >"$2" 2>&1 || { tail -20 "$2" >&2; exit 1; }; }
 
+# Each test machine's disk grows to some 25G. Below this, the disk would fill and QEMU
+# would pause the machine, which looks like a test that hangs.
+free=$(df --output=avail -BG "$root/build" 2>/dev/null | tail -1 | tr -dc 0-9)
+((free >= 150)) || { echo "test-matrix: only ${free}G of disk is free; 150G are needed" >&2; exit 1; }
+
 out="$root/build/matrix/$(date -u +%Y%m%d-%H%M%S)"
 mkdir -p "$out"
 before="$RELEASES/before"
@@ -56,6 +61,14 @@ for run in "${runs[@]}"; do
     result=failed failed=1
   fi
   echo "$run: $result" | tee -a "$out/summary.txt"
+  # A machine that passed is not needed again. Of the failed ones only the newest is
+  # kept, to look into; their logs and pictures stay.
+  if [[ "$result" == passed ]]; then
+    rm -f "$out/$run"/*.qcow2 "$out/$run"/OVMF_VARS.fd
+  else
+    find "$root/build/matrix" -mindepth 3 -maxdepth 3 \( -name '*.qcow2' -o -name OVMF_VARS.fd \) \
+      ! -path "$out/$run/*" -delete
+  fi
 done
 # A release that passed all three is the release before for the next run.
 if ((!failed)) && ((${#runs[@]} == 3)); then
