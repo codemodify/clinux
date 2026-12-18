@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/codemodify/blinux/system-config/open"
+	"github.com/codemodify/alinux/system-config/open"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
 	_ "goframework.io/desktop-ui-themes-desktop"

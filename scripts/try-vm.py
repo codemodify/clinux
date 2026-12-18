@@ -36,11 +36,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 BLINUX = Path(os.environ.get("BLINUX", ROOT.parent / "blinux"))
+ALINUX = Path(os.environ.get("ALINUX", ROOT.parent / "alinux"))
 OUT = ROOT / os.environ.get("TRY", "build/try")
-spec = importlib.util.spec_from_file_location("blinux_qemu", BLINUX / "scripts/qemu-test.py")
+spec = importlib.util.spec_from_file_location("alinux_qemu", ALINUX / "scripts/qemu-test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
-spec = importlib.util.spec_from_file_location("blinux_settings_e2e", BLINUX / "scripts/qemu-settings-e2e.py")
+spec = importlib.util.spec_from_file_location("alinux_settings_e2e", ALINUX / "scripts/qemu-settings-e2e.py")
 tests = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tests)
 

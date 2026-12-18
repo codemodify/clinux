@@ -9,13 +9,14 @@
 #   SHA256SUMS, SHA256SUMS.sig   checksums of both, signed with the same key as the packages
 #   release.json                 the version, the channel, and the commit of every part
 #
-# Everything is signed with blinux's signing key. BLINUX_SIGNING_HOME names the GnuPG
+# Everything is signed with alinux's signing key. ALINUX_SIGNING_HOME names the GnuPG
 # folder of the release key; without it the development key signs, which is for tests
 # only. A release is made from committed work: RELEASE_DIRTY=1 allows changes that are not
 # committed, for tests, and release.json says so.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 blinux="$(realpath "${BLINUX:-$root/../blinux}")"
+alinux="$(realpath "${ALINUX:-$root/../alinux}")"
 version="${1:-}" channel="${2:-}"
 [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { sed -n '2,4s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 [[ "$channel" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]] || { echo "release: CHANNEL_URL is an http or https address" >&2; exit 2; }
@@ -23,7 +24,7 @@ out="${RELEASES:-$root/build/release}/$version"
 [[ ! -e "$out" ]] || { echo "release: $out exists already" >&2; exit 1; }
 
 dirty=false
-for tree in "$root" "$blinux"; do
+for tree in "$root" "$blinux" "$alinux"; do
   if [[ -n "$(git -C "$tree" status --porcelain)" ]]; then
     [[ "${RELEASE_DIRTY:-}" == 1 ]] || { echo "release: $tree has changes that are not committed" >&2; exit 1; }
     dirty=true
@@ -45,14 +46,14 @@ PY
 cp -a "$blinux/build/repository/." "$out/channel/"
 iso="clinux-$version-x86_64.iso"
 cp "$(ls -t "$blinux"/build/out/*.iso | head -1)" "$out/$iso"
-(cd "$out" && sha256sum "$iso" channel/blinux.db.tar.gz >SHA256SUMS)
-GNUPGHOME="${BLINUX_SIGNING_HOME:-$blinux/.dev-key}" gpg --batch --yes --local-user "$key" --detach-sign "$out/SHA256SUMS"
-python3 -I - "$out/release.json" "$version" "$channel" "$key" "$dirty" "$root" "$blinux" <<'PY'
+(cd "$out" && sha256sum "$iso" channel/system.db.tar.gz >SHA256SUMS)
+GNUPGHOME="${ALINUX_SIGNING_HOME:-$alinux/.dev-key}" gpg --batch --yes --local-user "$key" --detach-sign "$out/SHA256SUMS"
+python3 -I - "$out/release.json" "$version" "$channel" "$key" "$dirty" "$root" "$blinux" "$alinux" <<'PY'
 import json, subprocess, sys
 path, version, channel, key, dirty, *trees = sys.argv[1:]
 commit = lambda tree: subprocess.run(["git", "-C", tree, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 release = {"version": version, "channel": channel, "key": key, "uncommitted_changes": dirty == "true",
-           "commits": {"clinux": commit(trees[0]), "blinux": commit(trees[1])}}
+           "commits": {"clinux": commit(trees[0]), "blinux": commit(trees[1]), "alinux": commit(trees[2])}}
 open(path, "w").write(json.dumps(release, indent=2) + "\n")
 PY
 echo "release: $out"

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/codemodify/blinux/system-config/engine"
-	"github.com/codemodify/blinux/system-config/rpc"
-	"github.com/codemodify/blinux/system-config/settings"
+	"github.com/codemodify/alinux/system-config/engine"
+	"github.com/codemodify/alinux/system-config/rpc"
+	"github.com/codemodify/alinux/system-config/settings"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/layout"
 	"goframework.io/desktop-ui/widget"

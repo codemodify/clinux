@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/codemodify/blinux/installer/install"
+	"github.com/codemodify/alinux/installer/install"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
 	_ "goframework.io/desktop-ui-themes-desktop"

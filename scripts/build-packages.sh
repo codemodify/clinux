@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build clinux's own packages, which blinux signs and adds to its own.
+# Build clinux's own packages, which alinux's build (through blinux's) signs and adds
+# to the layers'.
 #
 #   scripts/build-packages.sh [VERSION]
 #   ../blinux/scripts/build-iso.sh --distro distro.json --packages build/packages
@@ -14,15 +15,15 @@ build="$root/build"
 packages="${CLINUX_PACKAGES:-$build/packages}"
 mkdir -p "$build/sources" "$packages"
 
-# The desktop builds against the local goframework and blinux until they are published.
+# The desktop builds against the local goframework and alinux until they are published.
 framework="${GOFRAMEWORK:-$HOME/go/src/goframework.io}"
-blinux="$(realpath "${BLINUX:-$root/../blinux}")"
-rm -f "$root/settings/go.work" "$root/installer/go.work"  # they may name another copy of blinux
+alinux="$(realpath "${ALINUX:-$root/../alinux}")"
+rm -f "$root/settings/go.work" "$root/installer/go.work"  # they may name another copy of alinux
 python3 "$framework/tools/app-workspace.py" "$root/settings" >/dev/null
 python3 "$framework/tools/app-workspace.py" "$root/installer" >/dev/null
 python3 "$framework/tools/app-workspace.py" "$root/window-manager" >/dev/null
-(cd "$root/settings" && go work use "$blinux/system-config")
-(cd "$root/installer" && go work use "$blinux/system-config" "$blinux/installer")
+(cd "$root/settings" && go work use "$alinux/system-config")
+(cd "$root/installer" && go work use "$alinux/system-config" "$alinux/installer")
 
 work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT

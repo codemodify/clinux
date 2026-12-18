@@ -2,7 +2,7 @@
 """Install clinux in disposable QEMU, log in on its login screen and use the desktop.
 
 Keys are pressed on the virtual machine's keyboard, and what happened is read from
-the panel. Screenshots go to the output folder. BLINUX is the blinux folder,
+the panel. Screenshots go to the output folder. ALINUX is the alinux folder,
 by default next to this repository.
 
   --card 3d       a graphics card with 3D, backed by the real one (virtio-vga-gl); the
@@ -32,8 +32,8 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-BLINUX = Path(os.environ.get("BLINUX", ROOT.parent / "blinux"))
-spec = importlib.util.spec_from_file_location("blinux_settings_e2e", BLINUX / "scripts/qemu-settings-e2e.py")
+ALINUX = Path(os.environ.get("ALINUX", ROOT.parent / "alinux"))
+spec = importlib.util.spec_from_file_location("alinux_settings_e2e", ALINUX / "scripts/qemu-settings-e2e.py")
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 

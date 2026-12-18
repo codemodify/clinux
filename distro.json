@@ -2,6 +2,7 @@
   "format": 1,
   "id": "clinux",
   "name": "clinux",
+  "parent": "blinux",
   "packages": [
     "pipewire-jack", "clinux-desktop", "commander",
     "comms-mail", "comms-chat-team", "comms-chat-lan", "media-player-music",
