@@ -118,7 +118,7 @@ def install(folder, out):
             desktop = out / "usr/share/applications" / (c["name"] + ".desktop")
             desktop.parent.mkdir(parents=True, exist_ok=True)
             desktop.write_text(entry(m, c, name))
-    target = out / "usr/share/blinux/apps.d" / (name + ".json")
+    target = out / "usr/share/system-sandbox/apps.d" / (name + ".json")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(profile(m), indent=2) + "\n")
     icon = folder / m["media"]["icon"]

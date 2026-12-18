@@ -89,5 +89,5 @@ package() {
   ln -s ../cups.socket "$lib/systemd/system/sockets.target.wants/cups.socket"
 
   # An update whose desktop does not start is refused.
-  install -Dm755 "$here/50-clinux-desktop" "$lib/blinux/health.d/50-clinux-desktop"
+  install -Dm755 "$here/50-clinux-desktop" "$lib/system-update/health.d/50-clinux-desktop"
 }
