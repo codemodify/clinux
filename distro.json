@@ -11,6 +11,6 @@
   ],
   "start": "graphical",
   "installer": { "packages": ["clinux-installer"], "command": "clinux-install-session" },
-  "disk": { "system_gib": 16 },
+  "disk": { "system_gib": 6 },
   "defaults": { "hostname": "clinux", "language": "en_US.UTF-8", "user": "user", "password": "1" }
 }
