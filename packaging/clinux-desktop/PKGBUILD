@@ -67,7 +67,7 @@ package() {
   # Folders open in File Explorer.
   {
     if [[ -n "${SUITE_SOURCE:-}" ]]; then
-      python3 -I "$from/packaging/suite/manifest.py" defaults "$SUITE_SOURCE"/*
+      gos "$from/packaging/suite/manifest.gos" defaults "$SUITE_SOURCE"/*
     else
       echo '[Default Applications]'
     fi
