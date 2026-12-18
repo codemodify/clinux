@@ -19,8 +19,9 @@ depends=(
   # Session. clinux-shell is the desktop portal; clinux-display films a screen shared into a
   # PipeWire source of its own.
   xdg-utils
-  # Graphics: Intel and AMD, and virtual machines
-  mesa vulkan-icd-loader vulkan-intel vulkan-radeon libva-mesa-driver intel-media-driver
+  # Graphics. A machine's own Vulkan and video drivers come with system-update's
+  # hardware rules, hardware.d/20-clinux.rules.
+  mesa vulkan-icd-loader libva-mesa-driver
   # Letters of every language, to show them (typing is in English for now)
   adobe-source-han-sans-otc-fonts
   # Sound, Bluetooth, removable disks, battery and brightness: blinux leaves them to
@@ -57,6 +58,7 @@ package() {
   install -Dm755 -t "$lib/clinux" "$here/clinux-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/clinux/default.png"
   install -Dm644 -t "$share/clinux" "$here/look.json"
+  install -Dm644 -t "$share/system-update/hardware.d" "$here"/hardware.d/*.rules
   install -Dm644 -t "$share/applications" "$here/clinux-settings.desktop"
   install -Dm644 -t "$lib/environment.d" "$here/50-clinux.conf"
   # The default apps open the file types they say they open (packaging/suite).
