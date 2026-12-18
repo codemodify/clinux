@@ -1,6 +1,6 @@
 # Terminal: a window with a program in a terminal, by default the person's shell. The
 # desktop starts it for Super+Return, the drop-down terminal and apps that run in a
-# terminal. Run by scripts/build-packages.sh, which puts the committed sources in
+# terminal. Run by scripts/build-packages.gos, which puts the committed sources in
 # TERMINAL_SOURCE.
 pkgname=terminal
 pkgver=${TERMINAL_VERSION:?}

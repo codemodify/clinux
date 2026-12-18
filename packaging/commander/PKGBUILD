@@ -1,5 +1,5 @@
 # Commander, the file manager: its background program, sources, window and terminal UI.
-# Run by scripts/build-packages.sh, which puts the committed sources in COMMANDER_SOURCE.
+# Run by scripts/build-packages.gos, which puts the committed sources in COMMANDER_SOURCE.
 pkgname=commander
 pkgver=${COMMANDER_VERSION:?}
 pkgrel=1

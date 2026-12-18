@@ -1,5 +1,5 @@
 # The clinux installer, for the installer image only: the display alone with the
-# installer window on it. Run by scripts/build-packages.sh, which sets CLINUX_SOURCE and
+# installer window on it. Run by scripts/build-packages.gos, which sets CLINUX_SOURCE and
 # CLINUX_VERSION and prepares the go.work files. Its own copies of the display live in
 # /usr/lib/clinux-installer, so that it never meets the desktop's.
 pkgname=clinux-installer

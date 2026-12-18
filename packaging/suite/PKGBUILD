@@ -1,5 +1,5 @@
 # One app of the goframework suite: its programs, menu entries and icon, as its App
-# Katalog manifest (appkatalog-app.json) lists them. Run by scripts/build-packages.sh
+# Katalog manifest (appkatalog-app.json) lists them. Run by scripts/build-packages.gos
 # once for each app, which sets SUITE_APP, SUITE_SOURCE (the committed sources, each app
 # in a folder of its name, with go.work files) and SUITE_VERSION.
 pkgname=${SUITE_APP:?}

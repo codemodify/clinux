@@ -1,5 +1,5 @@
 # The clinux desktop: the window manager with its panel, lock and login screen, the
-# settings window, and the programs they need. Run by scripts/build-packages.sh, which sets
+# settings window, and the programs they need. Run by scripts/build-packages.gos, which sets
 # CLINUX_SOURCE and CLINUX_VERSION and prepares the go.work files. Everything lives in /usr,
 # which is read-only on a running system.
 pkgname=clinux-desktop

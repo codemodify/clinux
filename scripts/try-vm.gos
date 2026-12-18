@@ -239,7 +239,8 @@ func run(args []string) error {
 		return machine.Screenshot(args[1])
 	case "change":
 		packages := filepath.Join(out, "packages")
-		if err := command(root, []string{"CLINUX_PACKAGES=" + packages}, filepath.Join(root, "scripts/build-packages.sh")); err != nil {
+		if err := command(root, []string{"CLINUX_PACKAGES=" + packages}, filepath.Join(root, "scripts/gos.sh"),
+			filepath.Join(root, "scripts/build-packages.gos")); err != nil {
 			return err
 		}
 		if err := command(blinux, nil, filepath.Join(blinux, "scripts/build-packages.sh")); err != nil {

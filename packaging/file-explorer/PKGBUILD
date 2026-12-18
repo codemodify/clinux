@@ -1,7 +1,7 @@
 # File Explorer: browse, open, copy, move, rename and trash files, in tabs. It also opens
 # the folders other programs hand over (inode/directory) and is the session's
 # org.freedesktop.FileManager1, started by the bus ("Show in folder").
-# Run by scripts/build-packages.sh, which puts the committed sources in FILE_EXPLORER_SOURCE.
+# Run by scripts/build-packages.gos, which puts the committed sources in FILE_EXPLORER_SOURCE.
 pkgname=file-explorer
 pkgver=${FILE_EXPLORER_VERSION:?}
 pkgrel=1

@@ -29,13 +29,13 @@ is missing is added there, and then shows up in the settings window by itself.
 blinux must be in the folder next to this one, or named with `BLINUX`.
 
 ```sh
-scripts/build-packages.sh                     # into build/packages
+scripts/gos.sh scripts/build-packages.gos      # into build/packages
 cd ../blinux
 scripts/build-iso.sh --distro ../clinux/distro.json --packages ../clinux/build/packages
 ```
 
 The desktop and its apps also need goframework, Commander and the other apps of the
-goframework suite beside it; `scripts/build-packages.sh` names them, and the commit of
+goframework suite beside it; `scripts/build-packages.gos` names them, and the commit of
 each that was tested on this desktop.
 
 ## The default apps

@@ -1,0 +1,357 @@
+#!/usr/bin/env gos
+
+// Builds clinux's own packages, which alinux's build (through blinux's) signs and adds
+// to the layers'.
+//
+//	scripts/gos.sh scripts/build-packages.gos [VERSION]
+//	../blinux/scripts/build-iso.sh --distro distro.json --packages build/packages
+//
+// Runs as an ordinary user on an up-to-date Arch system. Output: build/packages, or
+// CLINUX_PACKAGES.
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// Commander is worked on elsewhere. These commits were tested together on this desktop;
+// move them together, and test again.
+var commander = map[string]string{
+	"commander": "278fe65", "commander-gui": "7f7d33e", "commander-tui": "d53e154",
+}
+
+// File Explorer is worked on elsewhere too: this commit was tested on this desktop.
+const fileExplorer = "5bb675b"
+
+// R886 (a window comes forward with the caller's activation token) is on goframework's
+// r886-activate branch until the release after v0.0.7: File Explorer builds against it.
+var r886 = map[string]string{
+	"desktop-ui": "2b8d757", "desktop-ui-platform-wayland": "095d149", "desktop-ui-platform-x11": "358f6b8",
+}
+
+// The Terminal is worked on elsewhere too: this commit was tested on this desktop.
+const terminal = "3fae249"
+
+// The other apps of the goframework suite, the default apps, are worked on elsewhere too.
+// Each is built from its commit by its own build-all.sh, and packed from its App Katalog
+// manifest (packaging/suite). The office apps build with office-shared beside them.
+// Move a commit, and test the app again on this desktop.
+var suite = map[string]string{
+	"comms-chat-lan": "3a231a4", "comms-chat-team": "e0a0a34", "comms-mail": "eaf109c",
+	"media-player-image": "f4c8a01", "media-player-music": "7a120c8", "media-player-podcast": "9994862",
+	"media-player-video": "fb1e1b4", "office-calculator": "7542f9c", "office-documents": "b5b3494",
+	"office-present": "5bfb66e", "office-sheets": "3aa927c", "secretvault": "2ab0fbb",
+}
+var libraries = map[string]string{"office-shared": "2c69477"}
+
+func main() {
+	if err := build(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "build-packages:", err)
+		os.Exit(1)
+	}
+}
+
+// run runs a program in a folder, its output on ours.
+func run(dir string, env []string, name string, args ...string) error {
+	c := exec.Command(name, args...)
+	c.Dir, c.Stdout, c.Stderr = dir, os.Stdout, os.Stderr
+	c.Env = append(os.Environ(), env...)
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+// workspace writes a go.work for a module with goframework's app-workspace.py.
+func workspace(framework, module string) error {
+	c := exec.Command("python3", filepath.Join(framework, "tools/app-workspace.py"), module)
+	c.Stderr = os.Stderr
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("app-workspace.py %s: %w", module, err)
+	}
+	return nil
+}
+
+// archive puts a commit's files of a repository into a folder.
+func archive(repository, commit, into string) error {
+	if err := os.MkdirAll(into, 0o755); err != nil {
+		return err
+	}
+	git := exec.Command("git", "-C", repository, "archive", commit)
+	git.Stderr = os.Stderr
+	pipe, err := git.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	tar := exec.Command("tar", "-x", "-C", into)
+	tar.Stdin, tar.Stderr = pipe, os.Stderr
+	if err := git.Start(); err != nil {
+		return err
+	}
+	if err := tar.Run(); err != nil {
+		git.Wait()
+		return fmt.Errorf("unpacking %s %s: %w", repository, commit, err)
+	}
+	if err := git.Wait(); err != nil {
+		return fmt.Errorf("git archive %s %s: %w", repository, commit, err)
+	}
+	return nil
+}
+
+// commitDate is a commit's date as a package version.
+func commitDate(repository, commit string) (string, error) {
+	out, err := exec.Command("git", "-C", repository, "log", "-1", "--format=%cd",
+		"--date=format:%Y.%m.%d.%H%M", commit).Output()
+	if err != nil {
+		return "", fmt.Errorf("the date of %s in %s: %w", commit, repository, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func sorted(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func copyPKGBUILD(from, dir string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "PKGBUILD"), data, 0o644)
+}
+
+func build(args []string) (err error) {
+	script, _ := filepath.Abs(os.Args[0])
+	root := filepath.Dir(filepath.Dir(script))
+	if len(args) > 1 {
+		return fmt.Errorf("usage: build-packages.gos [VERSION]")
+	}
+	version := ""
+	if len(args) == 1 {
+		version = args[0]
+	} else {
+		out, err := exec.Command("git", "-C", root, "rev-list", "--count", "HEAD").Output()
+		if err != nil {
+			return fmt.Errorf("counting clinux's commits: %w", err)
+		}
+		version = "0.1." + strings.TrimSpace(string(out))
+	}
+	if !regexp.MustCompile(`^[0-9][0-9.]*$`).MatchString(version) {
+		return fmt.Errorf("invalid version %s", version)
+	}
+	buildDir := filepath.Join(root, "build")
+	packages := os.Getenv("CLINUX_PACKAGES")
+	if packages == "" {
+		packages = filepath.Join(buildDir, "packages")
+	}
+	sources := filepath.Join(buildDir, "sources")
+	for _, dir := range []string{sources, packages} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+
+	// The desktop builds against the local goframework and alinux until they are published.
+	framework := os.Getenv("GOFRAMEWORK")
+	if framework == "" {
+		framework = filepath.Join(os.Getenv("HOME"), "go/src/goframework.io")
+	}
+	alinux := os.Getenv("ALINUX")
+	if alinux == "" {
+		alinux = filepath.Join(root, "../alinux")
+	}
+	if alinux, err = filepath.Abs(alinux); err != nil {
+		return err
+	}
+	if resolved, err := filepath.EvalSymlinks(alinux); err == nil {
+		alinux = resolved
+	}
+	// They may name another copy of alinux.
+	os.Remove(filepath.Join(root, "settings/go.work"))
+	os.Remove(filepath.Join(root, "installer/go.work"))
+	for _, module := range []string{"settings", "installer", "window-manager"} {
+		if err := workspace(framework, filepath.Join(root, module)); err != nil {
+			return err
+		}
+	}
+	if err := run(filepath.Join(root, "settings"), nil, "go", "work", "use", filepath.Join(alinux, "system-config")); err != nil {
+		return err
+	}
+	if err := run(filepath.Join(root, "installer"), nil, "go", "work", "use",
+		filepath.Join(alinux, "system-config"), filepath.Join(alinux, "installer")); err != nil {
+		return err
+	}
+
+	work, err := os.MkdirTemp(buildDir, "makepkg.")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// Go's module cache is read-only.
+		exec.Command("chmod", "-R", "u+rwX", work).Run()
+		os.RemoveAll(work)
+	}()
+	out := filepath.Join(work, "out")
+	if err := os.Mkdir(out, 0o755); err != nil {
+		return err
+	}
+
+	// Go Script runs the packaging scripts: alinux's scripts/gos.sh makes it, from the
+	// commit blinux ships, in alinux's build/tools.
+	if err := run("", nil, filepath.Join(alinux, "scripts/gos.sh"), "version"); err != nil {
+		return err
+	}
+	os.Setenv("PATH", filepath.Join(alinux, "build/tools")+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	apps := os.Getenv("COMMANDER")
+	if apps == "" {
+		apps = filepath.Join(root, "..")
+	}
+	commanderSource := filepath.Join(work, "src/github.com/codemodify")
+	commanderVersion := ""
+	for _, name := range sorted(commander) {
+		if err := archive(filepath.Join(apps, name), commander[name], filepath.Join(commanderSource, name)); err != nil {
+			return err
+		}
+		if err := workspace(framework, filepath.Join(commanderSource, name)); err != nil {
+			return err
+		}
+		date, err := commitDate(filepath.Join(apps, name), commander[name])
+		if err != nil {
+			return err
+		}
+		if date > commanderVersion {
+			commanderVersion = date
+		}
+	}
+
+	fileExplorerSource := filepath.Join(work, "src/github.com/codemodify/file-explorer")
+	if err := archive(filepath.Join(apps, "file-explorer"), fileExplorer, fileExplorerSource); err != nil {
+		return err
+	}
+	if err := workspace(framework, fileExplorerSource); err != nil {
+		return err
+	}
+	for _, name := range sorted(r886) {
+		into := filepath.Join(work, "goframework", name)
+		if err := archive(filepath.Join(framework, name), r886[name], into); err != nil {
+			return err
+		}
+		if err := run(fileExplorerSource, nil, "go", "work", "edit",
+			"-dropuse="+filepath.Join(framework, name), "-use="+into); err != nil {
+			return err
+		}
+	}
+	fileExplorerVersion, err := commitDate(filepath.Join(apps, "file-explorer"), fileExplorer)
+	if err != nil {
+		return err
+	}
+
+	terminalSource := filepath.Join(work, "src/github.com/codemodify/terminal")
+	if err := archive(filepath.Join(apps, "terminal"), terminal, terminalSource); err != nil {
+		return err
+	}
+	if err := workspace(framework, terminalSource); err != nil {
+		return err
+	}
+	terminalVersion, err := commitDate(filepath.Join(apps, "terminal"), terminal)
+	if err != nil {
+		return err
+	}
+
+	suiteSource := filepath.Join(work, "suite")
+	for _, set := range []map[string]string{suite, libraries} {
+		for _, name := range sorted(set) {
+			if err := archive(filepath.Join(apps, name), set[name], filepath.Join(suiteSource, name)); err != nil {
+				return err
+			}
+		}
+	}
+
+	makepkg := func(dir string, env ...string) error {
+		env = append(env, "CLINUX_SOURCE="+root, "SRCDEST="+sources, "PKGDEST="+out,
+			"BUILDDIR="+filepath.Join(work, "tmp"), "PACKAGER=clinux development", "PKGEXT=.pkg.tar.zst")
+		return run(dir, env, "makepkg", "--nodeps", "--noconfirm")
+	}
+	for _, name := range []string{"clinux-desktop", "clinux-installer", "commander", "file-explorer", "terminal"} {
+		dir := filepath.Join(work, name)
+		if err := copyPKGBUILD(filepath.Join(root, "packaging", name, "PKGBUILD"), dir); err != nil {
+			return err
+		}
+		if err := makepkg(dir, "CLINUX_VERSION="+version,
+			"COMMANDER_SOURCE="+commanderSource, "COMMANDER_VERSION="+commanderVersion,
+			"FILE_EXPLORER_SOURCE="+fileExplorerSource, "FILE_EXPLORER_VERSION="+fileExplorerVersion,
+			"TERMINAL_SOURCE="+terminalSource, "TERMINAL_VERSION="+terminalVersion,
+			"SUITE_SOURCE="+suiteSource); err != nil {
+			return err
+		}
+	}
+
+	for _, name := range sorted(suite) {
+		source := filepath.Join(suiteSource, name)
+		if err := workspace(framework, source); err != nil {
+			return err
+		}
+		// A module inside the app (a gui/ with a go.mod of its own) joins its workspace.
+		var inner []string
+		filepath.WalkDir(source, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(source, path)
+			if d.IsDir() && rel == "e2e" {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() && d.Name() == "go.mod" && filepath.Dir(rel) != "." {
+				inner = append(inner, "./"+filepath.Dir(rel))
+			}
+			return nil
+		})
+		if len(inner) > 0 {
+			if err := run(source, nil, "go", append([]string{"work", "use"}, inner...)...); err != nil {
+				return err
+			}
+		}
+		dir := filepath.Join(work, name)
+		if err := copyPKGBUILD(filepath.Join(root, "packaging/suite/PKGBUILD"), dir); err != nil {
+			return err
+		}
+		appVersion, err := commitDate(filepath.Join(apps, name), suite[name])
+		if err != nil {
+			return err
+		}
+		if err := makepkg(dir, "SUITE_APP="+name, "SUITE_VERSION="+appVersion, "SUITE_SOURCE="+suiteSource); err != nil {
+			return err
+		}
+	}
+
+	old, _ := filepath.Glob(filepath.Join(packages, "*"))
+	for _, path := range old {
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	built, _ := filepath.Glob(filepath.Join(out, "*.pkg.tar.zst"))
+	for _, path := range built {
+		if err := os.Rename(path, filepath.Join(packages, filepath.Base(path))); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("clinux packages %s: %s\n", version, packages)
+	return nil
+}
