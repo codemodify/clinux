@@ -16,10 +16,7 @@ func main() {
 	}
 }
 
-const (
-	sandbox = "apps"
-	bin     = ".appkatalog/bin"
-)
+const sandbox = "apps"
 
 // The publication to follow. Which one ships is the owner's choice (2026-12-18):
 // today only appkatalog.net's is published; codemodify.net's comes with the suite.
@@ -50,7 +47,7 @@ func setUp() error {
 			return err
 		}
 	}
-	if !inSandbox("test", "-x", bin+"/appkatalog") {
+	if !inSandbox("test", "-x", "/usr/bin/appkatalog") {
 		if err = installAppKatalog(); err != nil {
 			return err
 		}
@@ -67,7 +64,7 @@ func setUp() error {
 	}
 	// One run for all: App Katalog's daemon starts on demand and lives as long as the
 	// run, which ends when it is stopped.
-	script := `set -e; ak=$HOME/` + bin + `/appkatalog
+	script := `set -e; ak=/usr/bin/appkatalog
 registered() { "$ak" registry list 2>/dev/null | grep -qF "$1"; }
 installed() { "$ak" list 2>/dev/null | grep -qF "$1"; }
 trap '"$ak" daemon stop >/dev/null 2>&1 || true' EXIT
@@ -88,7 +85,8 @@ trap '"$ak" daemon stop >/dev/null 2>&1 || true' EXIT
 }
 
 // installAppKatalog downloads App Katalog's package, checks it against the key, and
-// puts its programs in the sandbox's ~/.appkatalog/bin. App Katalog updates itself there.
+// installs it into the sandbox's own system, as App Katalog is built to be installed.
+// App Katalog then updates itself, in the sandbox's ~/.appkatalog.
 func installAppKatalog() error {
 	work, err := os.MkdirTemp("", "app-katalog-")
 	if err != nil {
@@ -106,14 +104,7 @@ func installAppKatalog() error {
 	if err = verify(file, name, setting("KEY")); err != nil {
 		return err
 	}
-	unpacked := filepath.Join(work, "unpacked")
-	if err = os.Mkdir(unpacked, 0o700); err != nil {
-		return err
-	}
-	if err = run("tar", "--zstd", "-xf", file, "-C", unpacked, "usr/bin"); err != nil {
-		return err
-	}
-	return run("system-sandbox", "import", sandbox, filepath.Join(unpacked, "usr/bin"), bin)
+	return run("system-sandbox", "--yes", "install-file", sandbox, file)
 }
 
 // verify checks a download as App Katalog's own installer does: its SHA-256, and the
