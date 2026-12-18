@@ -1,0 +1,949 @@
+#!/usr/bin/env gos
+
+// Installs clinux in disposable QEMU, logs in on its login screen and uses the desktop.
+//
+//	scripts/gos.sh scripts/qemu-desktop-test.gos --iso IMAGE --out FOLDER [options]
+//
+// Keys are pressed on the virtual machine's keyboard, and what happened is read from
+// the panel. Screenshots go to the output folder. alinux, whose tests/vm runs the
+// machine, must be next to this repository.
+//
+//	--card 3d       a graphics card with 3D, backed by the real one (virtio-vga-gl); the
+//	                default is the plain one, painted by the processor
+//	--disk plain    install without encryption; the default encrypts the disk
+//	--secure-boot   firmware that enforces Secure Boot once the installer gave it the
+//	                machine's keys
+//	--channel DIR   update to the release in DIR (made by scripts/release.sh) after
+//	                installing, before using the desktop: the image in --iso is then the
+//	                release before, and its update channel must be the one
+//	                --channel-url prints
+//	--only STEPS    these steps, comma separated, on an installed test machine; it is
+//	                started if it is not running
+//
+// scripts/test-matrix.sh runs the combinations that every release must pass.
+
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"math"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/codemodify/alinux/tests/vm@../../alinux/tests/vm"
+)
+
+// The account and disk password the test installs with.
+const user, password = "ann", "correct horse 7"
+
+// Where a machine reaches the host in QEMU's own network; an image made for --channel
+// follows this address.
+const channelPort = 8737
+
+var channelURL = "http://10.0.2.2:" + strconv.Itoa(channelPort)
+
+// failed is what a step that finds the machine wrong stops with.
+type failed struct{ error }
+
+func check(err error) {
+	if err != nil {
+		panic(failed{err})
+	}
+}
+
+func require(ok bool, format string, args ...any) {
+	if !ok {
+		panic(failed{fmt.Errorf(format, args...)})
+	}
+}
+
+// try runs f, and tells false for a step that found the machine wrong.
+func try(f func() bool) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, is := r.(failed); !is {
+				panic(r)
+			}
+			ok = false
+		}
+	}()
+	return f()
+}
+
+// JSON values from the machine, read as they come.
+
+func at(value any, path ...any) any {
+	for _, step := range path {
+		switch key := step.(type) {
+		case string:
+			o, ok := value.(map[string]any)
+			if !ok {
+				return nil
+			}
+			value = o[key]
+		case int:
+			list, ok := value.([]any)
+			if !ok || key >= len(list) {
+				return nil
+			}
+			value = list[key]
+		}
+	}
+	return value
+}
+
+func str(value any, path ...any) string {
+	s, _ := at(value, path...).(string)
+	return s
+}
+
+func num(value any, path ...any) float64 {
+	n, _ := at(value, path...).(float64)
+	return n
+}
+
+// truthy is a value that is there: not null, false, zero or empty.
+func truthy(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case float64:
+		return v != 0
+	case string:
+		return v != ""
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return true
+}
+
+// quote makes text one word for bash.
+func quote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+type desktop struct {
+	vm          *vm.VM
+	root        string
+	graphics    string
+	disk        string
+	channel     string
+	shots       int
+	pictureless bool
+	guis        [][2]string // each default app's package, and its window's command
+}
+
+func (d *desktop) step(text string) { fmt.Println("desktop-test:", text) }
+
+func (d *desktop) key(names ...string) { check(d.vm.Keys(names...)) }
+
+func (d *desktop) typeText(text string) { check(d.vm.Type(text)) }
+
+func (d *desktop) screen(name string) {
+	d.shots++
+	err := d.vm.Screenshot(filepath.Join(d.vm.Out, fmt.Sprintf("%02d-%s.png", d.shots, name)))
+	if err == nil {
+		return
+	}
+	// QEMU can not take a picture of a 3D card that shows nowhere: the test goes on
+	// without it.
+	require(d.graphics == "3d", "a picture of the screen: %v", err)
+	if !d.pictureless {
+		fmt.Println("desktop-test: no pictures of the 3D card:", err)
+		d.pictureless = true
+	}
+}
+
+func (d *desktop) run(script string, timeout time.Duration) vm.Result {
+	r, err := d.vm.Execute([]string{"/bin/bash", "-c", script}, nil, timeout)
+	check(err)
+	return r
+}
+
+func (d *desktop) guestFor(script string, timeout time.Duration) string {
+	r := d.run(script, timeout)
+	if r.Code != 0 {
+		text := string(append(r.Stdout, r.Stderr...))
+		if len(text) > 3000 {
+			text = text[len(text)-3000:]
+		}
+		require(false, "%q failed (%d): %s", script, r.Code, text)
+	}
+	return string(r.Stdout)
+}
+
+func (d *desktop) guest(script string) string { return d.guestFor(script, 90*time.Second) }
+
+func (d *desktop) succeeds(script string) bool { return d.run(script, 90*time.Second).Code == 0 }
+
+func (d *desktop) same(script, want string) {
+	got := strings.TrimSpace(d.guest(script))
+	require(got == want, "%q gives %q, not %q", script, got, want)
+}
+
+// until waits for f to tell yes; a step that finds the machine wrong is a no.
+func (d *desktop) until(what string, timeout time.Duration, f func() bool) {
+	deadline := time.Now().Add(timeout)
+	for !try(f) {
+		if time.Now().After(deadline) {
+			d.screen("missing")
+			journal := string(d.run("journalctl -b --no-pager -n 60 -t clinux-session -t clinux-login -u clinux-login", 90*time.Second).Stdout)
+			require(false, "%s did not happen: %s", what, journal)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// user runs a command inside the person's desktop session.
+func (d *desktop) user(script string, timeout time.Duration) string {
+	return d.guestFor(fmt.Sprintf(`pgrep -x -u %[1]s clinux-shell >/dev/null || exit 9
+		r=/run/user/$(id -u %[1]s); w=$(basename $(ls -d $r/wayland-? | head -1))
+		exec runuser -u %[1]s -- env HOME=/home/%[1]s XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
+		DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c %[2]s`, user, quote(script)), timeout)
+}
+
+func (d *desktop) session(script string) string { return d.user(script, 90*time.Second) }
+
+// state is what the panel knows: the screens, the windows, the card that is open.
+func (d *desktop) state() any {
+	var s any
+	check(json.Unmarshal([]byte(d.session("clinux-shell state")), &s))
+	return s
+}
+
+func (d *desktop) windows() []any {
+	list, _ := at(d.state(), "Windows").([]any)
+	return list
+}
+
+func (d *desktop) window(app string) map[string]any {
+	for _, w := range d.windows() {
+		if str(w, "App") == app {
+			return w.(map[string]any)
+		}
+	}
+	return nil
+}
+
+func (d *desktop) card(name string, keys ...string) {
+	d.key(keys...)
+	d.until("the card "+name, 40*time.Second, func() bool { return str(d.state(), "Open") == name })
+	time.Sleep(time.Second)
+	d.screen(name)
+}
+
+func (d *desktop) closed() {
+	d.until("closing the card", 40*time.Second, func() bool { return !truthy(at(d.state(), "Open")) })
+}
+
+func (d *desktop) running(name, who string) string {
+	if who != "" {
+		who = "-u " + who + " "
+	}
+	return strings.TrimSpace(string(d.run("pgrep -x "+who+name, 90*time.Second).Stdout))
+}
+
+func (d *desktop) restartMachine() {
+	check(d.vm.Stop())
+	check(d.vm.Start(false))
+	check(d.vm.Wait(7 * time.Minute))
+}
+
+func (d *desktop) login() {
+	d.step("log in on the login screen")
+	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	time.Sleep(3 * time.Second)
+	d.screen("login")
+	d.typeText("wrong\n")
+	time.Sleep(5 * time.Second)
+	d.screen("login-wrong")
+	require(d.running("clinux-shell", "") == "", "a wrong password was enough")
+	// Super+E starts what the person's CLINUX_FILE_EXPLORER says, over the system's.
+	conf := "/home/" + user + "/.config/environment.d"
+	d.guest("runuser -u " + user + " -- sh -c 'mkdir -p " + conf + " && echo CLINUX_FILE_EXPLORER=terminal --app-id files-role > " + conf + "/60-files.conf'")
+	d.typeText(password + "\n")
+	d.until("the session", 60*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
+	time.Sleep(3 * time.Second)
+	d.screen("desktop")
+}
+
+func (d *desktop) sessionStep() {
+	d.step("the session is complete and has no errors")
+	for _, name := range []string{"wireplumber", "pipewire-pulse"} {
+		d.until(name, 40*time.Second, func() bool { return d.guest("pgrep -u "+user+" "+name) != "" })
+	}
+	// The shell is the desktop portal, dark until the person chooses otherwise.
+	portal := "org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal."
+	d.until("the portal", 40*time.Second, func() bool {
+		return strings.Contains(d.session("busctl --user status org.freedesktop.portal.Desktop"), "Comm=clinux-shell")
+	})
+	dark := strings.TrimSpace(d.session("busctl --user call " + portal + "Settings ReadOne ss org.freedesktop.appearance color-scheme"))
+	require(dark == "v u 1", "not dark: %q", dark)
+	require(strings.TrimSpace(string(d.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'", 90*time.Second).Stdout)) == "", "xdg-desktop-portal runs beside ours")
+	require(d.session("systemctl --user --failed --plain --no-legend") == "", "a failed unit in the session")
+	d.same("systemctl --failed --plain --no-legend", "")
+	d.same("systemctl is-active getty@tty1", "active")
+	require(d.guest("pacman -Qq thunar tumbler gvfs 2>/dev/null; true") == "", "a GTK file manager is installed")
+	d.until("sound", 40*time.Second, func() bool { return truthy(at(d.state(), "Machine", "Sound")) })
+	require(str(d.state(), "Machine", "Net") == "wired", "the network is not wired")
+
+	d.step("terminal, launcher, settings and files")
+	d.key("meta_l", "ret")
+	d.until("the terminal", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") != nil })
+	d.typeText("touch typed\n")
+	d.until("typing in the terminal", 40*time.Second, func() bool { return d.guest("ls /home/"+user+"/typed") != "" })
+	d.card("launcher", "meta_l")
+	d.typeText("settings")
+	time.Sleep(time.Second)
+	d.screen("launcher-typed")
+	d.key("ret")
+	d.until("settings", 40*time.Second, func() bool { return d.window("clinux-settings") != nil })
+	d.closed()
+	time.Sleep(3 * time.Second)
+	d.screen("settings")
+	d.key("meta_l", "e")
+	d.until("the files role", 40*time.Second, func() bool { return d.window("files-role") != nil })
+	windows := d.windows()
+	require(len(windows) == 3, "three windows, not %v", windows)
+
+	d.step("what the panel opens")
+	for _, c := range [][2]string{{"quick", "a"}, {"keys", "slash"}, {"leave", "esc"}} {
+		d.card(c[0], "meta_l", c[1])
+		d.key("esc")
+		d.closed()
+	}
+	// As any program does, on the session bus: no notify-send is installed.
+	d.session("busctl --user call -- org.freedesktop.Notifications /org/freedesktop/Notifications " +
+		"org.freedesktop.Notifications Notify susssasa{sv}i Test 0 '' 'A notification' 'with a text' 0 0 -1")
+	d.until("a notification", 40*time.Second, func() bool { return truthy(at(d.state(), "Notifications")) })
+	time.Sleep(time.Second)
+	d.screen("notification")
+	d.card("clipboard", "meta_l", "v")
+	d.key("esc")
+	d.closed()
+	pictures := func() string { return strings.Fields(d.guest("ls /home/" + user + "/Pictures/Screenshots | wc -l"))[0] }
+	d.key("print")
+	d.until("a picture of the screen", 40*time.Second, func() bool { return pictures() == "1" })
+	d.key("alt", "print")
+	d.until("a picture of a window", 40*time.Second, func() bool { return pictures() == "2" })
+	d.key("volumedown")
+	d.until("the volume", 40*time.Second, func() bool { return num(d.state(), "Machine", "Volume") < 100 })
+
+	d.step("windows: halves, minimized, workspaces, closing")
+	full := at(d.state(), "Screens", 0, "Area")
+	d.key("meta_l", "left")
+	d.until("the left half", 40*time.Second, func() bool {
+		return math.Abs(num(d.window("files-role"), "Place", "W")-math.Floor(num(full, "W")/2)) < 3
+	})
+	require(num(d.window("files-role"), "Place", "Y") >= 36, "a window is under the panel")
+	d.screen("half")
+	d.key("meta_l", "shift", "3")
+	d.until("sending a window away", 40*time.Second, func() bool { return num(d.window("files-role"), "Space") == 3 })
+	d.key("meta_l", "3")
+	d.until("following it", 40*time.Second, func() bool { return num(d.state(), "Space") == 3 })
+	d.key("meta_l", "q")
+	d.until("closing a window", 40*time.Second, func() bool { return d.window("files-role") == nil })
+	d.key("meta_l", "1")
+	d.until("going back", 40*time.Second, func() bool { return num(d.state(), "Space") == 1 })
+
+	d.step(`folders and "Show in folder" open in File Explorer`)
+	explorer := func() bool {
+		for _, w := range d.windows() {
+			if strings.Contains(str(w, "App"), "FileExplorer") {
+				return true
+			}
+		}
+		return false
+	}
+	folders := strings.TrimSpace(d.session("XDG_CURRENT_DESKTOP=clinux xdg-mime query default inode/directory"))
+	require(folders == "net.codemodify.FileExplorer.desktop", "folders open in %q", folders)
+	// As a browser does for a download: the bus starts File Explorer.
+	d.session("busctl --user call -- org.freedesktop.FileManager1 /org/freedesktop/FileManager1 " +
+		"org.freedesktop.FileManager1 ShowItems ass 1 file:///home/" + user + "/typed ''")
+	d.until("File Explorer", 30*time.Second, explorer)
+	time.Sleep(2 * time.Second)
+	d.screen("show-in-folder")
+	d.session("pkill -x file-explorer")
+	d.until("File Explorer closed", 40*time.Second, func() bool { return !explorer() })
+
+	d.step("sharing the screen and a window, as an app does through the portal")
+	d.sharing()
+
+	d.step("arranging: tiled, the overview, tabs")
+	d.key("meta_l", "t")
+	d.until("tiled", 40*time.Second, func() bool { return str(d.state(), "Mode") == "tile" })
+	tall := func(app string) bool { return num(d.window(app), "Place", "H") > num(full, "H")-100 } // all but the panel and the gaps
+	d.until("side by side", 40*time.Second, func() bool {
+		return tall("net.codemodify.Terminal") && tall("clinux-settings") &&
+			num(d.window("net.codemodify.Terminal"), "Place", "X") != num(d.window("clinux-settings"), "Place", "X")
+	})
+	d.screen("tiled")
+	d.key("meta_l", "w")
+	time.Sleep(2 * time.Second)
+	d.screen("overview")
+	d.key("esc")
+	d.key("meta_l", "g")
+	time.Sleep(2 * time.Second)
+	d.screen("tabs")
+	d.key("meta_l", "shift", "g")
+
+	d.step("the panel and the window logic are killed, and no app closes")
+	for _, name := range []string{"clinux-shell", "clinux-windows"} {
+		first := d.running(name, "")
+		d.guest("pkill -9 -x " + name)
+		d.until("a new "+name, 40*time.Second, func() bool { now := d.running(name, ""); return now != "" && now != first })
+		d.until("the same windows", 40*time.Second, func() bool {
+			return d.window("net.codemodify.Terminal") != nil && d.window("clinux-settings") != nil && truthy(at(d.state(), "Panels"))
+		})
+	}
+	require(str(d.state(), "Mode") == "tile", "the window logic forgot how the windows are arranged")
+	for range 3 {
+		d.key("meta_l", "t")
+	}
+	d.until("stacked again", 40*time.Second, func() bool { return !truthy(at(d.state(), "Mode")) })
+	d.noCrashes()
+
+	d.step("commands for scripts, private windows")
+	watched := d.session("timeout 6 clinux-shell watch & sleep 1; clinux-shell key Super+4; sleep 2; clinux-shell key Super+1; wait; true")
+	var seen []float64
+	for _, line := range strings.Split(watched, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var s any
+		check(json.Unmarshal([]byte(line), &s))
+		seen = append(seen, num(s, "Space"))
+	}
+	require(slices.Contains(seen, 4) && len(seen) > 0 && seen[len(seen)-1] == 1, "a shortcut from a script, as clinux-shell watch saw it: %v", seen)
+	d.key("meta_l", "alt", "p")
+	time.Sleep(time.Second)
+	d.screen("private")
+	d.key("meta_l", "alt", "p")
+
+	d.step("lock and unlock")
+	lock := func() string { return d.running("clinux-lock", user) }
+	d.key("meta_l", "l")
+	d.until("the lock screen", 40*time.Second, func() bool { return lock() != "" })
+	time.Sleep(3 * time.Second)
+	d.screen("locked")
+	d.unlock("unlocked")
+	d.noCrashes()
+
+	d.step("a lock that crashes is replaced, and the screen stays locked")
+	d.key("meta_l", "l")
+	d.until("the lock screen", 40*time.Second, func() bool { return lock() != "" })
+	first := lock()
+	time.Sleep(3 * time.Second)
+	d.guest("pkill -9 -x clinux-lock")
+	d.until("a new lock", 40*time.Second, func() bool { now := lock(); return now != "" && now != first })
+	time.Sleep(3 * time.Second)
+	d.typeText("touch leaked\n") // a wrong password, never a command
+	time.Sleep(8 * time.Second)
+	require(!d.succeeds("ls /home/"+user+"/leaked"), "keys reached the desktop while it was locked")
+	d.unlock("again")
+}
+
+// sharing films the screen and a window through the portal, as an app does, and reads
+// them with libpipewire, PipeWire's own library: clinux-display's source is checked
+// against the real thing, as browsers read it.
+func (d *desktop) sharing() {
+	folder, err := os.MkdirTemp("", "screen-watch-")
+	check(err)
+	defer os.RemoveAll(folder)
+	watchBinary := filepath.Join(folder, "screen-watch")
+	flags, err := exec.Command("pkg-config", "--cflags", "--libs", "libpipewire-0.3", "libsystemd").Output()
+	check(err)
+	compile := exec.Command("gcc", append([]string{"-O2", "-o", watchBinary, filepath.Join(d.root, "scripts/screen-watch.c")}, strings.Fields(string(flags))...)...)
+	compile.Stdout, compile.Stderr = os.Stdout, os.Stderr
+	check(compile.Run())
+	check(d.vm.Upload(watchBinary, "/tmp/screen-watch"))
+	d.guest("chmod 755 /tmp/screen-watch")
+	require(!d.succeeds("pacman -Q xdg-desktop-portal-wlr"), "the wlr part is installed")
+	screen := at(d.state(), "Screens", 0)
+	// Only what changes is filmed, as on any desktop: a clock that ticks is shared, in
+	// the active window.
+	d.session("setsid -f terminal --app-id ticker -- bash -c 'while :; do date +%T.%N; sleep 0.05; done' >/dev/null 2>&1 </dev/null")
+	d.until("the ticking window", 40*time.Second, func() bool { return truthy(at(d.window("ticker"), "Active")) })
+	// The nodes and links while the reader waits are shown if it fails.
+	watch := func(args string) []string {
+		var got []string
+		ok := try(func() bool {
+			got = strings.Fields(d.session(`/tmp/screen-watch ` + args + ` >/tmp/sw.out 2>/tmp/sw.err & p=$!
+				sleep 4; { pw-link -lI; pw-cli ls Node | grep -E 'id |node.name|media.class'; } >/tmp/sw.mid 2>&1
+				wait $p && cat /tmp/sw.out || { r=$?; cat /tmp/sw.out /tmp/sw.err /tmp/sw.mid >&2; exit $r; }`))
+			return true
+		})
+		if !ok {
+			fmt.Println(string(d.run("journalctl -b --no-pager -o short-monotonic | grep -iE 'shar|pipewire|wireplumber|portal|clinux-shell|clinux-display|film' | grep -v 'qemu-ga' | tail -150", 90*time.Second).Stdout))
+			require(false, "sharing %s did not work", args)
+		}
+		return got
+	}
+	after := func(got []string, word string) string {
+		if i := slices.Index(got, word); i >= 0 && i+1 < len(got) {
+			return got[i+1]
+		}
+		return ""
+	}
+	frames := func(got []string) int { n, _ := strconv.Atoi(after(got, "frames")); return n }
+	// The window first, then the screen: the second sharing of a session is checked too.
+	got := watch("2 1")
+	fmt.Println("desktop-test: a window shared: " + strings.Join(got, " "))
+	require(frames(got) >= 10, "too few frames of the window: %v", got)
+	got = watch("1 2")
+	fmt.Println("desktop-test: the screen shared: " + strings.Join(got, " "))
+	size := fmt.Sprintf("%dx%d", int(num(screen, "Area", "W")), int(num(screen, "Area", "H")))
+	require(after(got, "size") == size, "not the screen's size: %v", got)
+	require(frames(got) >= 10, "too few frames of the screen: %v", got)
+	d.session("pkill -f -- '[-]-app-id ticker'") // the brackets: never its own shell
+	d.until("the ticking window closed", 40*time.Second, func() bool { return d.window("ticker") == nil })
+	d.until("the films are over", 20*time.Second, func() bool { return num(d.state(), "Films") == 0 })
+}
+
+// install drives the image's own installer window with keys only. Its log tells when
+// it is done.
+func (d *desktop) install() {
+	d.step("install with the installer window")
+	log := "/tmp/clinux-install.log"
+	d.until("the installer window", 3*time.Minute, func() bool { return d.succeeds("pgrep -x clinux-install && grep -q 'painted by' " + log) })
+	time.Sleep(5 * time.Second)
+	d.screen("installer")
+	// The running installer's own file: it is not in PATH.
+	if !d.succeeds("grep -q 'Step %d of %d' /proc/$(pgrep -x clinux-install | head -1)/exe") {
+		d.installOnePage() // a release from before the installer had pages
+		return
+	}
+	// Step 1: language, keyboard, time zone; then past Quit to Next.
+	d.key("tab")
+	d.key("tab")
+	d.key("ctrl", "a")
+	d.typeText("Europe/Lisbon\t")
+	d.key("tab")
+	d.key("ret")
+	time.Sleep(time.Second)
+	// Step 2: the user, the password twice and the machine's name, over what the form
+	// starts with; then past Back to Next.
+	for _, text := range []string{user, password, password, "attic"} {
+		d.key("ctrl", "a")
+		for range 4 {
+			d.key("backspace")
+		}
+		d.typeText(text + "\t")
+	}
+	d.screen("you")
+	d.key("tab")
+	d.key("ret")
+	time.Sleep(time.Second)
+	// Step 3: the disk, encryption; then past Back to Install.
+	d.key("tab")
+	if d.disk == "plain" {
+		d.key("end") // No
+	}
+	d.key("tab")
+	d.key("tab")
+	d.key("ret")
+	time.Sleep(2 * time.Second)
+	d.screen("erase")
+	d.key("ret") // the safe answer
+	time.Sleep(2 * time.Second)
+	require(!d.succeeds("pgrep -x system-update"), "Enter alone erased the disk")
+	d.installing(log)
+}
+
+// installOnePage drives the installer as it was before it had pages: everything on one
+// page.
+func (d *desktop) installOnePage() {
+	d.key("tab")
+	d.key("tab")
+	d.key("ctrl", "a") // the time zone
+	d.typeText("Europe/Lisbon\t")
+	d.key("ctrl", "a")
+	d.typeText("attic\t" + user + "\t" + password + "\t" + password)
+	d.key("tab")
+	d.key("tab") // the disk, encryption
+	if d.disk == "plain" {
+		d.key("end") // No
+	}
+	d.key("tab")
+	d.key("tab") // Quit, Install
+	d.key("ret")
+	time.Sleep(2 * time.Second)
+	d.screen("erase")
+	d.key("ret") // the safe answer
+	time.Sleep(2 * time.Second)
+	require(!d.succeeds("pgrep -x system-update"), "Enter alone erased the disk")
+	d.installing("/tmp/clinux-install.log")
+}
+
+// installing goes past the question whether to erase the disk, then waits until it is
+// installed.
+func (d *desktop) installing(log string) {
+	d.key("ret")
+	time.Sleep(2 * time.Second)
+	d.key("shift", "tab")
+	d.key("ret")
+	d.until("the installation", 15*time.Minute, func() bool {
+		if d.succeeds("grep -q 'clinux-install: the installation stopped' " + log) {
+			panic(fmt.Errorf("the installation stopped: %s", d.guest("tail -40 "+log))) // not a no: the end
+		}
+		return d.succeeds("grep -q 'clinux-install: installed' " + log)
+	})
+	d.screen("installed")
+	d.restartMachine()
+}
+
+func (d *desktop) painted() {
+	d.step("the desktop is painted as the " + d.graphics + " card should")
+	// The guest agent logs the commands it runs, this one too.
+	log := strings.TrimSpace(d.guest("journalctl -b --no-pager | grep -v guest-exec | grep -o 'painted by [a-z ]*' | tail -1"))
+	want := "painted by the processor"
+	if d.graphics == "3d" {
+		want = "painted by the graphics card"
+	}
+	require(strings.HasPrefix(log, want), "the desktop says %q, not %q", log, want)
+	encrypted := d.succeeds("lsblk -no TYPE | grep -qx crypt")
+	require(encrypted == (d.disk == "encrypted"), "the disk's encryption is %v", encrypted)
+}
+
+func (d *desktop) secured() {
+	d.step("the firmware enforces Secure Boot, and the system it started is signed")
+	var status map[string]any
+	check(json.Unmarshal([]byte(d.guest("system-update secure-boot status --json")), &status))
+	want := map[string]any{"keys": true, "setup_mode": false, "enforced": true, "signed": true}
+	require(reflect.DeepEqual(status, want), "%v", status)
+}
+
+// update follows the machine's update channel: the release in --channel is served
+// where its image said, and the update takes it from there.
+func (d *desktop) update() {
+	d.step("update to the new release from the update channel")
+	before := strings.Fields(d.guest("pacman -Q clinux-desktop"))[1]
+	listener, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(channelPort))
+	check(err)
+	server := &http.Server{Handler: http.FileServer(http.Dir(d.channel))}
+	go server.Serve(listener)
+	r := d.run("system-update --yes >/var/tmp/update.log 2>&1", time.Hour)
+	server.Close()
+	require(r.Code == 0, "the update failed: %s", d.guest("tail -40 /var/tmp/update.log"))
+	d.restartMachine()
+	after := strings.Fields(d.guest("pacman -Q clinux-desktop"))[1]
+	require(after != before, "the machine still has %s after the update", before)
+	d.step("updated from " + before + " to " + after)
+}
+
+// entryCommand gives the command of a desktop entry, without its %-codes.
+func entryCommand(entry string) []string {
+	for _, line := range strings.Split(entry, "\n") {
+		if rest, ok := strings.CutPrefix(line, "Exec="); ok {
+			var words []string
+			for _, word := range strings.Fields(rest) {
+				if !strings.HasPrefix(word, "%") {
+					words = append(words, word)
+				}
+			}
+			return words
+		}
+	}
+	return nil
+}
+
+func (d *desktop) apps() {
+	d.step("every default app opens its window in its own sandbox, and opens its file types")
+	home := "/home/" + user
+	d.session("echo private >" + home + "/private-note")
+	for _, gui := range d.guis {
+		pkg, name := gui[0], gui[1]
+		// The sandbox's entry takes the place of the package's, as the menu sees it.
+		command := entryCommand(d.session("cat " + home + "/.local/share/applications/" + name + ".desktop"))
+		require(len(command) > 4 && strings.Join(command[1:4], " ") == "open "+pkg+" --", "%s starts outside its sandbox: %v", name, command)
+		program := command[4]
+		short := program
+		if len(short) > 15 { // the kernel keeps 15 letters
+			short = short[:15]
+		}
+		before := len(d.windows())
+		d.session("setsid -f " + strings.Join(command, " ") + " >/tmp/" + name + ".log 2>&1")
+		d.until(program+"'s window", 60*time.Second, func() bool { return len(d.windows()) > before })
+		time.Sleep(2 * time.Second)
+		d.screen("app-" + name)
+		pid := strings.Fields(d.guest("pgrep -n -x -u " + user + " " + short))[0]
+		unit := d.guest("cat /proc/" + pid + "/cgroup")
+		require(strings.Contains(unit, "-"+pkg+"-") && strings.Contains(unit, "system-sandbox-"), "%s runs outside its sandbox: %s", program, unit)
+		require(!d.succeeds("ls /proc/"+pid+"/root"+home+"/private-note"), "%s sees the person's home", program)
+		d.session("system-sandbox stop " + pkg + " >/dev/null 2>&1 || pkill -x " + short)
+		d.until(program+" to close", 40*time.Second, func() bool { return len(d.windows()) == before })
+	}
+	d.session("rm " + home + "/private-note")
+	for _, c := range [][2]string{{"image/png", "media-player-image.desktop"}, {"audio/mpeg", "media-player-music.desktop"},
+		{"video/mp4", "media-player-video.desktop"}, {"application/vnd.oasis.opendocument.text", "office-documents-gui.desktop"}} {
+		found := strings.TrimSpace(d.session("XDG_CURRENT_DESKTOP=clinux xdg-mime query default " + c[0]))
+		require(found == c[1], "%s opens with %q, not %s", c[0], found, c[1])
+	}
+}
+
+func (d *desktop) appKatalog() {
+	d.step("App Katalog is set up at the first login, and an app it installs is in the launcher")
+	home := "/home/" + user
+	// Its sandbox, App Katalog checked against its publisher's key, and the registry.
+	ok := try(func() bool {
+		d.until("App Katalog's setup", 1500*time.Second, func() bool {
+			return strings.Contains(string(d.run("cat "+home+"/.local/state/system-installer/done", 90*time.Second).Stdout), "50-app-katalog")
+		})
+		return true
+	})
+	if !ok {
+		fmt.Println(string(d.run("journalctl -b --no-pager -n 80 _SYSTEMD_USER_UNIT=system-first-login.service", 90*time.Second).Stdout))
+		require(false, "App Katalog was not set up at the first login")
+	}
+	ak := func(commands string, timeout time.Duration) string {
+		// One run, which ends App Katalog's daemon itself, as the first-login script does.
+		stop := `for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = appkatalogd ] && kill ${p#/proc/}; done`
+		return d.user("system-sandbox run apps /bin/sh -c "+quote("trap '"+stop+"' EXIT; ak=/usr/bin/appkatalog; "+commands), timeout)
+	}
+	require(strings.Contains(ak("$ak registry list", 5*time.Minute), "codemodify.net"), "no codemodify.net registry")
+	ak("$ak install codemodify.net/office-calculator --defaults", 20*time.Minute)
+	var name string
+	d.until("the calculator in the launcher", 30*time.Second, func() bool {
+		name = strings.TrimSpace(d.session("ls " + home + "/.local/share/applications | grep -m1 '^system-sandbox[.]apps[.].*office-calculator'"))
+		return name != ""
+	})
+	command := entryCommand(d.session("cat " + home + "/.local/share/applications/" + name))
+	require(len(command) > 3 && strings.Join(command[1:4], " ") == "open apps --", "the calculator starts outside its sandbox: %v", command)
+	before := len(d.windows())
+	d.session("setsid -f " + strings.Join(command, " ") + " >/tmp/calculator.log 2>&1")
+	d.until("the calculator's window", 90*time.Second, func() bool { return len(d.windows()) > before })
+	time.Sleep(2 * time.Second)
+	d.screen("app-katalog-calculator")
+	d.session("system-sandbox stop apps >/dev/null 2>&1 || true")
+	d.until("the calculator to close", 60*time.Second, func() bool { return len(d.windows()) == before })
+}
+
+func (d *desktop) noCrashes() {
+	if d.succeeds("coredumpctl list --no-legend --no-pager | grep .") {
+		require(false, "%s", d.guest("coredumpctl list --no-pager"))
+	}
+}
+
+func (d *desktop) unlock(name string) {
+	d.typeText(password + "\n")
+	d.until("unlocking", 40*time.Second, func() bool { return d.running("clinux-lock", user) == "" })
+	// Only typing in the terminal proves that it opened.
+	for range 4 {
+		if truthy(at(d.window("net.codemodify.Terminal"), "Active")) {
+			break
+		}
+		d.key("alt", "tab")
+		time.Sleep(time.Second)
+	}
+	d.typeText("touch " + name + "\n")
+	d.until("typing after unlocking", 40*time.Second, func() bool { return d.guest("ls /home/"+user+"/"+name) != "" })
+}
+
+func (d *desktop) logout() {
+	d.step("log out, and the login screen is back")
+	d.key("meta_l", "esc")
+	d.until("the card leave", 40*time.Second, func() bool { return str(d.state(), "Open") == "leave" })
+	for _, name := range []string{"tab", "tab", "ret"} { // Lock, Sleep, Log out
+		time.Sleep(500 * time.Millisecond)
+		d.key(name)
+	}
+	d.until("the login screen", 60*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	require(d.running("clinux-display", user) == "", "the desktop goes on after logging out")
+	time.Sleep(3 * time.Second)
+	d.screen("login-again")
+}
+
+func (d *desktop) checkStep() {
+	d.step("the check that every update must pass")
+	d.guestFor("/usr/lib/system-update/health.d/50-clinux-desktop boot", 70*time.Second)
+}
+
+// defaultGUIs are the windows of the suite's apps that distro.json installs, by
+// package and menu command.
+func defaultGUIs(root string) ([][2]string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "distro.json"))
+	if err != nil {
+		return nil, err
+	}
+	var distro struct {
+		Packages []string `json:"packages"`
+	}
+	if err := json.Unmarshal(data, &distro); err != nil {
+		return nil, err
+	}
+	var guis [][2]string
+	for _, p := range distro.Packages {
+		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(root), p, "appkatalog-app.json"))
+		if err != nil || p == "commander" {
+			continue
+		}
+		var m struct {
+			Commands []struct {
+				Name string `json:"name"`
+				Menu *struct {
+					Terminal bool `json:"terminal"`
+				} `json:"menu"`
+			} `json:"commands"`
+		}
+		if err := json.Unmarshal(manifest, &m); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		for _, c := range m.Commands {
+			if c.Menu != nil && !c.Menu.Terminal {
+				guis = append(guis, [2]string{p, c.Name})
+			}
+		}
+	}
+	return guis, nil
+}
+
+// stopForSure ends the machine's QEMU if it is still there, so that no failed run leaves
+// one behind.
+func stopForSure(pidFile string) {
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return
+	}
+	if syscall.Kill(pid, syscall.SIGTERM) != nil {
+		return
+	}
+	for range 20 {
+		time.Sleep(500 * time.Millisecond)
+		if syscall.Kill(pid, 0) != nil {
+			return
+		}
+	}
+	syscall.Kill(pid, syscall.SIGKILL)
+}
+
+func main() {
+	printChannel := flag.Bool("channel-url", false, "print the update channel an image for --channel must follow, and stop")
+	iso := flag.String("iso", "", "the installer image")
+	out := flag.String("out", "", "the test machine's folder")
+	only := flag.String("only", "", "these steps, comma separated, on an installed test machine")
+	cardFlag := flag.String("card", "plain", "plain or 3d")
+	diskFlag := flag.String("disk", "encrypted", "encrypted or plain")
+	channel := flag.String("channel", "", "the release folder to update to")
+	secureBoot := flag.Bool("secure-boot", false, "firmware that enforces Secure Boot")
+	flag.Parse()
+	if *printChannel {
+		fmt.Println(channelURL)
+		return
+	}
+	stop := func(err error) {
+		fmt.Fprintln(os.Stderr, "desktop-test:", err)
+		os.Exit(1)
+	}
+	if *out == "" || (*iso == "" && *only == "") || (*cardFlag != "plain" && *cardFlag != "3d") || (*diskFlag != "encrypted" && *diskFlag != "plain") {
+		flag.Usage()
+		os.Exit(2)
+	}
+	script, _ := filepath.Abs(os.Args[0])
+	root := filepath.Dir(filepath.Dir(script))
+	machine, err := vm.New(*out, filepath.Join(filepath.Dir(root), "alinux"))
+	if err != nil {
+		stop(err)
+	}
+	guis, err := defaultGUIs(root)
+	if err != nil {
+		stop(err)
+	}
+	d := &desktop{vm: machine, root: root, graphics: *cardFlag, disk: *diskFlag, guis: guis}
+	if *channel != "" {
+		if d.channel, err = filepath.Abs(*channel); err != nil {
+			stop(err)
+		}
+	}
+	machine.SecureBoot = *secureBoot
+	machine.OnPassword = func() {
+		d.screen("disk-password")
+		machine.Type(password + "\n")
+	}
+	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "apps": d.apps, "app_katalog": d.appKatalog, "logout": d.logout}
+	var order []string
+	if *only != "" {
+		order = strings.Split(*only, ",")
+	} else {
+		order = []string{"install", "check"}
+		if *secureBoot {
+			order = append(order, "secured")
+		}
+		if *channel != "" {
+			order = append(order, "update", "check")
+			if *secureBoot {
+				order = append(order, "secured")
+			}
+		}
+		order = append(order, "login", "painted", "session", "apps", "app_katalog", "check", "logout")
+	}
+	for _, name := range order {
+		if steps[name] == nil {
+			stop(fmt.Errorf("no step named %s", name))
+		}
+	}
+
+	err = func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				switch e := r.(type) {
+				case failed:
+					err = e.error
+				case error:
+					err = e
+				default:
+					panic(r)
+				}
+			}
+		}()
+		if *only == "" {
+			// A sound card that nobody hears, a full size screen, and a keyboard as on
+			// USB: the older kind sends Alt+Print in a way that the kernel keeps to itself.
+			machine.BeforeStart = func(c *vm.Config) {
+				c.Video = "virtio-vga,xres=1920,yres=1080"
+				c.Devices = []string{"-device", "virtio-keyboard-pci,addr=0x10", "-audiodev", "none,id=sound",
+					"-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"}
+				if d.graphics == "3d" {
+					c.Video, c.Display = "virtio-vga-gl,xres=1920,yres=1080", "egl-headless"
+				}
+			}
+			check(machine.Create(*iso, "64G", "6G", 4))
+			check(machine.Wait(5 * time.Minute))
+		} else if !machine.Running() {
+			check(machine.Start(false))
+			check(machine.Wait(7 * time.Minute))
+		}
+		for _, name := range order {
+			steps[name]()
+		}
+		return nil
+	}()
+	if *only == "" { // a machine of its own, passed or not, is not left running
+		machine.Stop()
+		stopForSure(filepath.Join(machine.Out, "qemu.pid"))
+	}
+	if err != nil {
+		stop(err)
+	}
+	fmt.Println("desktop-test: passed")
+}
+

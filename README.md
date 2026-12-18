@@ -66,12 +66,15 @@ every package against that key. Installed machines use Secure Boot with keys of 
 ## Test and try
 
 ```sh
-scripts/test-matrix.sh                                         # what every release must pass
-scripts/qemu-desktop-test.py --iso IMAGE --out build/desktop   # install, log in, use it
-scripts/try-vm.gos start                                        # use it by hand in a window
-scripts/try-vm.gos change                                       # bring changes into that VM
-TRY=build/try2 scripts/try-vm.gos install IMAGE                  # the installer, in a second VM
+scripts/test-matrix.sh                                                  # what every release must pass
+scripts/gos.sh scripts/qemu-desktop-test.gos --iso IMAGE --out build/desktop   # install, log in, use it
+scripts/gos.sh scripts/try-vm.gos start                                 # use it by hand in a window
+scripts/gos.sh scripts/try-vm.gos change                                # bring changes into that VM
+TRY=build/try2 scripts/gos.sh scripts/try-vm.gos install IMAGE          # the installer, in a second VM
 ```
+
+The tests and scripts are in Go Script; `scripts/gos.sh` runs them, with the gos that
+blinux ships, built into build/tools. A machine with gos on its PATH runs them directly.
 
 The installer image starts the installer window on the first console. If our display
 cannot start there, blinux's installer in text takes its place. Quitting either leaves

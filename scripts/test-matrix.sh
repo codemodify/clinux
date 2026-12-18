@@ -20,8 +20,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 capped=/home/user/go/src/goframework.io/tools/capped.sh
 runs=("$@")
 ((${#runs[@]})) || runs=(3d plain update)
-channel="$(python3 -I -c 'import importlib.util as u, sys
-s = u.spec_from_file_location("t", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); print(m.CHANNEL_URL)' "$root/scripts/qemu-desktop-test.py")"
+channel="$("$root/scripts/gos.sh" "$root/scripts/qemu-desktop-test.gos" --channel-url)"
 stamp() { echo "0.1.$(git -C "$root" rev-list --count HEAD).$(date -u +%Y%m%d%H%M%S)"; }
 export RELEASES="$root/build/matrix/releases"
 release() { RELEASE_DIRTY=1 "$capped" -m 10G "$root/scripts/release.sh" "$1" "$channel" >"$2" 2>&1 || { tail -20 "$2" >&2; exit 1; }; }
@@ -55,7 +54,7 @@ for run in "${runs[@]}"; do
     *) echo "test-matrix: no test named $run" >&2; exit 2 ;;
   esac
   echo "test-matrix: $run"
-  if "$capped" -m 10G python3 "$root/scripts/qemu-desktop-test.py" --out "$out/$run" "${args[@]}" >"$out/$run.log" 2>&1; then
+  if "$capped" -m 10G "$root/scripts/gos.sh" "$root/scripts/qemu-desktop-test.gos" --out "$out/$run" "${args[@]}" >"$out/$run.log" 2>&1; then
     result=passed
   else
     result=failed failed=1

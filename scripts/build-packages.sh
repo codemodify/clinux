@@ -29,14 +29,10 @@ work="$(mktemp -d "$build/makepkg.XXXXXX")"
 trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
 mkdir "$work/out"
 
-# Go Script runs the packaging scripts. It is built here from the commit blinux ships.
-blinux="$(realpath "${BLINUX:-$root/../blinux}")"
-gos_commit="$(sed -n 's/^gos_commit=//p' "$blinux/scripts/layer.sh")"
-[[ -n "$gos_commit" ]] || { echo "build-packages: blinux's scripts/layer.sh names no gos commit" >&2; exit 1; }
-mkdir -p "$work/gos" "$work/bin"
-git -C "$(realpath "${GOS:-$root/../gos}")" archive "$gos_commit" | tar -x -C "$work/gos"
-(cd "$work/gos" && GOWORK=off CGO_ENABLED=0 GOPROXY=off go build -o "$work/bin/gos" .)
-export PATH="$work/bin:$PATH"
+# Go Script runs the packaging scripts: scripts/gos.sh makes it, from the commit blinux
+# ships.
+"$root/scripts/gos.sh" version >/dev/null
+export PATH="$root/build/tools:$PATH"
 
 # Commander is worked on elsewhere. These commits were tested together on this desktop;
 # move them together, and test again.

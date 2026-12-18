@@ -40,7 +40,7 @@ and only with the user's permission. Sandboxed apps get no access.
 | 7. Order and ways around (done 2026-12-15, in a VM) | Drop-down windows, saved sets, restored session, rules, finding by typing, undo, shortcut guide, corners, keyboard only, zoom |
 | 8. Extras (done 2026-12-15, in a VM; games and HDR wait for real machines) | Commands and add-ons, private windows while sharing, own effects, wobbly windows and the cube, windows in depth, games and HDR |
 
-Hyprland was the desktop until step 5; `scripts/qemu-desktop-test.py` now tests ours.
+Hyprland was the desktop until step 5; `scripts/qemu-desktop-test.gos` now tests ours.
 
 ## Not provable in a virtual machine
 
