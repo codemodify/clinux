@@ -13,14 +13,14 @@
 //	--disk plain    install without encryption; the default encrypts the disk
 //	--secure-boot   firmware that enforces Secure Boot once the installer gave it the
 //	                machine's keys
-//	--channel DIR   update to the release in DIR (made by scripts/release.sh) after
+//	--channel DIR   update to the release in DIR (made by scripts/release.gos) after
 //	                installing, before using the desktop: the image in --iso is then the
 //	                release before, and its update channel must be the one
 //	                --channel-url prints
 //	--only STEPS    these steps, comma separated, on an installed test machine; it is
 //	                started if it is not running
 //
-// scripts/test-matrix.sh runs the combinations that every release must pass.
+// scripts/test-matrix.gos runs the combinations that every release must pass.
 
 package main
 

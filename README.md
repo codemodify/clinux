@@ -53,20 +53,20 @@ part of the system, with that access.
 ## Releases
 
 ```sh
-scripts/release.sh VERSION CHANNEL_URL
+scripts/gos.sh scripts/release.gos VERSION CHANNEL_URL
 ```
 
 makes `build/release/VERSION`: the update channel (a signed package repository, to be
 published at CHANNEL_URL as it is), the installer image, whose machines follow that
-channel, and signed checksums. `BLINUX_SIGNING_HOME` names the GnuPG folder of the
-release key; without it blinux's development key signs, for tests only. Machines check
+channel, and signed checksums. `ALINUX_SIGNING_HOME` names the GnuPG folder of the
+release key; without it alinux's development key signs, for tests only. Machines check
 every package against that key. Installed machines use Secure Boot with keys of their own
 (see blinux's design.md), so a release needs no key from anyone else.
 
 ## Test and try
 
 ```sh
-scripts/test-matrix.sh                                                  # what every release must pass
+scripts/gos.sh scripts/test-matrix.gos                                  # what every release must pass
 scripts/gos.sh scripts/qemu-desktop-test.gos --iso IMAGE --out build/desktop   # install, log in, use it
 scripts/gos.sh scripts/try-vm.gos start                                 # use it by hand in a window
 scripts/gos.sh scripts/try-vm.gos change                                # bring changes into that VM

@@ -1,0 +1,255 @@
+#!/usr/bin/env gos
+
+// Makes a release of clinux: signed packages, the update channel and the installer image.
+//
+//	scripts/gos.sh scripts/release.gos VERSION CHANNEL_URL
+//
+// Output, in build/release/VERSION (RELEASES names another folder than build/release):
+//
+//	channel/                     the update channel: publish it at CHANNEL_URL as it is
+//	clinux-VERSION-x86_64.iso    the installer image; machines it installs follow CHANNEL_URL
+//	SHA256SUMS, SHA256SUMS.sig   checksums of both, signed with the same key as the packages
+//	release.json                 the version, the channel, and the commit of every part
+//
+// Everything is signed with alinux's signing key. ALINUX_SIGNING_HOME names the GnuPG
+// folder of the release key; without it the development key signs, which is for tests
+// only. A release is made from committed work: RELEASE_DIRTY=1 allows changes that are
+// not committed, for tests, and release.json says so. BLINUX and ALINUX name those
+// folders, by default next to this repository.
+
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+const usage = "usage: scripts/gos.sh scripts/release.gos VERSION CHANNEL_URL"
+
+func main() {
+	if err := release(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "release:", err)
+		os.Exit(1)
+	}
+}
+
+func folder(variable, otherwise string) (string, error) {
+	if value := os.Getenv(variable); value != "" {
+		otherwise = value
+	}
+	return filepath.EvalSymlinks(otherwise)
+}
+
+// run runs a program, its output on ours.
+func run(env []string, name string, args ...string) error {
+	c := exec.Command(name, args...)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	c.Env = append(os.Environ(), env...)
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(name), err)
+	}
+	return nil
+}
+
+func output(name string, args ...string) (string, error) {
+	c := exec.Command(name, args...)
+	c.Stderr = os.Stderr
+	out, err := c.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", filepath.Base(name), err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func writeJSON(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// copyTree copies a folder's files and folders into another, keeping their modes.
+func copyTree(from, to string) error {
+	return filepath.WalkDir(from, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		relative, _ := filepath.Rel(from, path)
+		target := filepath.Join(to, relative)
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case entry.IsDir():
+			return os.MkdirAll(target, info.Mode().Perm())
+		case info.Mode()&os.ModeSymlink != 0:
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		default:
+			return copyFile(path, target, info.Mode().Perm())
+		}
+	})
+}
+
+func copyFile(from, to string, mode os.FileMode) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+func sum(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func release(args []string) error {
+	if len(args) != 2 || !regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`).MatchString(args[0]) {
+		return fmt.Errorf("%s", usage)
+	}
+	version, channel := args[0], args[1]
+	if !regexp.MustCompile(`^https?://[A-Za-z0-9.:/_-]+$`).MatchString(channel) {
+		return fmt.Errorf("CHANNEL_URL is an http or https address")
+	}
+	script, _ := filepath.Abs(os.Args[0])
+	root := filepath.Dir(filepath.Dir(script))
+	blinux, err := folder("BLINUX", filepath.Join(root, "../blinux"))
+	if err != nil {
+		return err
+	}
+	alinux, err := folder("ALINUX", filepath.Join(root, "../alinux"))
+	if err != nil {
+		return err
+	}
+	releases := os.Getenv("RELEASES")
+	if releases == "" {
+		releases = filepath.Join(root, "build/release")
+	}
+	out := filepath.Join(releases, version)
+	if _, err := os.Lstat(out); err == nil {
+		return fmt.Errorf("%s exists already", out)
+	}
+
+	dirty := false
+	for _, tree := range []string{root, blinux, alinux} {
+		status, err := output("git", "-C", tree, "status", "--porcelain")
+		if err != nil {
+			return err
+		}
+		if status != "" {
+			if os.Getenv("RELEASE_DIRTY") != "1" {
+				return fmt.Errorf("%s has changes that are not committed", tree)
+			}
+			dirty = true
+		}
+	}
+
+	key, err := output(filepath.Join(blinux, "scripts/build-packages.sh"), "--print-key")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(out, "channel"), 0o755); err != nil {
+		return err
+	}
+	// The definition, with the channel its machines follow and the key that signs it.
+	data, err := os.ReadFile(filepath.Join(root, "distro.json"))
+	if err != nil {
+		return err
+	}
+	var distro map[string]any
+	if err := json.Unmarshal(data, &distro); err != nil {
+		return err
+	}
+	distro["source"] = map[string]string{"url": channel, "key": key}
+	if err := writeJSON(filepath.Join(out, "distro.json"), distro); err != nil {
+		return err
+	}
+
+	if err := run(nil, filepath.Join(root, "scripts/build-packages.sh"), version); err != nil {
+		return err
+	}
+	if err := run(nil, filepath.Join(blinux, "scripts/build-iso.sh"), "--version", version,
+		"--distro", filepath.Join(out, "distro.json"), "--packages", filepath.Join(root, "build/packages")); err != nil {
+		return err
+	}
+
+	if err := copyTree(filepath.Join(blinux, "build/repository"), filepath.Join(out, "channel")); err != nil {
+		return err
+	}
+	images, _ := filepath.Glob(filepath.Join(blinux, "build/out/*.iso"))
+	if len(images) == 0 {
+		return fmt.Errorf("no image in %s", filepath.Join(blinux, "build/out"))
+	}
+	sort.Slice(images, func(i, j int) bool {
+		a, _ := os.Stat(images[i])
+		b, _ := os.Stat(images[j])
+		return a.ModTime().After(b.ModTime())
+	})
+	iso := "clinux-" + version + "-x86_64.iso"
+	if err := copyFile(images[0], filepath.Join(out, iso), 0o644); err != nil {
+		return err
+	}
+	var sums strings.Builder
+	for _, name := range []string{iso, "channel/system.db.tar.gz"} {
+		s, err := sum(filepath.Join(out, name))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&sums, "%s  %s\n", s, name)
+	}
+	if err := os.WriteFile(filepath.Join(out, "SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
+		return err
+	}
+	signing := os.Getenv("ALINUX_SIGNING_HOME")
+	if signing == "" {
+		signing = filepath.Join(alinux, ".dev-key")
+	}
+	if err := run([]string{"GNUPGHOME=" + signing}, "gpg", "--batch", "--yes", "--local-user", key,
+		"--detach-sign", filepath.Join(out, "SHA256SUMS")); err != nil {
+		return err
+	}
+
+	commits := map[string]string{}
+	for name, tree := range map[string]string{"clinux": root, "blinux": blinux, "alinux": alinux} {
+		if commits[name], err = output("git", "-C", tree, "rev-parse", "HEAD"); err != nil {
+			return err
+		}
+	}
+	if err := writeJSON(filepath.Join(out, "release.json"), map[string]any{"version": version, "channel": channel, "key": key,
+		"uncommitted_changes": dirty, "commits": commits}); err != nil {
+		return err
+	}
+	fmt.Println("release: " + out)
+	return nil
+}

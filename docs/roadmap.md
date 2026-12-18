@@ -62,7 +62,7 @@ on a real machine, and nothing is pushed.
 6. Our own package repository and release pipeline: signed, versioned builds, an
    update channel that machines follow, Secure Boot signing.
    *Where it stands (2026-12-16):* done.
-   `scripts/release.sh` makes a release: the update channel (a signed repository), the
+   `scripts/release.gos` makes a release: the update channel (a signed repository), the
    installer image whose machines follow it, and signed checksums. Machines take
    updates from the channel and check every package against the key (blinux
    122cea2). Secure Boot uses keys of each machine's own, enrolled at installation
@@ -81,7 +81,7 @@ on a real machine, and nothing is pushed.
    entry and checks that it runs in its sandbox and cannot see the person's files.
 8. Tests that run by themselves: the whole desktop test on a 3D card and a plain one,
    updates from the release before, encrypted and plain machines.
-   *Where it stands (2026-12-16):* done. `scripts/test-matrix.sh` makes a release and
+   *Where it stands (2026-12-16):* done. `scripts/test-matrix.gos` makes a release and
    runs the whole desktop test three times, each on a machine of its own: a 3D card
    with an encrypted disk; a plain card with a disk without encryption; and the release
    before, installed with Secure Boot, updated from its channel to the new one, then
