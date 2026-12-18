@@ -469,9 +469,12 @@ class Desktop(base.Settings):
         except AssertionError:
             print(self.run("journalctl -b --no-pager -n 80 _SYSTEMD_USER_UNIT=system-first-login.service")[1].decode(errors="replace"))
             raise
-        ak = "system-sandbox run apps /usr/bin/appkatalog"
-        assert "codemodify.net" in self.user(f"{ak} registry list; {ak} daemon stop >/dev/null 2>&1", 300), "no codemodify.net registry"
-        self.user(f"{ak} install codemodify.net/office-calculator --defaults; s=$?; {ak} daemon stop >/dev/null 2>&1; exit $s", 1200)
+        def ak(commands, timeout):
+            # One run, which ends App Katalog's daemon itself, as the first-login script does.
+            stop = 'for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = appkatalogd ] && kill ${p#/proc/}; done'
+            return self.user("system-sandbox run apps /bin/sh -c " + shlex.quote(f"trap '{stop}' EXIT; ak=/usr/bin/appkatalog; {commands}"), timeout)
+        assert "codemodify.net" in ak("$ak registry list", 300), "no codemodify.net registry"
+        ak("$ak install codemodify.net/office-calculator --defaults", 1200)
         name = self.until("the calculator in the launcher", lambda: self.user(
             f"ls {home}/.local/share/applications | grep -m1 '^system-sandbox[.]apps[.].*office-calculator'").strip(), 30)
         entry = self.user(f"cat {home}/.local/share/applications/{name}")
