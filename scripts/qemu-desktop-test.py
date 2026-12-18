@@ -130,6 +130,10 @@ class Desktop(base.Settings):
         time.sleep(5)
         self.screen("login-wrong")
         assert not self.running("clinux-shell"), "a wrong password was enough"
+        # Super+E starts what the person's CLINUX_FILE_EXPLORER says, over the system's.
+        conf = f"/home/{base.USER}/.config/environment.d"
+        self.guest(f"runuser -u {base.USER} -- sh -c 'mkdir -p {conf} && "
+                   f"echo CLINUX_FILE_EXPLORER=terminal --app-id files-role > {conf}/60-files.conf'")
         self.type(base.PASSWORD + "\n")
         self.until("the session", lambda: self.state()["Panels"], 60)
         time.sleep(3)
@@ -167,7 +171,7 @@ class Desktop(base.Settings):
         time.sleep(3)
         self.screen("settings")
         self.key("meta_l", "e")
-        self.until("the file manager", lambda: self.window("commander"))
+        self.until("the files role", lambda: self.window("files-role"))
         windows = [(w["App"], w.get("Title")) for w in self.state()["Windows"]]
         assert len(windows) == 3, f"three windows, not {windows}"
 
@@ -196,15 +200,15 @@ class Desktop(base.Settings):
         self.step("windows: halves, minimized, workspaces, closing")
         full = self.state()["Screens"][0]["Area"]
         self.key("meta_l", "left")
-        self.until("the left half", lambda: abs(self.window("commander")["Place"]["W"] - full["W"] // 2) < 3)
-        assert self.window("commander")["Place"]["Y"] >= 36, "a window is under the panel"
+        self.until("the left half", lambda: abs(self.window("files-role")["Place"]["W"] - full["W"] // 2) < 3)
+        assert self.window("files-role")["Place"]["Y"] >= 36, "a window is under the panel"
         self.screen("half")
         self.key("meta_l", "shift", "3")
-        self.until("sending a window away", lambda: self.window("commander")["Space"] == 3)
+        self.until("sending a window away", lambda: self.window("files-role")["Space"] == 3)
         self.key("meta_l", "3")
         self.until("following it", lambda: self.state()["Space"] == 3)
         self.key("meta_l", "q")
-        self.until("closing a window", lambda: not self.window("commander"))
+        self.until("closing a window", lambda: not self.window("files-role"))
         self.key("meta_l", "1")
         self.until("going back", lambda: self.state()["Space"] == 1)
 
