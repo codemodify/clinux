@@ -5,6 +5,10 @@ fail() { echo "$1"; exit 1; }
 # A lock screen that cannot check passwords would keep everybody out.
 clinux-lock -test || fail "passwords cannot be checked"
 
+# In the container that checks a new system there is no screen: the boot counter tries
+# the login screen on the real machine.
+[ "$1" = verify ] && systemd-detect-virt --container --quiet && exit 0
+
 # The login screen, or the desktop, must be up and stay up.
 steady=0
 for _ in $(seq 40); do

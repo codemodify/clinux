@@ -110,10 +110,29 @@ func (s *Seat) open(ctx context.Context) error {
 	if err := call(s.session, session+"TakeControl", false).Err; err != nil {
 		return fmt.Errorf("take control of the session: %w", err)
 	}
-	if err := call(s.session, session+"Activate").Err; err != nil {
-		return fmt.Errorf("bring the session to the front: %w", err)
+	// The login screen, as root, has put this session's console in front, and logind
+	// makes the session there active by itself. Asking for it is for a start without
+	// the login screen; logind lets only root do it unless polkit says otherwise.
+	for wait := time.Now().Add(3 * time.Second); !s.active(); {
+		err := call(s.session, session+"Activate").Err
+		if err == nil || s.active() {
+			break
+		}
+		if time.Now().After(wait) {
+			return fmt.Errorf("bring the session to the front: %w", err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	return nil
+}
+
+// active is whether logind has the session in front.
+func (s *Seat) active() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	v, err := s.session.GetProperty(ctx, login+".Session.Active")
+	var on bool
+	return err == nil && v.Store(&on) == nil && on
 }
 
 func (s *Seat) signal(m *dbus.Message) {

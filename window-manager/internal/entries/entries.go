@@ -69,11 +69,11 @@ func dataDirs() []string {
 	return append([]string{home}, filepath.SplitList(dirs)...)
 }
 
-// read reads a desktop file. It says no to what is not to be offered.
-func read(path string) (App, bool) {
+// fieldsOf reads the [Desktop Entry] group of a desktop file.
+func fieldsOf(path string) (map[string]string, bool) {
 	f, err := os.Open(path)
 	if err != nil {
-		return App{}, false
+		return nil, false
 	}
 	defer f.Close()
 	fields, in := map[string]string{}, false
@@ -88,6 +88,15 @@ func read(path string) (App, bool) {
 		if k, v, ok := strings.Cut(line, "="); ok && in && !strings.HasPrefix(line, "#") {
 			fields[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
+	}
+	return fields, true
+}
+
+// read reads a desktop file. It says no to what is not to be offered.
+func read(path string) (App, bool) {
+	fields, ok := fieldsOf(path)
+	if !ok {
+		return App{}, false
 	}
 	is := func(k string) bool { return fields[k] == "true" }
 	lists := func(k string) bool {
@@ -109,7 +118,7 @@ func read(path string) (App, bool) {
 			a.Keywords = append(a.Keywords, k)
 		}
 	}
-	a.Exec = command(text(fields["Exec"]), a, path)
+	a.Exec = command(text(fields["Exec"]), a, path, nil)
 	return a, a.Name != "" && len(a.Exec) > 0
 }
 
@@ -135,8 +144,9 @@ func text(s string) string {
 	return strings.NewReplacer(`\s`, " ", `\n`, "\n", `\t`, "\t", `\r`, "", `\\`, `\`).Replace(s)
 }
 
-// command splits a command line into words, and fills in what is known of its fields.
-func command(line string, a App, path string) []string {
+// command splits a command line into words, and fills in its fields: what to open
+// where it says, or nothing.
+func command(line string, a App, path string, open []string) []string {
 	var words []string
 	var word strings.Builder
 	quoted, any := false, false
@@ -173,7 +183,16 @@ func command(line string, a App, path string) []string {
 				if a.Icon != "" && !any {
 					words = append(words, "--icon", a.Icon)
 				}
-			} // the others are files and addresses to open: none
+			case 'f', 'u':
+				if len(open) > 0 {
+					word.WriteString(open[0])
+					any = true
+				}
+			case 'F', 'U':
+				if len(open) > 0 && !any {
+					words = append(words, open...)
+				}
+			} // the rest are no longer in use
 		default:
 			word.WriteByte(c)
 			any = true

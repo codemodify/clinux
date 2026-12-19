@@ -3,12 +3,7 @@
   "id": "clinux",
   "name": "clinux",
   "parent": "blinux",
-  "packages": [
-    "pipewire-jack", "clinux-desktop", "commander",
-    "comms-mail", "comms-chat-team", "comms-chat-lan", "media-player-music",
-    "media-player-video", "media-player-image", "media-player-podcast", "office-documents",
-    "office-sheets", "office-present", "office-calculator", "secretvault"
-  ],
+  "packages": ["pipewire-jack", "clinux-desktop"],
   "start": "graphical",
   "installer": { "packages": ["clinux-installer"], "command": "clinux-install-session" },
   "disk": { "system_gib": 6 },

@@ -20,8 +20,8 @@ var programs = map[string][]string{
 	"XF86AudioLowerVolume":  {"wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"},
 	"XF86AudioMute":         {"wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"},
 	"XF86AudioMicMute":      {"wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"},
-	"XF86MonBrightnessUp":   {"brightnessctl", "-e4", "-n2", "set", "5%+"},
-	"XF86MonBrightnessDown": {"brightnessctl", "-e4", "-n2", "set", "5%-"},
+	"XF86MonBrightnessUp":   {"system-config", "do", "power/screen", "brighter"},
+	"XF86MonBrightnessDown": {"system-config", "do", "power/screen", "darker"},
 }
 
 // shell is what the shell does.

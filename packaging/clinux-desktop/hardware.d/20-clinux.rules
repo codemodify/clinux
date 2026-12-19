@@ -1,5 +1,5 @@
 # A desktop's graphics drivers for the machine's own display adapter (class 03);
-# mesa, which every machine gets, has the rest. See alinux's updater/hardware.d.
+# mesa, which every machine gets, has the rest. See alinux's system-config/hardware.d.
 pci 03 8086 vulkan-intel intel-media-driver
 pci 03 1002 vulkan-radeon
 pci 03 10de vulkan-nouveau

@@ -145,7 +145,6 @@ type desktop struct {
 	channel     string
 	shots       int
 	pictureless bool
-	guis        [][2]string // each default app's package, and its window's command
 }
 
 func (d *desktop) step(text string) { fmt.Println("desktop-test:", text) }
@@ -299,6 +298,34 @@ func (d *desktop) sessionStep() {
 	d.same("systemctl --failed --plain --no-legend", "")
 	d.same("systemctl is-active getty@tty1", "active")
 	require(d.guest("pacman -Qq thunar tumbler gvfs 2>/dev/null; true") == "", "a GTK file manager is installed")
+	// What system-config, system-update and a limit do instead, and the language
+	// runtimes the image keeps out.
+	gone := "rtkit polkit udisks2 upower sbctl pcsclite duktape python perl mpv ffmpeg"
+	extra := strings.TrimSpace(d.guest("for p in " + gone + "; do pacman -Qi $p 2>/dev/null | grep -E '^(Name|Required By)'; done; true"))
+	require(extra == "", "installed, and should not be: %s", extra)
+	// system-configd answers what services ask polkit: the person at the screen may
+	// switch consoles and hold off sleep to lock first; another user may not.
+	require(strings.Contains(d.guest("busctl status org.freedesktop.PolicyKit1"), "Comm=system-configd"), "system-configd does not answer for polkit")
+	d.session("busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 org.freedesktop.login1.Seat SwitchTo u 7")
+	d.session("systemd-inhibit --what=sleep --mode=delay true")
+	// Asked directly, as logind asks: the person's own program may switch consoles; a
+	// program of a user away from the screen (here a session without a seat) may not.
+	ask := func(pid string) string {
+		return strings.TrimSpace(d.guest("busctl call org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority org.freedesktop.PolicyKit1.Authority " +
+			"CheckAuthorization '(sa{sv})sa{ss}us' unix-process 1 pid u " + pid + " org.freedesktop.login1.chvt 0 0 ''"))
+	}
+	require(ask(strings.TrimSpace(d.guest("pgrep -u "+user+" -x clinux-shell | head -1"))) == "(bba{ss}) true false 0", "the person at the screen may not switch consoles")
+	d.guest("setsid runuser -u nobody -- sleep 120 </dev/null >/dev/null 2>&1 &")
+	away := ""
+	d.until("a program of a user away from the screen", 20*time.Second, func() bool {
+		away = strings.TrimSpace(d.guest("pgrep -u nobody -x sleep | head -1; true"))
+		return away != ""
+	})
+	require(ask(away) == "(bba{ss}) false false 0", "a user away from the screen may switch consoles")
+	// PipeWire's sound thread runs at real-time priority without rtkit.
+	d.until("real-time sound", 40*time.Second, func() bool {
+		return strings.Contains(d.guest("ps -L -o cls= -p $(pgrep -u "+user+" -x pipewire | head -1) || true"), "FF")
+	})
 	d.until("sound", 40*time.Second, func() bool { return truthy(at(d.state(), "Machine", "Sound")) })
 	require(str(d.state(), "Machine", "Net") == "wired", "the network is not wired")
 
@@ -662,38 +689,38 @@ func entryCommand(entry string) []string {
 	return nil
 }
 
-func (d *desktop) apps() {
-	d.step("every default app opens its window in its own sandbox, and opens its file types")
-	home := "/home/" + user
-	d.session("echo private >" + home + "/private-note")
-	for _, gui := range d.guis {
-		pkg, name := gui[0], gui[1]
-		// The sandbox's entry takes the place of the package's, as the menu sees it.
-		command := entryCommand(d.session("cat " + home + "/.local/share/applications/" + name + ".desktop"))
-		require(len(command) > 4 && strings.Join(command[1:4], " ") == "open "+pkg+" --", "%s starts outside its sandbox: %v", name, command)
-		program := command[4]
-		short := program
-		if len(short) > 15 { // the kernel keeps 15 letters
-			short = short[:15]
-		}
-		before := len(d.windows())
-		d.session("setsid -f " + strings.Join(command, " ") + " >/tmp/" + name + ".log 2>&1")
-		d.until(program+"'s window", 60*time.Second, func() bool { return len(d.windows()) > before })
-		time.Sleep(2 * time.Second)
-		d.screen("app-" + name)
-		pid := strings.Fields(d.guest("pgrep -n -x -u " + user + " " + short))[0]
-		unit := d.guest("cat /proc/" + pid + "/cgroup")
-		require(strings.Contains(unit, "-"+pkg+"-") && strings.Contains(unit, "system-sandbox-"), "%s runs outside its sandbox: %s", program, unit)
-		require(!d.succeeds("ls /proc/"+pid+"/root"+home+"/private-note"), "%s sees the person's home", program)
-		d.session("system-sandbox stop " + pkg + " >/dev/null 2>&1 || pkill -x " + short)
-		d.until(program+" to close", 40*time.Second, func() bool { return len(d.windows()) == before })
+// drives plugs a USB stick in, and the person at the screen opens it, writes on it and
+// makes it safe to remove, with no password: system-config does it, not udisks.
+func (d *desktop) drives() {
+	d.step("a USB stick opens for the person at the screen, and closes")
+	stick := filepath.Join(d.vm.Out, "stick.img")
+	check(os.WriteFile(stick, nil, 0o600))
+	check(os.Truncate(stick, 64<<20))
+	if out, err := exec.Command("mkfs.fat", "-n", "PHOTOS", stick).CombinedOutput(); err != nil {
+		require(false, "mkfs.fat: %v %s", err, out)
 	}
-	d.session("rm " + home + "/private-note")
-	for _, c := range [][2]string{{"image/png", "media-player-image.desktop"}, {"audio/mpeg", "media-player-music.desktop"},
-		{"video/mp4", "media-player-video.desktop"}, {"application/vnd.oasis.opendocument.text", "office-documents-gui.desktop"}} {
-		found := strings.TrimSpace(d.session("XDG_CURRENT_DESKTOP=clinux xdg-mime query default " + c[0]))
-		require(found == c[1], "%s opens with %q, not %s", c[0], found, c[1])
-	}
+	defer os.Remove(stick)
+	_, err := d.vm.QMP("blockdev-add", map[string]any{"driver": "raw", "node-name": "stick",
+		"file": map[string]any{"driver": "file", "filename": stick}})
+	check(err)
+	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "stick0", "drive": "stick", "bus": "usb.0", "removable": true})
+	check(err)
+	device := ""
+	d.until("the stick", 40*time.Second, func() bool {
+		device = strings.TrimSpace(d.guest("lsblk -nrpo PATH,LABEL | awk '$2==\"PHOTOS\"{print $1}'"))
+		return device != ""
+	})
+	place := "/run/media/" + user + "/PHOTOS"
+	d.session("system-config do disks/volumes/" + device + " open")
+	d.until("the stick open", 20*time.Second, func() bool { return d.succeeds("findmnt " + place) })
+	options := d.guest("findmnt -no OPTIONS " + place)
+	require(strings.Contains(options, "nosuid") && strings.Contains(options, "nodev"), "the stick is open with %q", options)
+	d.session("echo hello > " + place + "/note.txt")
+	d.same("stat -c %U "+place+"/note.txt", user)
+	d.session("system-config do disks/volumes/" + device + " close")
+	d.until("the stick closed", 20*time.Second, func() bool { return d.succeeds("! findmnt " + device + " && ! test -e " + place) })
+	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick0"})
+	check(err)
 }
 
 func (d *desktop) appKatalog() {
@@ -773,45 +800,6 @@ func (d *desktop) checkStep() {
 	d.guestFor("/usr/lib/system-update/health.d/50-clinux-desktop boot", 70*time.Second)
 }
 
-// defaultGUIs are the windows of the suite's apps that distro.json installs, by
-// package and menu command.
-func defaultGUIs(root string) ([][2]string, error) {
-	data, err := os.ReadFile(filepath.Join(root, "distro.json"))
-	if err != nil {
-		return nil, err
-	}
-	var distro struct {
-		Packages []string `json:"packages"`
-	}
-	if err := json.Unmarshal(data, &distro); err != nil {
-		return nil, err
-	}
-	var guis [][2]string
-	for _, p := range distro.Packages {
-		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(root), p, "appkatalog-app.json"))
-		if err != nil || p == "commander" {
-			continue
-		}
-		var m struct {
-			Commands []struct {
-				Name string `json:"name"`
-				Menu *struct {
-					Terminal bool `json:"terminal"`
-				} `json:"menu"`
-			} `json:"commands"`
-		}
-		if err := json.Unmarshal(manifest, &m); err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		for _, c := range m.Commands {
-			if c.Menu != nil && !c.Menu.Terminal {
-				guis = append(guis, [2]string{p, c.Name})
-			}
-		}
-	}
-	return guis, nil
-}
-
 // stopForSure ends the machine's QEMU if it is still there, so that no failed run leaves
 // one behind.
 func stopForSure(pidFile string) {
@@ -863,11 +851,7 @@ func main() {
 	if err != nil {
 		stop(err)
 	}
-	guis, err := defaultGUIs(root)
-	if err != nil {
-		stop(err)
-	}
-	d := &desktop{vm: machine, root: root, graphics: *cardFlag, disk: *diskFlag, guis: guis}
+	d := &desktop{vm: machine, root: root, graphics: *cardFlag, disk: *diskFlag}
 	if *channel != "" {
 		if d.channel, err = filepath.Abs(*channel); err != nil {
 			stop(err)
@@ -879,7 +863,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "apps": d.apps, "app_katalog": d.appKatalog, "logout": d.logout}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "app_katalog": d.appKatalog, "logout": d.logout}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
@@ -894,7 +878,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "apps", "app_katalog", "check", "logout")
+		order = append(order, "login", "painted", "session", "drives", "app_katalog", "check", "logout")
 	}
 	for _, name := range order {
 		if steps[name] == nil {
@@ -920,7 +904,7 @@ func main() {
 			// USB: the older kind sends Alt+Print in a way that the kernel keeps to itself.
 			machine.BeforeStart = func(c *vm.Config) {
 				c.Video = "virtio-vga,xres=1920,yres=1080"
-				c.Devices = []string{"-device", "virtio-keyboard-pci,addr=0x10", "-audiodev", "none,id=sound",
+				c.Devices = []string{"-device", "virtio-keyboard-pci,addr=0x10", "-device", "qemu-xhci,id=usb,addr=0x12", "-audiodev", "none,id=sound",
 					"-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"}
 				if d.graphics == "3d" {
 					c.Video, c.Display = "virtio-vga-gl,xres=1920,yres=1080", "egl-headless"

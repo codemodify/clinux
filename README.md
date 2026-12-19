@@ -16,7 +16,7 @@ install it on a disk whose contents matter.
 | `window-manager/` | Our own window manager, with the panel, the lock and the login screen, see [its readme](window-manager/readme.md) |
 | `settings/` | The settings window, which shows whatever `system-config` offers |
 | `installer/` | The installer window. The installer image shows it alone on our own display; blinux's installer does the work |
-| `packaging/` | The packages `clinux-desktop`, `clinux-installer` (on the installer image only) and `commander`, the file manager; `suite/` packs every other default app from its App Katalog manifest |
+| `packaging/` | The packages `clinux-desktop`, `clinux-installer` (on the installer image only), `terminal` and `file-explorer` |
 | `branding/` | The wallpaper |
 | `docs/window-manager.md` | The plan for the window manager, and how far it is |
 | `scripts/` | Build the packages, try the desktop in a VM, test an installation |
@@ -31,24 +31,20 @@ blinux must be in the folder next to this one, or named with `BLINUX`.
 ```sh
 scripts/gos.sh scripts/build-packages.gos      # into build/packages
 cd ../blinux
-scripts/build-iso.sh --distro ../clinux/distro.json --packages ../clinux/build/packages
+../alinux/scripts/gos.sh scripts/build-iso.gos --distro ../clinux/distro.json --packages ../clinux/build/packages
 ```
 
-The desktop and its apps also need goframework, Commander and the other apps of the
-goframework suite beside it; `scripts/build-packages.gos` names them, and the commit of
-each that was tested on this desktop.
+The desktop also needs goframework, and the Terminal and File Explorer repositories,
+beside it; `scripts/build-packages.gos` names the commit of each that was tested on this
+desktop.
 
-## The default apps
+## Apps
 
-Mail, team chat, LAN chat, music, videos, pictures, podcasts, documents, sheets,
-presentations, the calculator and secretvault come installed: the goframework suite, each
-built from its own commit with its own build script. Their menu entries, icons and file
-types come from each app's App Katalog manifest; the desktop opens pictures, music,
-videos and office files with them. Each runs in a sandbox of its own, on the system's
-files, with only the access its manifest asks for (network, the person's folders,
-notifications; sound for players and chats): `packaging/suite` writes a blinux sandbox
-profile for each, and every user gets them at login. Settings shows them under Apps, as
-part of the system, with that access.
+The system comes with two apps of the goframework suite: Terminal and File Explorer
+(which opens the folders other programs hand over). Every other app comes from App
+Katalog: at each person's first login, a sandbox named "apps" is made with App Katalog
+in it, following the codemodify.net registry (`packaging/clinux-desktop/first-login`).
+Apps installed there are in the launcher and open their file types.
 
 ## Releases
 

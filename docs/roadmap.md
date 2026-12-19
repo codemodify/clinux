@@ -143,6 +143,32 @@ Japanese and Korean letters kept (adobe-source-han-sans-otc-fonts, as now). "Sho
 (`file-explorer`, repository codemodify/file-explorer, GUI only, D-Bus activated), will
 implement it; clinux ships it once it lands.
 
+## B++. A clean, lean and simple system
+
+Asked by the owner on 2026-12-19, after the list of what an installation holds (477
+packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are done
+(2026-12-19, the matrix passed), and the hardware detection of 17:
+
+12. Only Terminal and File Explorer of the suite come with the system; every other app
+    from App Katalog. Python leaves with the video player's mpv and ffmpeg.
+13. A new system copy is checked by starting it in a container (systemd-nspawn) before
+    the restart, and by the boot counter after it, in place of a virtual machine: QEMU
+    and Perl leave blinux.
+14. system-config opens and closes removable drives for the user at the screen, and
+    hibernates a machine whose batteries run out, in place of udisks2 and upower.
+    Encrypted USB drives come later.
+15. Real-time priority for sound by a limits rule in place of rtkit, and Secure Boot
+    signing in system-update in place of sbctl: polkit leaves. system-configd answers
+    the services that ask polkit (logind) with its own rule: the person at the screen
+    may switch consoles, hold off sleep, and sleep, restart or turn off.
+16. brightnessctl, bluetoothctl and xdg-utils replaced by system-config and an xdg-open
+    of ours that follows the desktop's roles.
+17. system-config as the core for devices, as systemd is for starting the system and its
+    services: device files matched by maker, model, kind or serial and applied when the
+    device appears, one interface and one command, the windows as clients; and the
+    hardware detection that says which drivers a machine needs (done: system-config
+    drivers, its devices package and hardware.d rules).
+
 ## C. Real machines, when the owner says it is close
 
 9. The owner's Intel or AMD machine: the real graphics card with pictures shown

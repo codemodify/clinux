@@ -12,30 +12,31 @@ license=(custom)
 options=(!debug)
 
 makedepends=(go)
+# clinux-open is xdg-open and xdg-mime
+provides=(xdg-utils)
+conflicts=(xdg-utils)
 
 depends=(
   # What clinux-display is built on
   libinput libxkbcommon pam systemd-libs xwayland-satellite xorg-xwayland
   # Session. clinux-shell is the desktop portal; clinux-display films a screen shared into a
   # PipeWire source of its own.
-  xdg-utils
-  # Graphics. A machine's own Vulkan and video drivers come with system-update's
-  # hardware rules, hardware.d/20-clinux.rules.
+  # Graphics. A machine's own Vulkan and video drivers come with system-config's
+  # hardware rules, hardware.d/20-clinux.rules, which system-config reads.
   mesa vulkan-icd-loader libva-mesa-driver
   # Letters of every language, to show them (typing is in English for now)
   adobe-source-han-sans-otc-fonts
-  # Sound, Bluetooth, removable disks, battery and brightness: blinux leaves them to
-  # a desktop
-  pipewire pipewire-audio pipewire-pulse wireplumber bluez bluez-utils udisks2 upower
-  brightnessctl
+  # Sound and Bluetooth: blinux leaves them to a desktop. system-config opens
+  # removable disks, watches the battery and sets the screen's brightness
+  pipewire pipewire-audio pipewire-pulse wireplumber bluez
   # Programs the desktop opens
-  system-config commander
+  system-config
   # Opens the folders other programs hand over, and their "Show in folder"
   file-explorer
   # Super+Return, the drop-down terminal, and apps that run in a terminal
   terminal
   # Sound for programs that use the older interfaces
-  pipewire-alsa pipewire-jack rtkit
+  pipewire-alsa pipewire-jack
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
@@ -45,7 +46,7 @@ depends=(
 build() {
   export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
   local program
-  for program in clinux-display clinux-windows clinux-shell clinux-lock clinux-login; do
+  for program in clinux-display clinux-windows clinux-shell clinux-lock clinux-login clinux-open; do
     (cd "$CLINUX_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
   done
   (cd "$CLINUX_SOURCE/settings" && go build -ldflags='-s -w' -o "$srcdir/clinux-settings" .)
@@ -54,23 +55,20 @@ build() {
 package() {
   local from="$CLINUX_SOURCE" here="$CLINUX_SOURCE/packaging/clinux-desktop"
   local share="$pkgdir/usr/share" lib="$pkgdir/usr/lib"
-  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/clinux-session" "$srcdir"/clinux-{display,windows,shell,lock,login,settings}
+  install -Dm755 -t "$pkgdir/usr/bin" "$here/bin/clinux-session" "$srcdir"/clinux-{display,windows,shell,lock,login,settings,open}
+  ln -s clinux-open "$pkgdir/usr/bin/xdg-open"
+  ln -s clinux-open "$pkgdir/usr/bin/xdg-mime"
   install -Dm755 -t "$lib/clinux" "$here/clinux-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/clinux/default.png"
   install -Dm644 -t "$share/clinux" "$here/look.json"
-  install -Dm644 -t "$share/system-update/hardware.d" "$here"/hardware.d/*.rules
+  install -Dm644 -t "$share/system-config/hardware.d" "$here"/hardware.d/*.rules
   # Each person's App Katalog, in the sandbox "apps", made at their first login
   install -Dm755 "$here/first-login/50-app-katalog.gos" "$lib/system-installer/first-login.d/50-app-katalog"
   install -Dm644 -t "$share/applications" "$here/clinux-settings.desktop"
   install -Dm644 -t "$lib/environment.d" "$here/50-clinux.conf"
-  # The default apps open the file types they say they open (packaging/suite).
-  # Folders open in File Explorer.
+  # Folders open in File Explorer. Apps from App Katalog add their own file types.
   {
-    if [[ -n "${SUITE_SOURCE:-}" ]]; then
-      gos "$from/packaging/suite/manifest.gos" defaults "$SUITE_SOURCE"/*
-    else
-      echo '[Default Applications]'
-    fi
+    echo '[Default Applications]'
     echo 'inode/directory=net.codemodify.FileExplorer.desktop'
   } >"$share/applications/clinux-mimeapps.list"
 
@@ -87,6 +85,7 @@ package() {
   install -Dm644 -t "$lib/systemd/user" "$here/clinux-session.target"
   # Ours is the portal, even where an app brings xdg-desktop-portal along.
   install -Dm644 "$here/portal-off.conf" "$lib/systemd/user/xdg-desktop-portal.service.d/clinux.conf"
+  install -Dm644 "$here/sound-priority.conf" "$lib/systemd/system/user@.service.d/50-clinux-sound.conf"
 
   # The print service starts with the first print.
   install -d "$lib/systemd/system/sockets.target.wants"
