@@ -156,7 +156,8 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
     and Perl leave blinux.
 14. system-config opens and closes removable drives for the user at the screen, and
     hibernates a machine whose batteries run out, in place of udisks2 and upower.
-    Encrypted USB drives come later.
+    Encrypted USB drives are unlocked with their passphrase, and locked again when
+    made safe to remove (2026-12-19).
 15. Real-time priority for sound by a limits rule in place of rtkit, and Secure Boot
     signing in system-update in place of sbctl: polkit leaves. system-configd answers
     the services that ask polkit (logind) with its own rule: the person at the screen

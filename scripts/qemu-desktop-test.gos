@@ -210,10 +210,15 @@ func (d *desktop) until(what string, timeout time.Duration, f func() bool) {
 
 // user runs a command inside the person's desktop session.
 func (d *desktop) user(script string, timeout time.Duration) string {
-	return d.guestFor(fmt.Sprintf(`pgrep -x -u %[1]s clinux-shell >/dev/null || exit 9
+	return d.guestFor(asUser(script), timeout)
+}
+
+// asUser runs a script as the person, in their session.
+func asUser(script string) string {
+	return fmt.Sprintf(`pgrep -x -u %[1]s clinux-shell >/dev/null || exit 9
 		r=/run/user/$(id -u %[1]s); w=$(basename $(ls -d $r/wayland-? | head -1))
 		exec runuser -u %[1]s -- env HOME=/home/%[1]s XDG_RUNTIME_DIR=$r WAYLAND_DISPLAY=$w \
-		DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c %[2]s`, user, quote(script)), timeout)
+		DBUS_SESSION_BUS_ADDRESS=unix:path=$r/bus bash -c %[2]s`, user, quote(script))
 }
 
 func (d *desktop) session(script string) string { return d.user(script, 90*time.Second) }
@@ -696,15 +701,19 @@ func (d *desktop) drives() {
 	stick := filepath.Join(d.vm.Out, "stick.img")
 	check(os.WriteFile(stick, nil, 0o600))
 	check(os.Truncate(stick, 64<<20))
-	if out, err := exec.Command("mkfs.fat", "-n", "PHOTOS", stick).CombinedOutput(); err != nil {
-		require(false, "mkfs.fat: %v %s", err, out)
-	}
 	defer os.Remove(stick)
 	_, err := d.vm.QMP("blockdev-add", map[string]any{"driver": "raw", "node-name": "stick",
 		"file": map[string]any{"driver": "file", "filename": stick}})
 	check(err)
-	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "stick0", "drive": "stick", "bus": "usb.0", "removable": true})
+	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "stick0", "drive": "stick", "bus": "usb.0", "removable": true, "serial": "PHOTOS01"})
 	check(err)
+	// A partition on it, as sticks come from the shop.
+	disk := ""
+	d.until("the blank stick", 40*time.Second, func() bool {
+		disk = strings.TrimSpace(d.guest("lsblk -dnrpo PATH,SERIAL | awk '$2==\"PHOTOS01\"{print $1}'"))
+		return disk != ""
+	})
+	d.guest("printf 'type=c\\n' | sfdisk -q " + disk + " && udevadm settle && mkfs.fat -n PHOTOS $(lsblk -nrpo PATH,TYPE " + disk + " | awk '$2==\"part\"{print $1}') >/dev/null && udevadm settle")
 	device := ""
 	d.until("the stick", 40*time.Second, func() bool {
 		device = strings.TrimSpace(d.guest("lsblk -nrpo PATH,LABEL | awk '$2==\"PHOTOS\"{print $1}'"))
@@ -764,6 +773,45 @@ func (d *desktop) drives() {
 	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick3"})
 	check(err)
 	d.session("rm ~/.config/system-config/devices/" + key + ".device")
+}
+
+// encrypted unlocks an encrypted USB stick for the person at the screen with its
+// passphrase, and locks it again when it is made safe to remove.
+func (d *desktop) encrypted() {
+	d.step("an encrypted USB stick is unlocked with its passphrase, and locked again")
+	stick := filepath.Join(d.vm.Out, "secret.img")
+	check(os.WriteFile(stick, nil, 0o600))
+	check(os.Truncate(stick, 64<<20))
+	defer os.Remove(stick)
+	_, err := d.vm.QMP("blockdev-add", map[string]any{"driver": "raw", "node-name": "secret",
+		"file": map[string]any{"driver": "file", "filename": stick}})
+	check(err)
+	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "secret0", "drive": "secret", "bus": "usb.0", "removable": true, "serial": "SECRET01"})
+	check(err)
+	device := ""
+	d.until("the encrypted stick", 40*time.Second, func() bool {
+		device = strings.TrimSpace(d.guest("lsblk -dnrpo PATH,SERIAL | awk '$2==\"SECRET01\"{print $1}'"))
+		return device != ""
+	})
+	// Made encrypted in the machine, as another computer would have made it.
+	d.guest("printf 'open sesame' | cryptsetup luksFormat --batch-mode --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file=- " + device +
+		" && printf 'open sesame' | cryptsetup open --key-file=- " + device + " prep && mkfs.fat -n SECRET /dev/mapper/prep >/dev/null && cryptsetup close prep && udevadm settle")
+	d.until("the stick seen as encrypted", 20*time.Second, func() bool {
+		return strings.TrimSpace(d.guest("lsblk -dno FSTYPE "+device)) == "crypto_LUKS"
+	})
+	r := d.run(asUser("printf 'wrong\\n' | system-config do disks/volumes/"+device+" unlock passphrase=-"), 60*time.Second)
+	require(r.Code != 0 && strings.Contains(string(append(r.Stdout, r.Stderr...)), "does not unlock"), "a wrong passphrase: %d %s %s", r.Code, r.Stdout, r.Stderr)
+	d.session("printf 'open sesame\\n' | system-config do disks/volumes/" + device + " unlock passphrase=-")
+	place := "/run/media/" + user + "/SECRET"
+	d.until("the encrypted stick open", 20*time.Second, func() bool { return d.succeeds("findmnt " + place) })
+	d.session("echo hidden > " + place + "/note.txt")
+	d.same("stat -c %U "+place+"/note.txt", user)
+	d.session("system-config do disks/volumes//dev/mapper/media-" + filepath.Base(device) + " close")
+	d.until("the stick locked again", 20*time.Second, func() bool {
+		return d.succeeds("! findmnt " + place + " && ! test -e /dev/mapper/media-" + filepath.Base(device))
+	})
+	_, err = d.vm.QMP("device_del", map[string]any{"id": "secret0"})
+	check(err)
 }
 
 // inputs gives the mouse a device file of its own: the window manager reads it when it
@@ -941,7 +989,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
@@ -956,7 +1004,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "inputs", "sounds", "app_katalog", "check", "logout")
+		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "check", "logout")
 	}
 	for _, name := range order {
 		if steps[name] == nil {
