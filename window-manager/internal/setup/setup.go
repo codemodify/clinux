@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/codemodify/clinux/window-manager/internal/language"
@@ -278,4 +279,27 @@ func fits(a image.Rectangle, others []image.Rectangle) bool {
 		beside = beside || a.Inset(-1).Intersect(o).Dx() > 1 || a.Inset(-1).Intersect(o).Dy() > 1
 	}
 	return beside
+}
+
+// With is how one device behaves: what is set for all, changed by what device files
+// say of it (system-config's [Device] keys). Speed is from -100, slow, to 100, fast;
+// Flat, LeftHanded, Natural and Tap are yes or no. What cannot be read is left as set.
+func (i Input) With(device map[string]string) Input {
+	yes := func(key string, to *bool) {
+		switch strings.ToLower(device[key]) {
+		case "yes", "true", "on", "1":
+			*to = true
+		case "no", "false", "off", "0":
+			*to = false
+		}
+	}
+	if n, err := strconv.Atoi(device["Speed"]); err == nil && n >= -100 && n <= 100 {
+		i.Speed = float64(n) / 100
+	}
+	yes("Flat", &i.Flat)
+	yes("LeftHanded", &i.LeftHanded)
+	yes("Natural", &i.Natural)
+	yes("Natural", &i.PadNatural)
+	yes("Tap", &i.PadTap)
+	return i
 }

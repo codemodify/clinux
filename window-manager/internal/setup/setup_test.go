@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math/rand"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -118,5 +119,15 @@ func TestOneArea(t *testing.T) {
 			}
 			reached, rest = append(reached, rest[i]), slices.Delete(rest, i, i+1)
 		}
+	}
+}
+
+func TestInputWith(t *testing.T) {
+	got := Usual.With(map[string]string{"Speed": "-50", "LeftHanded": "yes", "Tap": "no", "Natural": "maybe"})
+	if got.Speed != -.5 || !got.LeftHanded || got.PadTap || got.Natural != Usual.Natural || got.RepeatRate != Usual.RepeatRate {
+		t.Fatalf("%+v", got)
+	}
+	if same := Usual.With(map[string]string{"Speed": "300"}); !reflect.DeepEqual(same, Usual) {
+		t.Fatalf("%+v", same)
 	}
 }

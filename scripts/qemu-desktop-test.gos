@@ -740,6 +740,22 @@ func (d *desktop) drives() {
 	d.guest("rm /etc/system-config/devices/photos.device")
 }
 
+// inputs gives the mouse a device file of its own: the window manager reads it when it
+// sets the mouse up again, and system-config devices shows what it matched.
+func (d *desktop) inputs() {
+	d.step("a device file makes the mouse left-handed, over what is set for all")
+	d.guest("mkdir -p /etc/system-config/devices && printf '[Match]\\nKind=mouse\\nBus=ps2\\n\\n[Device]\\nLeftHanded=yes\\n' > /etc/system-config/devices/mouse.device")
+	listing := d.session("system-config devices")
+	require(strings.Contains(listing, "mouse ps2 ") && strings.Contains(listing, "files: mouse") && strings.Contains(listing, "LeftHanded=yes"),
+		"system-config devices does not show the mouse with its file: %s", listing)
+	d.session("system-config set input/mouse speed=10")
+	d.until("the mouse set up from its file", 30*time.Second, func() bool {
+		return d.succeeds("journalctl -b --no-pager | grep -q 'device files say map\\[LeftHanded:yes\\]'")
+	})
+	d.guest("rm /etc/system-config/devices/mouse.device")
+	d.session("system-config set input/mouse speed=0")
+}
+
 func (d *desktop) appKatalog() {
 	d.step("App Katalog is set up at the first login, and an app it installs is in the launcher")
 	home := "/home/" + user
@@ -880,7 +896,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "app_katalog": d.appKatalog, "logout": d.logout}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "inputs": d.inputs, "app_katalog": d.appKatalog, "logout": d.logout}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
@@ -895,7 +911,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "app_katalog", "check", "logout")
+		order = append(order, "login", "painted", "session", "drives", "inputs", "app_katalog", "check", "logout")
 	}
 	for _, name := range order {
 		if steps[name] == nil {

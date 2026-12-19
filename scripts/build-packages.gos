@@ -166,12 +166,16 @@ func build(args []string) (err error) {
 	// They may name another copy of alinux.
 	os.Remove(filepath.Join(root, "settings/go.work"))
 	os.Remove(filepath.Join(root, "installer/go.work"))
+	os.Remove(filepath.Join(root, "window-manager/go.work"))
 	for _, module := range []string{"settings", "installer", "window-manager"} {
 		if err := workspace(framework, filepath.Join(root, module)); err != nil {
 			return err
 		}
 	}
 	if err := run(filepath.Join(root, "settings"), nil, "go", "work", "use", filepath.Join(alinux, "system-config")); err != nil {
+		return err
+	}
+	if err := run(filepath.Join(root, "window-manager"), nil, "go", "work", "use", filepath.Join(alinux, "system-config")); err != nil {
 		return err
 	}
 	if err := run(filepath.Join(root, "installer"), nil, "go", "work", "use",

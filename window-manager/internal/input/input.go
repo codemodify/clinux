@@ -9,12 +9,14 @@ import (
 	"log"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 
+	"github.com/codemodify/alinux/system-config/devices"
 	"github.com/codemodify/clinux/window-manager/internal/seat"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 	dl "goframework.io/system-native-dl"
@@ -165,7 +167,8 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_event_tablet_tool_get_tip_state", "libinput_event_tablet_tool_get_button", "libinput_event_tablet_tool_get_button_state",
 	"libinput_event_tablet_tool_get_tool", "libinput_tablet_tool_get_type", "libinput_tablet_tool_get_serial",
 	"libinput_tablet_tool_has_pressure", "libinput_tablet_tool_has_tilt", "libinput_tablet_tool_has_distance",
-	"libinput_device_get_name", "libinput_device_get_id_vendor", "libinput_device_get_id_product"}
+	"libinput_device_get_name", "libinput_device_get_id_vendor", "libinput_device_get_id_product",
+	"libinput_device_get_sysname"}
 
 // Open starts reading every device of the seat.
 func Open(s *seat.Seat) (*Input, error) {
@@ -341,24 +344,47 @@ func (in *Input) configure(device uintptr) {
 		}
 		return 0
 	}
-	natural := in.set.Natural
+	set := in.own(device)
+	natural := set.Natural
 	if in.pad(device) {
-		natural = in.set.PadNatural
-		in.call("libinput_device_config_tap_set_enabled", device, on(in.set.PadTap))
-		in.call("libinput_device_config_dwt_set_enabled", device, on(in.set.PadQuiet))
+		natural = set.PadNatural
+		in.call("libinput_device_config_tap_set_enabled", device, on(set.PadTap))
+		in.call("libinput_device_config_dwt_set_enabled", device, on(set.PadQuiet))
 	}
 	in.call("libinput_device_led_update", device, uintptr(in.lit))
-	in.call("libinput_device_config_left_handed_set", device, on(in.set.LeftHanded))
+	in.call("libinput_device_config_left_handed_set", device, on(set.LeftHanded))
 	in.call("libinput_device_config_scroll_set_natural_scroll_enabled", device, on(natural))
 	const flat, adaptive = 1, 2
 	profile := uintptr(adaptive)
-	if in.set.Flat {
+	if set.Flat {
 		profile = flat
 	}
 	in.call("libinput_device_config_accel_set_profile", device, profile)
 	f := dl.Frame{Fn: in.lib["libinput_device_config_accel_set_speed"]}
-	f.Ints[0], f.Floats[0] = device, math.Float64bits(in.set.Speed)
+	f.Ints[0], f.Floats[0] = device, math.Float64bits(set.Speed)
 	f.Call()
+}
+
+// own is how one device behaves: what is set for all, and what device files say of it,
+// the machine's (/etc/system-config/devices) and then the person's own.
+func (in *Input) own(device uintptr) setup.Input {
+	d, ok := devices.Root("").Input(dl.GoString(in.call("libinput_device_get_sysname", device)))
+	if !ok {
+		return in.set
+	}
+	dirs := []string{devices.FilesDir}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, devices.UserDir))
+	}
+	files, err := devices.ReadFiles(dirs...)
+	if err != nil {
+		log.Printf("device files: %v", err)
+	}
+	said := devices.Settings(files, d.Properties())
+	if len(said) > 0 {
+		log.Printf("%s (%s, %s): device files say %v", d.Event, d.Name, d.Kind, said)
+	}
+	return in.set.With(said)
 }
 
 // Suspend gives all devices back while another console is in front.

@@ -3,6 +3,7 @@ module github.com/codemodify/clinux/window-manager
 go 1.27
 
 require (
+	github.com/codemodify/alinux/system-config v0.0.0
 	goframework.io/desktop-ui v0.0.7
 	goframework.io/desktop-ui-platform-all v0.0.7
 	goframework.io/desktop-ui-platform-freedesktop v0.0.7

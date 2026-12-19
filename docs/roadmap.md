@@ -170,8 +170,10 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
     drivers, its devices package and hardware.d rules). Device files are done
     (2026-12-19): /etc/system-config/devices/*.device, read when the kernel tells of a
     device; the first setting opens a drive for the person at the screen when it is
-    plugged in. Left: more settings (screens, input, sound devices), one listing
-    command, and the settings windows as clients of the same files.
+    plugged in. system-config devices lists every device and the files that fit it, and
+    the window manager applies device files to mice, touchpads and keyboards (speed,
+    left-handed, scrolling, tap), the person's own files after the machine's. Left:
+    sound devices, and the settings windows as clients of the same files.
 
 ## C. Real machines, when the owner says it is close
 
