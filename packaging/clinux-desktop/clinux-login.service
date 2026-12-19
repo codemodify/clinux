@@ -7,6 +7,9 @@ Conflicts=getty@tty7.service
 After=getty@tty7.service
 
 [Service]
+# The login screen runs in a session of its own, which outlives this service: one left
+# by a restart would keep screen 7, and the new login screen could not start there.
+ExecStartPre=-/usr/bin/sh -c 'loginctl terminate-user greeter 2>/dev/null; for i in $$(seq 100); do pgrep -u greeter >/dev/null || exit 0; sleep 0.1; done; pkill -KILL -u greeter'
 ExecStart=/usr/bin/clinux-login --vt 7
 IgnoreSIGPIPE=no
 SendSIGHUP=yes

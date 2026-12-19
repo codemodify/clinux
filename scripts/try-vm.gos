@@ -53,6 +53,7 @@ echo ID=_any > $tree.new/usr/lib/extension-release.d/extension-release.clinux-tr
 rm -rf $tree; mv $tree.new $tree
 systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1
 # What the package manager would do after an installation.
+mkdir -p $tree/usr/share/glib-2.0/schemas
 if glib-compile-schemas --targetdir=$tree/usr/share/glib-2.0/schemas /usr/share/glib-2.0/schemas; then systemd-sysext unmerge 2>&1; systemd-sysext merge 2>&1; fi
 systemctl enable systemd-sysext.service 2>&1
 systemctl daemon-reload
@@ -74,10 +75,12 @@ if id ann >/dev/null 2>&1; then
     loginctl terminate-user ann 2>/dev/null || true
     for i in $(seq 20); do pgrep -u ann >/dev/null || break; sleep 0.5; done
     pkill -9 -u ann || true; sleep 1
-    usermod -l user -d /home/user -m ann
+    usermod -l user -d /home/user -m -c user ann
     groupmod -n user ann
     sed -i 's/^ann:/user:/' /etc/subuid /etc/subgid
     if [ -f /var/lib/clinux-login/last ]; then sed -i 's/\bann\b/user/' /var/lib/clinux-login/last; fi
+    # The login screen shows the new name only when it starts again.
+    systemctl restart clinux-login.service
 fi
 echo user:1 | chpasswd
 echo "The disk password is 1; the account is user, password 1."
