@@ -729,6 +729,10 @@ func (d *desktop) drives() {
 	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "stick1", "drive": "stick", "bus": "usb.0", "removable": true})
 	check(err)
 	d.until("the stick opened by itself", 40*time.Second, func() bool { return d.succeeds("findmnt " + place) })
+	// The listing shows what the file matched it by, and what the file gives it.
+	listing := d.guest("system-config devices")
+	require(strings.Contains(listing, "disk "+device+" PHOTOS") && strings.Contains(listing, "files: photos") && strings.Contains(listing, "Open=yes"),
+		"system-config devices does not show the stick with its file: %s", listing)
 	d.same("cat "+place+"/note.txt", "hello")
 	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick1"})
 	check(err)
