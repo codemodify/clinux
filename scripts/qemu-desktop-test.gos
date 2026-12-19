@@ -721,6 +721,19 @@ func (d *desktop) drives() {
 	d.until("the stick closed", 20*time.Second, func() bool { return d.succeeds("! findmnt " + device + " && ! test -e " + place) })
 	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick0"})
 	check(err)
+	gone := func() bool { return strings.TrimSpace(d.guest("lsblk -nrpo LABEL | grep -x PHOTOS || true")) == "" }
+	d.until("the stick out", 20*time.Second, gone)
+
+	d.step("a device file opens the stick when it is plugged in, and pulling it out lets go")
+	d.guest("mkdir -p /etc/system-config/devices && printf '[Match]\\nKind=disk\\nLabel=PHOTOS\\nBus=usb\\n\\n[Device]\\nOpen=yes\\n' > /etc/system-config/devices/photos.device")
+	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": "stick1", "drive": "stick", "bus": "usb.0", "removable": true})
+	check(err)
+	d.until("the stick opened by itself", 40*time.Second, func() bool { return d.succeeds("findmnt " + place) })
+	d.same("cat "+place+"/note.txt", "hello")
+	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick1"})
+	check(err)
+	d.until("the stick let go", 30*time.Second, func() bool { return d.succeeds("! findmnt " + place + " && ! test -e " + place) })
+	d.guest("rm /etc/system-config/devices/photos.device")
 }
 
 func (d *desktop) appKatalog() {
