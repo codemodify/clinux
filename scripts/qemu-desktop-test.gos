@@ -756,6 +756,25 @@ func (d *desktop) inputs() {
 	d.session("system-config set input/mouse speed=0")
 }
 
+// sounds gives the speakers a device file in the person's own folder: their settings
+// service applies it to the speakers it finds when it starts, as at a login.
+func (d *desktop) sounds() {
+	d.step("a device file of the person's own sets the speakers' volume when they appear")
+	before := strings.TrimSpace(d.session("wpctl get-volume @DEFAULT_AUDIO_SINK@"))
+	d.session("mkdir -p ~/.config/system-config/devices && printf '[Match]\\nKind=speakers\\n\\n[Device]\\nVolume=33\\n' > ~/.config/system-config/devices/speakers.device")
+	listing := d.session("system-config devices")
+	require(strings.Contains(listing, "files: speakers") && strings.Contains(listing, "Volume=33"),
+		"system-config devices does not show the speakers with their file: %s", listing)
+	d.session("systemctl --user restart system-configd")
+	d.until("the speakers at 33%", 30*time.Second, func() bool {
+		return strings.HasPrefix(strings.TrimSpace(d.session("wpctl get-volume @DEFAULT_AUDIO_SINK@")), "Volume: 0.33")
+	})
+	d.session("rm ~/.config/system-config/devices/speakers.device")
+	if v := strings.Fields(strings.TrimPrefix(before, "Volume: ")); len(v) > 0 {
+		d.session("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + v[0])
+	}
+}
+
 func (d *desktop) appKatalog() {
 	d.step("App Katalog is set up at the first login, and an app it installs is in the launcher")
 	home := "/home/" + user
@@ -896,7 +915,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "inputs": d.inputs, "app_katalog": d.appKatalog, "logout": d.logout}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
@@ -911,7 +930,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "inputs", "app_katalog", "check", "logout")
+		order = append(order, "login", "painted", "session", "drives", "inputs", "sounds", "app_katalog", "check", "logout")
 	}
 	for _, name := range order {
 		if steps[name] == nil {

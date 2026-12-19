@@ -172,8 +172,9 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
     device; the first setting opens a drive for the person at the screen when it is
     plugged in. system-config devices lists every device and the files that fit it, and
     the window manager applies device files to mice, touchpads and keyboards (speed,
-    left-handed, scrolling, tap), the person's own files after the machine's. Left:
-    sound devices, and the settings windows as clients of the same files.
+    left-handed, scrolling, tap), the person's own files after the machine's, and the person's settings service applies
+    them to speakers and microphones (default, volume, mute). Left: the settings
+    windows as clients of the same files.
 
 ## C. Real machines, when the owner says it is close
 
