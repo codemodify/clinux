@@ -738,6 +738,32 @@ func (d *desktop) drives() {
 	check(err)
 	d.until("the stick let go", 30*time.Second, func() bool { return d.succeeds("! findmnt " + place + " && ! test -e " + place) })
 	d.guest("rm /etc/system-config/devices/photos.device")
+	d.until("the stick out", 20*time.Second, gone)
+
+	d.step("the person sets the stick to open when plugged in, in their own Devices settings")
+	plug := func(id string) {
+		_, err := d.vm.QMP("device_add", map[string]any{"driver": "usb-storage", "id": id, "drive": "stick", "bus": "usb.0", "removable": true})
+		check(err)
+		d.until("the stick", 40*time.Second, func() bool {
+			device = strings.TrimSpace(d.guest("lsblk -nrpo PATH,LABEL | awk '$2==\"PHOTOS\"{print $1}'"))
+			return device != ""
+		})
+	}
+	plug("stick2")
+	require(!d.succeeds("findmnt "+place), "the stick opened with no file asking for it")
+	key := "disk-" + strings.ToLower(strings.TrimSpace(d.guest("lsblk -no UUID "+device)))
+	d.session("system-config set devices/drives/" + key + " open=yes")
+	d.same("cat /home/"+user+"/.config/system-config/devices/"+key+".device | grep -c Open=yes", "1")
+	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick2"})
+	check(err)
+	d.until("the stick out", 20*time.Second, gone)
+	plug("stick3")
+	d.until("the stick opened by the person's own file", 40*time.Second, func() bool { return d.succeeds("findmnt " + place) })
+	d.session("system-config do disks/volumes/" + device + " close")
+	d.until("the stick closed", 20*time.Second, func() bool { return d.succeeds("! findmnt " + device) })
+	_, err = d.vm.QMP("device_del", map[string]any{"id": "stick3"})
+	check(err)
+	d.session("rm ~/.config/system-config/devices/" + key + ".device")
 }
 
 // inputs gives the mouse a device file of its own: the window manager reads it when it

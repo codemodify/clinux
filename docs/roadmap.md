@@ -147,7 +147,7 @@ implement it; clinux ships it once it lands.
 
 Asked by the owner on 2026-12-19, after the list of what an installation holds (477
 packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are done
-(2026-12-19, the matrix passed), and the hardware detection of 17:
+(2026-12-19, the matrix passed), and 17 too:
 
 12. Only Terminal and File Explorer of the suite come with the system; every other app
     from App Katalog. Python leaves with the video player's mpv and ffmpeg.
@@ -173,8 +173,9 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
     plugged in. system-config devices lists every device and the files that fit it, and
     the window manager applies device files to mice, touchpads and keyboards (speed,
     left-handed, scrolling, tap), the person's own files after the machine's, and the person's settings service applies
-    them to speakers and microphones (default, volume, mute). Left: the settings
-    windows as clients of the same files.
+    them to speakers and microphones (default, volume, mute). Devices in the
+    settings writes the person's files for the mice, sound devices and drives there
+    (2026-12-19): 17 is done.
 
 ## C. Real machines, when the owner says it is close
 
