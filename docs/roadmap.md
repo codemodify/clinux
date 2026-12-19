@@ -67,7 +67,7 @@ on a real machine, and nothing is pushed.
    updates from the channel and check every package against the key (blinux
    122cea2). Secure Boot uses keys of each machine's own, enrolled at installation
    with Microsoft's, and every system is a signed kernel image (blinux 6a4e213). Where
-   the channel is published, and the release key that signs it (`BLINUX_SIGNING_HOME`),
+   the channel is published, and the release key that signs it (`ALINUX_SIGNING_HOME`),
    are chosen at phase D (the owner, 2026-12-16); until then the development key signs.
 7. App confinement enforced in real launches, with permissions given at installation
    and shown in Settings.
@@ -85,7 +85,9 @@ on a real machine, and nothing is pushed.
    runs the whole desktop test three times, each on a machine of its own: a 3D card
    with an encrypted disk; a plain card with a disk without encryption; and the release
    before, installed with Secure Boot, updated from its channel to the new one, then
-   used. It passed all three.
+   used. It passed all three. Since 2026-12-18 every build and test script of alinux,
+   blinux and clinux is in Go Script (gos, at the commit alinux's `scripts/gos.sh`
+   pins); bash is left only where Arch's tools ask for it.
 
 ## B+. A slim blinux, and nothing borrowed in clinux
 
