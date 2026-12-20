@@ -137,13 +137,16 @@ func window(c *vm.Config) {
 			video, display = "virtio-vga-gl", display+",gl=on"
 		}
 	}
-	// The card sits behind a PCIe port, which takes the card's old slot (the disk keeps
-	// its own), so that it can keep what it shows over sleep: on the bus itself it is
-	// reset when the machine sleeps and forgets every picture the display gave it.
-	c.Video = "pcie-root-port,id=video-port,bus=pcie.0,chassis=9,addr=0x1"
+	// The card sits behind a PCIe port in a fixed slot of its own (the disk takes the
+	// first free one, slot 1), so that it can keep what it shows over sleep: on the bus
+	// itself it is reset when the machine sleeps and forgets every picture the display
+	// gave it.
+	c.Video = "pcie-root-port,id=video-port,bus=pcie.0,chassis=9,addr=0x14"
 	c.Display = display
 	c.Devices = append(devices, "-device", video+",id=video,max_outputs="+env("SCREENS", "1")+
 		",xres=1920,yres=1080,bus=video-port,x-pcie-pm-no-soft-reset=on")
+	// The window is named after the machine's folder: build/try-alinux is "try-alinux".
+	c.Devices = append(c.Devices, "-name", filepath.Base(env("TRY", "build/try")))
 	if os.Getenv("CARDS") == "2" {
 		c.Devices = append(c.Devices, "-device", "bochs-display,id=video2,xres=1280,yres=800,addr=0x13")
 	}
