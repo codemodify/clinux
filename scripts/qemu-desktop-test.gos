@@ -921,6 +921,24 @@ func (d *desktop) logout() {
 	d.screen("login-again")
 }
 
+// fullDisk logs in while the person's files have no room left: the desktop must still
+// come, so that they can make room. Starts and ends on the login screen.
+func (d *desktop) fullDisk() {
+	d.step("logging in with a full disk still gives a desktop, and logging out works")
+	fill := `cd "$(df --output=target /home/` + user + ` | tail -1)" && fallocate -l "$(df -B1 --output=avail . | tail -1)" clinux-test-full 2>/dev/null
+i=0; while fallocate -l 16M clinux-test-full.$i 2>/dev/null; do i=$((i+1)); done
+dd if=/dev/zero of=clinux-test-full.last bs=64K 2>/dev/null; sync; df -h . | tail -1`
+	fmt.Println("desktop-test:", strings.TrimSpace(d.guestFor(fill, 10*time.Minute)))
+	defer d.guest(`cd "$(df --output=target /home/` + user + ` | tail -1)" && rm -f clinux-test-full clinux-test-full.* && sync`)
+	d.until("the login screen", 60*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	time.Sleep(3 * time.Second)
+	d.typeText(password + "\n")
+	d.until("the session on a full disk", 90*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
+	time.Sleep(3 * time.Second)
+	d.screen("desktop-full-disk")
+	d.logout()
+}
+
 func (d *desktop) checkStep() {
 	d.step("the check that every update must pass")
 	d.guestFor("/usr/lib/system-update/health.d/50-clinux-desktop boot", 70*time.Second)
@@ -989,7 +1007,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout, "full_disk": d.fullDisk}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
@@ -1004,7 +1022,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "check", "logout")
+		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "check", "logout", "full_disk")
 	}
 	for _, name := range order {
 		if steps[name] == nil {
