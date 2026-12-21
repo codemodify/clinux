@@ -289,7 +289,7 @@ func TestFailure(t *testing.T) {
 	f := &fake{fail: true}
 	s := fill(t, f)
 	s.press("Erase and install")
-	s.see("The installation stopped", "you can try again", "at \u201cInstall the system\u201d", "✗  Install the system", "·  Drivers for this machine", "copying")
+	s.see("The installation stopped", "you can try again", "at \u201cInstall the system\u201d", "×  Install the system", "·  Drivers for this machine", "copying")
 	s.shot("stopped")
 	s.press("Try again")
 	s.see("Language and keyboard")
