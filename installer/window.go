@@ -311,8 +311,8 @@ func (w *window) install(v settings.Values) {
 			if err != nil {
 				w.log("clinux-install: the installation stopped: " + err.Error() + "\n")
 				where := ""
-				if failed := steps.Fail(); failed != nil {
-					where = " at \u201c" + failed.Title + "\u201d"
+				if failed := steps.Fail(); failed != "" {
+					where = " at \u201c" + failed + "\u201d"
 				}
 				show()
 				showDetails(true)

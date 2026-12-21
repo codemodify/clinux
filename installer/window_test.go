@@ -42,9 +42,10 @@ func (*fake) Choices() (install.Choices, error) {
 func (f *fake) Keyboard(l string) error { f.mu.Lock(); defer f.mu.Unlock(); f.layout = l; return nil }
 func (f *fake) Install(_ context.Context, v settings.Values, output func(string), event func(install.Event)) error {
 	for _, line := range []string{
-		`{"steps":[{"id":"disk","title":"Prepare the disk","weight":3},{"id":"system","title":"Install the system","weight":90},{"id":"start","title":"Make it start","weight":7}]}`,
+		`{"steps":[{"id":"disk","title":"Prepare disk","weight":3},{"id":"os","title":"Install OS"},{"id":"packages","title":"Verify + unpack packages","weight":37,"parent":"os"},{"id":"system","weight":50,"parent":"os"},{"id":"account","title":"Set up account","weight":2,"parent":"os"},{"id":"boot","title":"Set up boot","weight":8,"parent":"os"},{"id":"done","title":"Done"}]}`,
 		`{"step":"disk"}`,
-		`{"step":"system","parts":[{"id":"alinux","title":"Base system (alinux)","total":2},{"id":"drivers","title":"Drivers for this machine","total":1}]}`,
+		`{"step":"packages","done":3,"total":3,"item":"glibc"}`,
+		`{"step":"system","parts":[{"id":"alinux","title":"Base system (alinux)","total":2},{"id":"blinux","title":"Sandboxes (blinux)","total":1}]}`,
 		`{"step":"system","part":"alinux","done":2,"total":2,"item":"glibc"}`,
 	} {
 		e, _ := install.ParseEvent([]byte(line))
@@ -253,7 +254,7 @@ func TestInstall(t *testing.T) {
 	}
 	s.press("Install…")
 	s.press("Erase and install")
-	s.see("Installed", "100%", "✓  Base system (alinux)", "2 of 2", "✓  Make it start", "log in as ann")
+	s.see("Installed", "100%", "✓  Install OS", "✓  Base system (alinux)", "2 of 2", "✓  Sandboxes (blinux)", "✓  Set up boot", "✓  Done", "log in as ann")
 	s.shot("installed")
 	if strings.Contains(s.text(), "copying") {
 		t.Fatal("the log shows without Show details")
@@ -289,7 +290,7 @@ func TestFailure(t *testing.T) {
 	f := &fake{fail: true}
 	s := fill(t, f)
 	s.press("Erase and install")
-	s.see("The installation stopped", "you can try again", "at \u201cInstall the system\u201d", "×  Install the system", "·  Drivers for this machine", "copying")
+	s.see("The installation stopped", "you can try again", "at \u201cSandboxes (blinux)\u201d", "×  Install OS", "×  Sandboxes (blinux)", "·  Set up boot", "·  Done", "copying")
 	s.shot("stopped")
 	s.press("Try again")
 	s.see("Language and keyboard")
