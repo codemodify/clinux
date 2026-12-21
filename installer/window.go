@@ -39,9 +39,9 @@ const pageWidth = 760
 
 func newWindow(post func(func()), d install.Distro, m install.Machine) *window {
 	w := &window{post: post, quit: func() {}, distro: d, machine: m, log: func(string) {}}
-	w.page = widgets.NewColumn().WithGap(18).WithPadding(32, 28, 32, 16).WithAlign(layout.AlignStretch)
+	w.page = widgets.NewColumn().WithGap(10).WithPadding(28, 16, 28, 8).WithAlign(layout.AlignStretch)
 	scroll := widgets.NewScrollView(widgets.NewColumn(widgets.NewWidthBoxShare(pageWidth, 1, w.page)).WithAlign(layout.AlignCenter))
-	w.buttons = widgets.NewRow().WithGap(12).WithPadding(32, 12, 32, 20).WithAlign(layout.AlignCenter)
+	w.buttons = widgets.NewRow().WithGap(12).WithPadding(28, 10, 28, 12).WithAlign(layout.AlignCenter)
 	w.root = widgets.NewColumn().WithAlign(layout.AlignStretch)
 	w.root.AddFlex(scroll, 1)
 	w.root.Add(widgets.NewSeparator())
@@ -65,7 +65,16 @@ func (w *window) heading(title, text string) {
 
 // setButtons puts buttons at the bottom right; the last one is the main one.
 func (w *window) setButtons(buttons ...*widgets.Button) {
+	w.setButtonsBeside(nil, buttons...)
+}
+
+// setButtonsBeside is setButtons with one more button at the bottom left, such as
+// Show details: always in sight, however small the screen.
+func (w *window) setButtonsBeside(left *widgets.Button, buttons ...*widgets.Button) {
 	w.buttons.ClearChildren()
+	if left != nil {
+		w.buttons.Add(left)
+	}
 	w.buttons.AddFlex(widgets.NewLabel(""), 1)
 	for i, b := range buttons {
 		b.Primary = i == len(buttons)-1 && len(buttons) > 1
@@ -252,15 +261,15 @@ func (w *window) check() {
 
 func (w *window) install(v settings.Values) {
 	w.busy = true
-	w.heading("Installing "+w.distro.Name, "This takes some minutes. Please wait; the machine must stay on.")
+	w.heading("Installing "+w.distro.Name, "This takes a few minutes. Keep the machine on.")
 	// The steps and one bar; the log only behind "Show details", or when a step fails.
 	steps := &install.Steps{}
-	list := widgets.NewColumn().WithGap(6).WithAlign(layout.AlignStretch)
+	list := widgets.NewColumn().WithGap(2).WithAlign(layout.AlignStretch)
 	bar := widgets.NewProgressBar(0)
 	barText := muted("")
 	text := widgets.NewMonoTextView("", "Starting…")
 	text.SetAccessibleName("Details")
-	log := widgets.NewHeightBox(320, text)
+	log := widgets.NewHeightBox(220, text)
 	log.SetVisible(false)
 	var details *widgets.Button
 	showDetails := func(show bool) {
@@ -269,12 +278,9 @@ func (w *window) install(v settings.Values) {
 		w.page.RequestLayout()
 	}
 	details = widgets.NewButton("Show details", func() { showDetails(!log.Visible()) })
-	w.page.Add(widgets.NewSpacerSize(0, 12))
 	w.page.Add(list)
-	w.page.Add(widgets.NewSpacerSize(0, 12))
 	w.page.Add(bar)
 	w.page.Add(barText)
-	w.page.Add(widgets.NewRow(details))
 	w.page.AddFlex(log, 1)
 	w.page.RequestLayout()
 	show := func() {
@@ -297,7 +303,7 @@ func (w *window) install(v settings.Values) {
 	}
 	waiting := widgets.NewButton("Please wait", nil)
 	waiting.SetEnabled(false)
-	w.setButtons(waiting)
+	w.setButtonsBeside(details, waiting)
 	p := &progress{text: text}
 	go func() {
 		err := w.machine.Install(context.Background(), v, func(s string) {
@@ -318,7 +324,7 @@ func (w *window) install(v settings.Values) {
 				showDetails(true)
 				w.title.SetText("The installation stopped")
 				w.help.SetText("It stopped" + where + ". The details below say why. Nothing starts from the disk yet; you can try again.")
-				w.setButtons(widgets.NewButton("Quit", w.leave), widgets.NewButton("Try again", w.start))
+				w.setButtonsBeside(details, widgets.NewButton("Quit", w.leave), widgets.NewButton("Try again", w.start))
 				return
 			}
 			w.log("clinux-install: installed\n")
@@ -332,7 +338,7 @@ func (w *window) install(v settings.Values) {
 					showDetails(true)
 				}
 			})
-			w.setButtons(widgets.NewButton("Later", w.leave), restart)
+			w.setButtonsBeside(details, widgets.NewButton("Later", w.leave), restart)
 			restart.RequestFocus()
 		})
 	}()
