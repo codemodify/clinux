@@ -40,7 +40,16 @@ func (*fake) Choices() (install.Choices, error) {
 		Languages: settings.Options("C.UTF-8", "en_US.UTF-8"), Zones: settings.Options(zones...)}, nil
 }
 func (f *fake) Keyboard(l string) error { f.mu.Lock(); defer f.mu.Unlock(); f.layout = l; return nil }
-func (f *fake) Install(_ context.Context, v settings.Values, output func(string)) error {
+func (f *fake) Install(_ context.Context, v settings.Values, output func(string), event func(install.Event)) error {
+	for _, line := range []string{
+		`{"steps":[{"id":"disk","title":"Prepare the disk","weight":3},{"id":"system","title":"Install the system","weight":90},{"id":"start","title":"Make it start","weight":7}]}`,
+		`{"step":"disk"}`,
+		`{"step":"system","parts":[{"id":"alinux","title":"Base system (alinux)","total":2},{"id":"drivers","title":"Drivers for this machine","total":1}]}`,
+		`{"step":"system","part":"alinux","done":2,"total":2,"item":"glibc"}`,
+	} {
+		e, _ := install.ParseEvent([]byte(line))
+		event(e)
+	}
 	output("formatting\r50%\r100%\n")
 	output("copying\n")
 	f.mu.Lock()
@@ -67,16 +76,24 @@ type screen struct {
 	quit bool
 }
 
+// clinux is clinux's definition, as distro.json gives it on the image.
+func clinux() install.Distro {
+	d := install.ReadDistro("")
+	d.ID, d.Name, d.Parent = "clinux", "clinux", "blinux"
+	d.Disk.SystemGiB = 6
+	return d
+}
+
 func start(t *testing.T, f *fake) *screen {
 	app := ui.New(ui.Options{Headless: true, Theme: style.ThemeOverride{Pack: "breeze6"}})
 	win, err := app.NewWindow(platform.WindowOptions{Width: 860, Height: 720, Headless: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := install.ReadDistro("")
-	d.Name, d.Defaults.Hostname = "clinux", "coda"
-	if f.defaults {
-		d.Defaults.User, d.Defaults.Password = "user", "1"
+	d := clinux()
+	d.Defaults.Hostname = "coda"
+	if !f.defaults {
+		d.Defaults.User, d.Defaults.Password = "", ""
 	}
 	s := &screen{T: t, app: app, win: win}
 	s.w = newWindow(app.Post, d, f)
@@ -236,8 +253,13 @@ func TestInstall(t *testing.T) {
 	}
 	s.press("Install…")
 	s.press("Erase and install")
-	s.see("Installed", "100%", "copying", "log in as ann")
+	s.see("Installed", "100%", "✓  Base system (alinux)", "2 of 2", "✓  Make it start", "log in as ann")
 	s.shot("installed")
+	if strings.Contains(s.text(), "copying") {
+		t.Fatal("the log shows without Show details")
+	}
+	s.press("Show details")
+	s.see("copying", "[Hide details]")
 	_, v, _ := f.get()
 	if v["disk"] != "/dev/vda" || v["user"] != "ann" || v["password"] != "secret" || v["keyboard"] != "fr" || v["timezone"] != "Europe/City07" || v["language"] != "en_US.UTF-8" || v["encrypt"] != settings.On || v["hostname"] != "coda" {
 		t.Fatal(v)
@@ -267,7 +289,8 @@ func TestFailure(t *testing.T) {
 	f := &fake{fail: true}
 	s := fill(t, f)
 	s.press("Erase and install")
-	s.see("The installation stopped", "you can try again")
+	s.see("The installation stopped", "you can try again", "at \u201cInstall the system\u201d", "✗  Install the system", "·  Drivers for this machine", "copying")
+	s.shot("stopped")
 	s.press("Try again")
 	s.see("Language and keyboard")
 	s.press("Quit")
@@ -296,11 +319,11 @@ func TestPlain(t *testing.T) {
 func TestNoDisk(t *testing.T) {
 	app := ui.New(ui.Options{Headless: true})
 	win, _ := app.NewWindow(platform.WindowOptions{Width: 860, Height: 720, Headless: true})
-	w := newWindow(app.Post, install.ReadDistro(""), &none{})
+	w := newWindow(app.Post, clinux(), &none{})
 	win.SetContent(w.root)
 	w.start()
 	s := &screen{T: t, app: app, win: win, w: w}
-	s.see("There is no disk to install to", "at least 34 GiB")
+	s.see("There is no disk to install to", "at least 18 GiB")
 }
 
 type none struct{ fake }

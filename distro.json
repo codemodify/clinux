@@ -3,6 +3,7 @@
   "id": "clinux",
   "name": "clinux",
   "parent": "blinux",
+  "summary": "Desktop",
   "packages": ["pipewire-jack", "clinux-desktop"],
   "start": "graphical",
   "installer": { "packages": ["clinux-installer"], "command": "clinux-install-session" },

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/codemodify/alinux/installer/install"
 	"github.com/codemodify/alinux/system-config/settings"
@@ -252,10 +253,48 @@ func (w *window) check() {
 func (w *window) install(v settings.Values) {
 	w.busy = true
 	w.heading("Installing "+w.distro.Name, "This takes some minutes. Please wait; the machine must stay on.")
+	// The steps and one bar; the log only behind "Show details", or when a step fails.
+	steps := &install.Steps{}
+	list := widgets.NewColumn().WithGap(6).WithAlign(layout.AlignStretch)
+	bar := widgets.NewProgressBar(0)
+	barText := muted("")
 	text := widgets.NewMonoTextView("", "Starting…")
-	text.SetAccessibleName("Progress")
-	w.page.AddFlex(widgets.NewHeightBox(420, text), 1)
+	text.SetAccessibleName("Details")
+	log := widgets.NewHeightBox(320, text)
+	log.SetVisible(false)
+	var details *widgets.Button
+	showDetails := func(show bool) {
+		log.SetVisible(show)
+		details.SetText(map[bool]string{false: "Show details", true: "Hide details"}[show])
+		w.page.RequestLayout()
+	}
+	details = widgets.NewButton("Show details", func() { showDetails(!log.Visible()) })
+	w.page.Add(widgets.NewSpacerSize(0, 12))
+	w.page.Add(list)
+	w.page.Add(widgets.NewSpacerSize(0, 12))
+	w.page.Add(bar)
+	w.page.Add(barText)
+	w.page.Add(widgets.NewRow(details))
+	w.page.AddFlex(log, 1)
 	w.page.RequestLayout()
+	show := func() {
+		list.ClearChildren()
+		for _, r := range steps.Rows() {
+			title := widgets.NewLabel(strings.Repeat("      ", r.Indent) + r.State.Mark() + "  " + r.Title)
+			if r.State == install.Waiting {
+				title.Tone = widgets.ToneMuted
+			}
+			row := widgets.NewRow(title)
+			row.AddFlex(widgets.NewLabel(""), 1)
+			if r.Count != "" {
+				row.Add(muted(r.Count))
+			}
+			list.Add(row)
+		}
+		list.RequestLayout()
+		bar.SetValue(float32(steps.Fraction()))
+		barText.SetText(steps.BarText(time.Now()))
+	}
 	waiting := widgets.NewButton("Please wait", nil)
 	waiting.SetEnabled(false)
 	w.setButtons(waiting)
@@ -264,22 +303,33 @@ func (w *window) install(v settings.Values) {
 		err := w.machine.Install(context.Background(), v, func(s string) {
 			w.log(s) // the session's log has it too, for whoever looks from elsewhere
 			w.post(func() { p.add(s) })
+		}, func(e install.Event) {
+			w.post(func() { steps.Apply(e, time.Now()); show() })
 		})
 		w.post(func() {
 			w.busy = false
 			if err != nil {
 				w.log("clinux-install: the installation stopped: " + err.Error() + "\n")
+				where := ""
+				if failed := steps.Fail(); failed != nil {
+					where = " at \u201c" + failed.Title + "\u201d"
+				}
+				show()
+				showDetails(true)
 				w.title.SetText("The installation stopped")
-				w.help.SetText("The messages below say why. Nothing starts from the disk yet; you can try again.")
+				w.help.SetText("It stopped" + where + ". The details below say why. Nothing starts from the disk yet; you can try again.")
 				w.setButtons(widgets.NewButton("Quit", w.leave), widgets.NewButton("Try again", w.start))
 				return
 			}
 			w.log("clinux-install: installed\n")
+			steps.Finish()
+			show()
 			w.title.SetText("Installed")
 			w.help.SetText(w.distro.Name + " is installed. Remove the installer medium when the machine restarts, then log in as " + v["user"] + ".")
 			restart := widgets.NewButton("Restart now", func() {
 				if err := w.machine.Restart(); err != nil {
 					p.add("\nThe machine does not restart: " + err.Error() + "\n")
+					showDetails(true)
 				}
 			})
 			w.setButtons(widgets.NewButton("Later", w.leave), restart)
