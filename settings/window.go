@@ -23,6 +23,7 @@ type window struct {
 	post    func(func()) // runs work on the window's thread
 	root    *widgets.FlexBox
 	areas   []settings.Area
+	rows    []row // the sidebar: the groups' headings and the pages
 	list    *widgets.ListView
 	title   *widgets.Label
 	help    *widgets.Label
@@ -37,12 +38,41 @@ type window struct {
 	waiting bool   // the question whether to keep a change shows
 }
 
+// row is a line of the sidebar: a page, or a group's heading (area is -1).
+type row struct {
+	title string
+	area  int
+}
+
+// sidebar lists the pages under their groups' headings. A group of one page of the
+// same name needs no heading.
+func sidebar(areas []settings.Area) []row {
+	var rows []row
+	for i, a := range areas {
+		if a.Group == "" || i > 0 && areas[i-1].Group == a.Group {
+			rows = append(rows, row{a.Title, i})
+			continue
+		}
+		alone := (i+1 == len(areas) || areas[i+1].Group != a.Group) && a.Title == a.GroupTitle
+		if !alone {
+			rows = append(rows, row{a.GroupTitle, -1})
+		}
+		rows = append(rows, row{a.Title, i})
+	}
+	return rows
+}
+
 // Rows wider than this are hard to follow from their name to their button.
 const pageWidth = 960
 
 func newWindow(post func(func())) *window {
 	w := &window{post: post, title: widgets.NewTitle("Settings"), help: widgets.NewLabel(""), status: widgets.NewLabel("")}
-	w.list = widgets.NewListView(0, func(i int) string { return w.areas[i].Title }, func(i int) { w.show(w.areas[i].ID) })
+	w.list = widgets.NewListView(0, func(i int) string { return w.rows[i].title }, func(i int) {
+		if a := w.rows[i].area; a >= 0 {
+			w.show(w.areas[a].ID)
+		}
+	})
+	w.list.Header = func(i int) bool { return i < len(w.rows) && w.rows[i].area < 0 }
 	w.list.Sidebar, w.list.Frameless = true, true
 	w.list.SetAccessibleName("Areas")
 	w.help.Tone, w.status.Tone = widgets.ToneMuted, widgets.ToneMuted
@@ -85,22 +115,30 @@ func (w *window) start() {
 				w.message(settings.Area{Title: "Settings"}, sentence(err.Error()))
 				return
 			}
-			w.areas = areas
-			chosen := 0
-			for i, a := range areas {
-				if a.ID == w.current {
+			w.areas, w.rows = areas, sidebar(areas)
+			chosen := -1
+			for i, r := range w.rows {
+				if r.area >= 0 && (chosen < 0 || areas[r.area].ID == w.current || slices.Contains(was(w.current), areas[r.area].ID)) {
 					chosen = i
 				}
 			}
-			w.list.Count, w.list.Selected = len(areas), chosen
+			w.list.Count, w.list.Selected = len(w.rows), max(chosen, 0)
 			w.list.RequestLayout()
 			w.list.Invalidate()
-			if len(areas) > 0 {
-				w.show(areas[chosen].ID)
+			if chosen >= 0 {
+				w.show(areas[w.rows[chosen].area].ID)
 			}
 			w.settle(pending)
 		}
 	})
+}
+
+// was is the page an old area's name opens now: "screens" opens Monitors.
+func was(id string) []string {
+	if _, p, ok := settings.PageOf(id); ok {
+		return []string{p.ID}
+	}
+	return nil
 }
 
 func (w *window) say(text string) { w.status.SetText(text) }

@@ -407,3 +407,25 @@ func TestChangesFromOutside(t *testing.T) {
 		t.Fatal("the row, the keyboard or the place was lost", table.Selected, table.Focused(), table.OffsetY, at)
 	}
 }
+
+func TestSidebar(t *testing.T) {
+	areas := []Area{
+		{ID: "keyboard", Title: "Keyboard", Group: "hardware", GroupTitle: "Hardware"},
+		{ID: "mouse", Title: "Mouse", Group: "hardware", GroupTitle: "Hardware"},
+		{ID: "time", Title: "Date and time", Group: "time", GroupTitle: "Date and time"},
+		{ID: "updates", Title: "System", Group: "updates", GroupTitle: "Updates"},
+		{ID: "extra", Title: "Extra"},
+	}
+	var got []string
+	for _, r := range sidebar(areas) {
+		if r.area < 0 {
+			got = append(got, "# "+r.title)
+		} else {
+			got = append(got, r.title)
+		}
+	}
+	want := []string{"# Hardware", "Keyboard", "Mouse", "Date and time", "# Updates", "System", "Extra"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("sidebar %q, want %q", got, want)
+	}
+}
