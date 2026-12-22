@@ -198,9 +198,12 @@ func build(args []string) (err error) {
 		os.RemoveAll(work)
 	}()
 	for _, name := range sorted(r958) {
-		into := filepath.Join(work, "goframework-r958", name)
-		if err := archive(filepath.Join(framework, name), r958[name], into); err != nil {
-			return err
+		// Kept past the build, so that the module's go.work still works for its tests.
+		into := filepath.Join(buildDir, "goframework-pins", name+"@"+r958[name])
+		if _, err := os.Stat(filepath.Join(into, "go.mod")); err != nil {
+			if err := archive(filepath.Join(framework, name), r958[name], into); err != nil {
+				return err
+			}
 		}
 		if err := run(filepath.Join(root, "settings"), nil, "go", "work", "edit",
 			"-dropuse="+filepath.Join(framework, name), "-use="+into); err != nil {
