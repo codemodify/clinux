@@ -8,6 +8,12 @@
 //	scripts/try-vm.gos change            build our packages and put them in the running machine
 //	scripts/try-vm.gos shot FILE.png     a picture of its screen
 //	scripts/try-vm.gos simple            give a machine from `new` the easy login
+//	scripts/try-vm.gos serve RELEASE     be the machine's update server, until stopped
+//
+// A test build's machine asks for its updates at http://10.0.2.2:8737, which is this
+// computer as QEMU's network shows it. `serve` answers there with a test build's
+// channel (build/matrix/releases/VERSION/channel, or the release folder itself): its
+// own to find nothing new, a newer one to update to it.
 //
 // A machine from `new` gets the easy login at once: the disk password is 1, and the
 // account is "user" with the password 1. It is for trying only, never for real use.
@@ -28,6 +34,8 @@
 package main
 
 import (
+	"net"
+	"net/http"
 	"fmt"
 	"os"
 	"os/exec"
@@ -41,7 +49,7 @@ import (
 // The desktop test's disk password, which `new` changes.
 const testPassword = "correct horse 7"
 
-const usage = `usage: scripts/try-vm.gos new DISK_FOLDER | install ISO | start | stop | change | shot FILE.png | simple`
+const usage = `usage: scripts/try-vm.gos new DISK_FOLDER | install ISO | start | stop | change | shot FILE.png | simple | serve RELEASE`
 
 // apply runs in the machine. /run/clinux-try.tar holds the packages' files.
 const apply = `
@@ -238,6 +246,23 @@ func run(args []string) error {
 		return simplify(machine)
 	case "stop":
 		return machine.Stop()
+	case "serve":
+		if len(args) != 2 {
+			return fmt.Errorf("%s", usage)
+		}
+		channel := args[1]
+		if _, err := os.Stat(filepath.Join(channel, "channel")); err == nil {
+			channel = filepath.Join(channel, "channel")
+		}
+		if _, err := os.Stat(filepath.Join(channel, "system.db")); err != nil {
+			return fmt.Errorf("%s is no update channel: it has no system.db", channel)
+		}
+		listener, err := net.Listen("tcp", "127.0.0.1:8737")
+		if err != nil {
+			return fmt.Errorf("the update server's port is taken, perhaps by a desktop test: %w", err)
+		}
+		fmt.Println("Serving the updates in", channel, "to the machine at http://10.0.2.2:8737")
+		return http.Serve(listener, http.FileServer(http.Dir(channel)))
 	case "shot":
 		if len(args) != 2 {
 			return fmt.Errorf("%s", usage)
