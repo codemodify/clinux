@@ -40,7 +40,7 @@ depends=(
   # Printing without drivers, on the network and on USB
   cups cups-filters ghostscript ipp-usb
   # Look
-  adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
+  fontconfig adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
 )
 
 build() {
