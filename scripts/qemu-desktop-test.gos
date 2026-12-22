@@ -886,6 +886,28 @@ func (d *desktop) appKatalog() {
 	d.screen("app-katalog-calculator")
 	d.session("system-sandbox stop apps >/dev/null 2>&1 || true")
 	d.until("the calculator to close", 60*time.Second, func() bool { return len(d.windows()) == before })
+	d.twice(home)
+}
+
+// twice starts App Katalog's window two times: the second start hands over to the
+// first, which needs all runs of a sandbox to share their runtime folder, and opens
+// nothing of its own (once, five "Profile error" windows came).
+func (d *desktop) twice(home string) {
+	name := strings.TrimSpace(d.session("ls " + home + "/.local/share/applications | grep -m1 '^system-sandbox[.]apps[.].*[Kk]atalog'"))
+	require(name != "", "App Katalog is not in the launcher: %s", d.session("ls "+home+"/.local/share/applications"))
+	command := strings.Join(entryCommand(d.session("cat "+home+"/.local/share/applications/"+name)), " ")
+	before := len(d.windows())
+	d.session("setsid -f " + command + " >/tmp/app-katalog-1.log 2>&1")
+	d.until("App Katalog's window", 180*time.Second, func() bool { return len(d.windows()) > before })
+	time.Sleep(5 * time.Second)
+	one := len(d.windows())
+	d.session("setsid -f " + command + " >/tmp/app-katalog-2.log 2>&1")
+	time.Sleep(20 * time.Second)
+	d.screen("app-katalog-twice")
+	require(len(d.windows()) == one, "App Katalog started again made %d windows more: %s", len(d.windows())-one, d.session("cat /tmp/app-katalog-2.log"))
+	fmt.Println("desktop-test: App Katalog started twice shows one window; tray:", str(d.state(), "Tray"))
+	d.session("system-sandbox stop apps >/dev/null 2>&1 || true")
+	d.until("App Katalog to close", 60*time.Second, func() bool { return len(d.windows()) == before })
 }
 
 func (d *desktop) noCrashes() {
