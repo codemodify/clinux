@@ -25,6 +25,9 @@ type window struct {
 	areas   []settings.Area
 	rows    []row // the sidebar: the groups' headings and the pages
 	list    *widgets.ListView
+	find    *widgets.TextField
+	index   []settings.Area // all pages as read for a search; nil until then
+	looking bool            // the pages are being read for one
 	title   *widgets.Label
 	help    *widgets.Label
 	status  *widgets.Label
@@ -75,6 +78,9 @@ func newWindow(post func(func())) *window {
 	w.list.Header = func(i int) bool { return i < len(w.rows) && w.rows[i].area < 0 }
 	w.list.Sidebar, w.list.Frameless = true, true
 	w.list.SetAccessibleName("Areas")
+	w.find = widgets.NewTextField("", "Search settings", nil)
+	w.find.OnInput = w.search
+	w.find.OnEscape = func() { w.find.SetText(""); w.search("") }
 	w.help.Tone, w.status.Tone = widgets.ToneMuted, widgets.ToneMuted
 	w.help.Wrap = true
 	w.page = widgets.NewColumn().WithGap(22).WithPadding(24, 4, 24, 24).WithAlign(layout.AlignStretch)
@@ -88,7 +94,7 @@ func newWindow(post func(func())) *window {
 	top.Add(changes)
 	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
 	right.AddFlex(w.scroll, 1)
-	left := widgets.NewColumn().WithPadding(8, 14, 8, 8).WithAlign(layout.AlignStretch)
+	left := widgets.NewColumn(w.find).WithGap(10).WithPadding(8, 14, 8, 8).WithAlign(layout.AlignStretch)
 	left.AddFlex(w.list, 1)
 	w.root = widgets.NewRow(widgets.NewWidthBoxShare(240, 0.35, left)).WithAlign(layout.AlignStretch)
 	w.root.AddFlex(right, 1)
@@ -142,6 +148,78 @@ func was(id string) []string {
 }
 
 func (w *window) say(text string) { w.status.SetText(text) }
+
+// search shows the settings whose names fit what was typed, wherever they are. The
+// pages are read once, at the first search.
+func (w *window) search(typed string) {
+	typed = strings.TrimSpace(typed)
+	if typed == "" {
+		w.show(w.current)
+		return
+	}
+	w.asked++ // a page on its way is not drawn over the results
+	if w.leave != nil {
+		w.leave()
+		w.leave = nil
+	}
+	w.title.SetText("Search")
+	w.help.SetText("Settings that fit “" + typed + "”")
+	w.shown = settings.Area{}
+	w.page.ClearChildren()
+	w.scroll.OffsetY = 0
+	defer w.page.RequestLayout()
+	if w.index == nil {
+		w.page.Add(widgets.NewLabel("Looking…"))
+		if !w.looking {
+			w.looking = true
+			areas := w.areas
+			w.background(func() func() {
+				var all []settings.Area
+				for _, a := range areas {
+					if full, err := w.service.Read(context.Background(), a.ID); err == nil {
+						all = append(all, full)
+					} else {
+						all = append(all, a) // its name can still be found
+					}
+				}
+				return func() {
+					w.index, w.looking = all, false
+					if now := strings.TrimSpace(w.find.Text); now != "" {
+						w.search(now)
+					}
+				}
+			})
+		}
+		return
+	}
+	hits := settings.Search(w.index, typed)
+	if len(hits) == 0 {
+		w.page.Add(widgets.NewLabel("No setting is called that."))
+		return
+	}
+	for i, h := range hits {
+		if i == 40 {
+			break
+		}
+		open := widgets.NewButton(h.Title, func() { w.open(h.Area) })
+		where := widgets.NewLabel(h.Where)
+		where.Tone = widgets.ToneMuted
+		line := widgets.NewRow(open, where).WithGap(12).WithAlign(layout.AlignCenter)
+		w.page.Add(line)
+	}
+}
+
+// open shows a page found by a search, and marks it in the sidebar.
+func (w *window) open(area string) {
+	w.find.SetText("")
+	for i, r := range w.rows {
+		if r.area >= 0 && w.areas[r.area].ID == area {
+			w.list.Selected = i
+			w.list.Invalidate()
+		}
+	}
+	w.show(area)
+}
 
 func (w *window) refresh() { w.show(w.current) }
 

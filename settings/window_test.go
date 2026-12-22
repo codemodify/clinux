@@ -429,3 +429,15 @@ func TestSidebar(t *testing.T) {
 		t.Errorf("sidebar %q, want %q", got, want)
 	}
 }
+
+// A search finds a setting on any page, and opens its page.
+func TestSearch(t *testing.T) {
+	_, s := start(t, 0)
+	s.see("Time zone")
+	s.app.Post(func() { s.w.find.SetText("autom"); s.w.search("autom") })
+	s.see("Search", "Set automatically")
+	s.press("Set automatically")
+	s.see("Time zone")
+	s.app.Post(func() { s.w.search("zebra") })
+	s.see("No setting is called that.")
+}
