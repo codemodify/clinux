@@ -16,7 +16,6 @@ import (
 	"goframework.io/desktop-ui/layout"
 	"goframework.io/desktop-ui/style"
 	"goframework.io/desktop-ui/widget"
-	"goframework.io/graphics-paint2d"
 )
 
 // window is the areas at the left and the chosen one's page at the right.
@@ -84,19 +83,21 @@ func newWindow(post func(func())) *window {
 	})
 	w.list.Header = func(i int) bool { return i < len(w.rows) && w.rows[i].area < 0 }
 	w.list.Sidebar, w.list.Frameless = true, true
-	// A page under a heading starts one step in, as in a tree. To go when
-	// ListView indents rows itself (asked of goframework, 2026-12-22).
-	w.list.RowPaint = func(ctx *paint2d.Context, b paint2d.Rect, i int, st style.ControlState) bool {
-		if i >= len(w.rows) || !w.rows[i].under {
-			return false
+	// As KDE's System Settings: a line after each group's heading, its pages one
+	// step in, each with its icon.
+	style.UseToolIcons()
+	w.list.HeaderRule = true
+	w.list.Indent = func(i int) int {
+		if i < len(w.rows) && w.rows[i].under {
+			return 1
 		}
-		lk := w.list.Look()
-		step := lk.Metrics().TreeIndent
-		if step <= 0 {
-			step = 16
+		return 0
+	}
+	w.list.ItemIcon = func(i int) style.ToolIcon {
+		if i >= len(w.rows) || w.rows[i].area < 0 {
+			return style.IconNone
 		}
-		lk.DrawListRow(ctx, paint2d.XYWH(b.Min.X+step, b.Min.Y, b.Dx()-step, b.Dy()), st, w.rows[i].title)
-		return true
+		return pageIcons[w.areas[w.rows[i].area].ID]
 	}
 	w.list.SetAccessibleName("Areas")
 	w.find = widgets.NewTextField("", "Search settings", nil)
@@ -822,23 +823,17 @@ func (w *window) undo(id int, replace bool) {
 	})
 }
 
-// pageIcons is each page's icon, by the toolkit's stem names, as KDE's
-// System Settings puts one before each page. A stem the toolkit cannot draw
-// yet gives none (asked of goframework as R958, 2026-12-22).
-var pageIcons = map[string]string{
-	"keyboard": "keyboard", "mouse": "mouse", "touchpad": "touchpad", "monitors": "display",
-	"network": "wifi", "bluetooth": "bluetooth", "sound": "volume", "disks": "drive",
-	"devices": "usb", "printers": "print", "power": "battery",
-	"theme": "palette", "cursor": "pointer", "fonts": "font", "wallpaper": "image",
-	"animations": "motion", "notifications": "bell", "lock": "lock",
-	"apps": "key", "defaults": "star", "login": "play",
-	"seeing": "eye", "language": "language", "time": "clock", "users": "users",
-	"firewall": "shield", "encryption": "safe", "sharing": "share",
-	"updates": "update", "services": "settings", "about": "info",
-}
-
-// iconOf is a page's icon, or none.
-func iconOf(page string) style.ToolIcon {
-	icon, _ := style.IconByStem(pageIcons[page])
-	return icon
+// pageIcons is each page's icon, as KDE's System Settings puts one before each page.
+var pageIcons = map[string]style.ToolIcon{
+	"keyboard": style.IconKeyboard, "mouse": style.IconMouse, "touchpad": style.IconTouchpad,
+	"monitors": style.IconDisplay, "network": style.IconWifi, "bluetooth": style.IconBluetooth,
+	"sound": style.IconVolume, "disks": style.IconDrive, "devices": style.IconUSB,
+	"printers": style.IconPrint, "power": style.IconBattery,
+	"theme": style.IconPalette, "cursor": style.IconPointer, "fonts": style.IconFont,
+	"wallpaper": style.IconImage, "animations": style.IconMotion, "notifications": style.IconBell,
+	"lock": style.IconLock, "apps": style.IconKey, "defaults": style.IconStar, "login": style.IconPlay,
+	"seeing": style.IconEye, "language": style.IconLanguage, "time": style.IconClock,
+	"users": style.IconUsers, "firewall": style.IconShield, "encryption": style.IconSafe,
+	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
+	"about": style.IconInfo,
 }

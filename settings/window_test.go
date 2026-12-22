@@ -480,7 +480,7 @@ func TestSearch(t *testing.T) {
 func TestPageIcons(t *testing.T) {
 	for _, g := range Layout {
 		for _, p := range g.Pages {
-			if pageIcons[p.ID] == "" {
+			if pageIcons[p.ID] == style.IconNone {
 				t.Errorf("page %q has no icon", p.ID)
 			}
 		}
