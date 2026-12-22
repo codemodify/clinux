@@ -833,7 +833,8 @@ var pageIcons = map[string]style.ToolIcon{
 	"wallpaper": style.IconImage, "animations": style.IconMotion, "notifications": style.IconBell,
 	"lock": style.IconLock, "permissions": style.IconKey, "install": style.IconDownload, "defaults": style.IconStar,
 	"login": style.IconPlay, "accessibility": style.IconAccessibility, "language": style.IconLanguage, "time": style.IconClock,
-	"users": style.IconUser, "groups": style.IconUsers, "firewall": style.IconShield, "remote": style.IconTerminal, "encryption": style.IconSafe,
+	"users": style.IconUser, "groups": style.IconUsers, "firewall": style.IconShield, "remote": style.IconTerminal,
+	"graphics": style.IconDisplay, "encryption": style.IconSafe,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }
