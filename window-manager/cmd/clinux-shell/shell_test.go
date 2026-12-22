@@ -427,3 +427,29 @@ func TestPrivateTitles(t *testing.T) {
 		t.Errorf("not shared: %q", mail.text)
 	}
 }
+
+// Do not disturb and silenced apps are kept in a file that Settings changes too.
+func TestNoticePrefs(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	s := d.s
+	if !s.shows(&notice{app: "Mail"}) {
+		t.Fatal("a notice was not shown")
+	}
+	s.setQuiet(true)
+	if s.shows(&notice{app: "Mail"}) || !s.shows(&notice{app: "Mail", urgent: true}) {
+		t.Fatal("do not disturb lets ordinary notices through, or holds back urgent ones")
+	}
+	data, _ := os.ReadFile(prefsFile())
+	if !strings.Contains(string(data), `"quiet": true`) || !strings.Contains(string(data), `"Mail"`) {
+		t.Fatalf("not kept: %s", data)
+	}
+	// Settings silences Mail and turns do not disturb off.
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(prefsFile(), []byte(`{"quiet": false, "silenced": ["Mail"], "seen": ["Mail"]}`), 0o600)
+	future := time.Now().Add(time.Second)
+	os.Chtimes(prefsFile(), future, future)
+	if s.shows(&notice{app: "Mail"}) || !s.shows(&notice{app: "Calendar"}) || s.quiet {
+		t.Fatal("Settings' change was not followed")
+	}
+}

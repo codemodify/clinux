@@ -160,7 +160,7 @@ func (s *shell) notify(n *notice, old uint32) uint32 {
 		last := s.notices[50]
 		s.unnotify(last.id, 1)
 	}
-	if !s.quiet || n.urgent {
+	if s.shows(n) {
 		s.showNotice(n)
 	} else if n.passing {
 		s.unnotify(n.id, 1)

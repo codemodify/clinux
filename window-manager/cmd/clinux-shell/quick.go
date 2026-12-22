@@ -29,7 +29,7 @@ func (s *shell) quick() *card {
 		on := !s.status.WifiOn
 		go s.machine.power("net.connman.iwd", "net.connman.iwd.Device", on)
 	})
-	quiet := big(style.IconBellOff, func() { s.quiet = !s.quiet; s.statusChanged() })
+	quiet := big(style.IconBellOff, func() { s.setQuiet(!s.quiet) })
 	tiles := widgets.NewWrap(net, wifi, blue, quiet)
 
 	sound := newTile(style.IconVolume, "", "Sound on or off", func() { go s.machine.mute() })

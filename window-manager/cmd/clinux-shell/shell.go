@@ -50,6 +50,8 @@ type shell struct {
 	notices    []*notice // the newest first
 	lastNotice uint32
 	quiet      bool // do not disturb
+	prefs      noticePrefs
+	prefsAt    time.Time // when the file of prefs was changed, as read
 	shown      []*bubble
 	level      *bubble // how loud or bright it is now
 

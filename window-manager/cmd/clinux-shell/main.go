@@ -95,6 +95,7 @@ func run() error {
 	}()
 	s.refresh = func() { go s.findApps(false) }
 	go s.machine.watch()
+	app.Post(s.watchPrefs) // do not disturb, as it was left
 	go s.connectBus()
 	go func() {
 		s.findApps(true)

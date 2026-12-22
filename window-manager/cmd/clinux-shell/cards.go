@@ -27,7 +27,7 @@ func (s *shell) dayCard() *card {
 	scroll.MaxHeight, scroll.ShrinkToContent = 360, true
 	title := heading("")
 	clear := newTile(0, "Forget all", "", s.clearNotices)
-	quiet := widgets.NewSwitch("Do not disturb", s.quiet, func(on bool) { s.quiet = on; s.statusChanged() })
+	quiet := widgets.NewSwitch("Do not disturb", s.quiet, s.setQuiet)
 	top := line(8)
 	top.AddFlex(title, 1)
 	top.Add(clear)
