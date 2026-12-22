@@ -665,7 +665,7 @@ func (d *desktop) installing(log string) {
 // that a wallpaper chosen there is shown at once.
 func (d *desktop) settingsGrouped() {
 	list := d.session("system-config show")
-	for _, want := range []string{"Hardware\n", "Desktop\n", "  wallpaper ", "  monitors ", "About this machine\n"} {
+	for _, want := range []string{"Hardware\n", "Desktop\n", "  wallpaper ", "  monitors ", "This Machine\n"} {
 		require(strings.Contains(list, want), "system-config show has no %q:\n%s", want, list)
 	}
 	found := d.session("system-config find time zone")
