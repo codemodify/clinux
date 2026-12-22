@@ -26,3 +26,18 @@ func TestDesktopMenu(t *testing.T) {
 		t.Fatalf("asked for the menu at %v, want once at (20,30)", asked)
 	}
 }
+
+// A larger pointer takes more of the screen.
+func TestPointerSize(t *testing.T) {
+	r := startWith(t, layout.New())
+	var usual, large image.Rectangle
+	r.do(func() {
+		r.Point(1, 100, 100)
+		usual = r.ownArea()
+		r.PointerSize = 2
+		large = r.ownArea()
+	})
+	if large.Dx() < 2*usual.Dx()-2 || large.Dy() < 2*usual.Dy()-2 {
+		t.Errorf("a pointer twice as large covers %v, the usual %v", large, usual)
+	}
+}

@@ -23,8 +23,9 @@ func (d *Desk) DrawPointer(c *paint2d.Context) {
 	if p.hidden {
 		return
 	}
-	at, img := round(p.x, p.y), d.own()
-	c.DrawImageRect(img, paint2d.XYWH(0, 0, float32(img.Width), float32(img.Height)), d.grid(image.Rect(0, 0, lookSide, lookSide).Add(at.Sub(image.Pt(lookMiddle, lookMiddle))), image.Pt(img.Width, img.Height)))
+	at, img, k := round(p.x, p.y), d.own(), d.big()
+	side, middle := int(math.Ceil(float64(lookSide*k))), int(math.Ceil(float64(lookMiddle*k)))
+	c.DrawImageRect(img, paint2d.XYWH(0, 0, float32(img.Width), float32(img.Height)), d.grid(image.Rect(0, 0, side, side).Add(at.Sub(image.Pt(middle, middle))), image.Pt(img.Width, img.Height)))
 }
 
 // turned is the direction in which the pointer would resize a window, if it would.

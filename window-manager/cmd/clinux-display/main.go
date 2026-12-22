@@ -62,8 +62,8 @@ type display struct {
 	logic     *logic
 	x11       *x11 // nil if it is not there
 	wallpaper *paint2d.Image
-	picture   string // the wallpaper's file, shown when the owner has chosen none
-	shown     string // the file of the picture in wallpaper
+	picture   string          // the wallpaper's file, shown when the owner has chosen none
+	shown     string          // the file of the picture in wallpaper
 	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
 	alone     bool       // only the first app is shown; the display ends with it

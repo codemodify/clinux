@@ -178,10 +178,20 @@ func hand(bent float32) *paint2d.Path {
 		{7.4, 4}, {5, 9}, {-3.6, 9}, {-8.4, 2}, {-7, .4}, {-5, 1.6}}...)
 }
 
+// big is how much larger than usual the pointer is.
+func (d *Desk) big() float32 { return max(d.PointerSize, 1) }
+
+// pointerStamp is a picture of the pointer at its size.
+func (d *Desk) pointerStamp(sign any, draw func(*paint2d.Context)) *paint2d.Image {
+	k := d.big()
+	side := int(math.Ceil(float64(lookSide * k)))
+	return d.stamp([2]any{sign, k}, side, side, func(c *paint2d.Context) { c.Scale(k, k); draw(c) })
+}
+
 // own is the picture of our pointer as it is now.
 func (d *Desk) own() *paint2d.Image {
 	if turn, turned := d.turned(); turned {
-		return d.stamp([2]any{"turned", turn}, lookSide, lookSide, func(c *paint2d.Context) { edged(c, arrows(lookMiddle, lookMiddle, turn)) })
+		return d.pointerStamp([2]any{"turned", turn}, func(c *paint2d.Context) { edged(c, arrows(lookMiddle, lookMiddle, turn)) })
 	}
 	name := d.point.shape
 	if d.carry != nil || name == 0 || d.hover != (spot{}) {
@@ -196,11 +206,12 @@ func (d *Desk) own() *paint2d.Image {
 			name = wayland.WpCursorShapeDeviceV1ShapeDndAsk
 		}
 	}
-	return d.stamp(name, lookSide, lookSide, func(c *paint2d.Context) { drawShape(c, name) })
+	return d.pointerStamp(name, func(c *paint2d.Context) { drawShape(c, name) })
 }
 
 // ownArea is where it is, for any shape.
 func (d *Desk) ownArea() image.Rectangle {
-	at := round(d.point.x, d.point.y)
-	return image.Rectangle{Min: at.Sub(image.Pt(lookMiddle, lookMiddle)), Max: at.Add(image.Pt(22, 29))}
+	at, k := round(d.point.x, d.point.y), d.big()
+	grow := func(n float32) int { return int(math.Ceil(float64(n * k))) }
+	return image.Rectangle{Min: at.Sub(image.Pt(grow(lookMiddle), grow(lookMiddle))), Max: at.Add(image.Pt(grow(22), grow(29)))}
 }

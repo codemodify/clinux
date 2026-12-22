@@ -35,6 +35,8 @@ type Input struct {
 	RepeatRate  int     `json:"repeat_rate"`
 	RepeatDelay int     `json:"repeat_delay"`
 	NumLock     bool    `json:"num_lock"`
+	// PointerSize is how much larger than usual the pointer is drawn: 0 or 1 is usual.
+	PointerSize float64 `json:"pointer_size,omitempty"`
 	// Languages can be typed in besides those of the machine's keyboard.
 	Languages []string `json:"languages,omitempty"`
 }
@@ -118,6 +120,9 @@ func (w Wanted) Check() error {
 		}
 		if i.RepeatRate < 0 || i.RepeatRate > 1000 || i.RepeatDelay < 0 || i.RepeatDelay > 60000 {
 			return fmt.Errorf("keys repeating %d times a second after %d ms", i.RepeatRate, i.RepeatDelay)
+		}
+		if i.PointerSize < 0 || i.PointerSize > 4 {
+			return fmt.Errorf("a pointer %v times its size", i.PointerSize)
 		}
 		if len(i.Languages) > 100 {
 			return fmt.Errorf("%d languages", len(i.Languages))
