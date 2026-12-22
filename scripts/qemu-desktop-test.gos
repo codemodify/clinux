@@ -28,6 +28,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"image"
+	"image/png"
 	"math"
 	"net"
 	"net/http"
@@ -348,6 +350,7 @@ func (d *desktop) sessionStep() {
 	d.closed()
 	time.Sleep(3 * time.Second)
 	d.screen("settings")
+	d.settingsGrouped()
 	d.key("meta_l", "e")
 	d.until("the files role", 40*time.Second, func() bool { return d.window("files-role") != nil })
 	windows := d.windows()
@@ -637,6 +640,48 @@ func (d *desktop) installing(log string) {
 	})
 	d.screen("installed")
 	d.restartMachine()
+}
+
+// settingsGrouped checks the settings' groups and search from the command line, and
+// that a wallpaper chosen there is shown at once.
+func (d *desktop) settingsGrouped() {
+	list := d.session("system-config show")
+	for _, want := range []string{"Hardware\n", "Desktop\n", "  wallpaper ", "  monitors ", "About this machine\n"} {
+		require(strings.Contains(list, want), "system-config show has no %q:\n%s", want, list)
+	}
+	found := d.session("system-config find time zone")
+	require(strings.Contains(found, "Time zone"), "searching for the time zone found:\n%s", found)
+	if d.graphics == "3d" {
+		return // QEMU may take no pictures of it
+	}
+	d.session("system-config set wallpaper/wallpaper picture=plain color=#1e2a38")
+	time.Sleep(2 * time.Second)
+	d.screen("wallpaper-plain")
+	r, g, b := d.pixel(3, 1076)
+	require(near(r, 0x1e) && near(g, 0x2a) && near(b, 0x38), "the plain wallpaper is not shown: the corner is %d,%d,%d", r, g, b)
+	d.session("system-config set wallpaper/wallpaper picture=usual")
+	time.Sleep(2 * time.Second)
+	r, g, b = d.pixel(3, 1076)
+	require(!(near(r, 0x1e) && near(g, 0x2a) && near(b, 0x38)), "the desktop's own wallpaper did not come back")
+}
+
+func near(a, b uint32) bool { return a+6 >= b && b+6 >= a }
+
+// pixel is a point of the screen as a picture shows it now, from 0 to 255.
+func (d *desktop) pixel(x, y int) (r, g, b uint32) {
+	file := filepath.Join(d.vm.Out, "pixel.png")
+	check(d.vm.Screenshot(file))
+	defer os.Remove(file)
+	f, err := os.Open(file)
+	check(err)
+	defer f.Close()
+	img, err := png.Decode(f)
+	check(err)
+	if !(image.Point{x, y}).In(img.Bounds()) {
+		x, y = img.Bounds().Min.X+3, img.Bounds().Max.Y-4
+	}
+	r, g, b, _ = img.At(x, y).RGBA()
+	return r >> 8, g >> 8, b >> 8
 }
 
 func (d *desktop) painted() {
