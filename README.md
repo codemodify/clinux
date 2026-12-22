@@ -59,6 +59,8 @@ release key; without it alinux's development key signs, for tests only. Machines
 every package against that key. Installed machines use Secure Boot with keys of their own
 (see blinux's design.md), so a release needs no key from anyone else.
 
+Before the first release, the list at the end of docs/roadmap.md must be done.
+
 ## Test and try
 
 ```sh

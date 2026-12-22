@@ -189,3 +189,16 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
 
 11. The repositories pushed, documentation, images to download, and a first release
     for other developers.
+
+### Before clinux's first release
+
+Each of these must be true first. Strike one out only once it is checked.
+
+- **App Katalog with the tray fix is published** on appkatalog.net (goframework R949,
+  desktop-ui-platform-freedesktop). The image downloads App Katalog from there at the
+  first login; without the fix its tray icon never shows from the sandbox. Once it is
+  published, make the desktop test's tray line a hard check (scripts/qemu-desktop-test.gos).
+  Asked for by the owner, 2026-12-22.
+- **goframework v0.0.8 is published, with R886, R958 and R959.** Remove the
+  `r886` and `r958` maps in scripts/build-packages.gos. clinux builds against the
+  published framework, not branches.
