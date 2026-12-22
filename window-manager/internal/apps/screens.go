@@ -195,6 +195,9 @@ func (d *Desk) about() []link.Screen {
 }
 
 // whole is the area around all screens.
+// Repaint paints all of the screens again, as after the wallpaper changed.
+func (d *Desk) Repaint() { d.damage(d.whole()) }
+
 func (d *Desk) whole() image.Rectangle {
 	r := image.Rectangle{}
 	for _, s := range d.screens {

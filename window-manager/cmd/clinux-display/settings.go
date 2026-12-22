@@ -179,6 +179,7 @@ func (d *display) asked(r request) (a answer) {
 		d.applyInput()
 		d.applyIdle()
 		d.applyEffects()
+		d.applyWallpaper()
 		d.refused = map[*kms.Screen]map[string]bool{}
 		d.setup()
 	}

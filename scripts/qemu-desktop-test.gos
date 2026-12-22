@@ -893,7 +893,7 @@ func (d *desktop) appKatalog() {
 // first, which needs all runs of a sandbox to share their runtime folder, and opens
 // nothing of its own (once, five "Profile error" windows came).
 func (d *desktop) twice(home string) {
-	name := strings.TrimSpace(d.session("cd " + home + "/.local/share/applications && grep -l -m1 '^Name=App Katalog$' system-sandbox.apps.*.desktop | head -1"))
+	name := strings.TrimSpace(d.session("ls " + home + "/.local/share/applications | grep -x 'system-sandbox[.]apps[.]appkatalog[.]desktop'"))
 	require(name != "", "App Katalog is not in the launcher: %s", d.session("ls "+home+"/.local/share/applications"))
 	command := strings.Join(entryCommand(d.session("cat "+home+"/.local/share/applications/"+name)), " ")
 	before := len(d.windows())

@@ -131,3 +131,17 @@ func TestInputWith(t *testing.T) {
 		t.Fatalf("%+v", same)
 	}
 }
+
+func TestWallpaper(t *testing.T) {
+	if r, g, b, ok := (Wallpaper{Color: "#ff8000"}).RGB(); !ok || r != 1 || g < .5 || g > .51 || b != 0 {
+		t.Errorf("colour %v %v %v %v", r, g, b, ok)
+	}
+	for _, w := range []Wallpaper{{Color: "red"}, {Color: "#12345"}, {File: "relative.png"}} {
+		if (Wanted{Wallpaper: &w}).Check() == nil {
+			t.Errorf("%+v was taken", w)
+		}
+	}
+	if err := (Wanted{Wallpaper: &Wallpaper{File: "/usr/share/backgrounds/clinux/default.png"}}).Check(); err != nil {
+		t.Error(err)
+	}
+}

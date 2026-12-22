@@ -62,6 +62,8 @@ type display struct {
 	logic     *logic
 	x11       *x11 // nil if it is not there
 	wallpaper *paint2d.Image
+	picture   string // the wallpaper's file, shown when the owner has chosen none
+	shown     string // the file of the picture in wallpaper
 	held      map[uint32]bool // for the display's own shortcuts
 	quit      bool
 	alone     bool       // only the first app is shown; the display ends with it
@@ -99,6 +101,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	d.shell.ended, d.shell.timer = make(chan error, 1), time.NewTimer(time.Hour)
 	d.shell.timer.Stop()
 	var err error
+	d.picture, d.shown = wallpaper, wallpaper
 	if d.wallpaper, err = picture(wallpaper); err != nil {
 		log.Printf("no wallpaper: %v", err)
 	}
@@ -133,6 +136,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	d.desk.Canvas, d.desk.Back = d.canvas, d.background
 	d.desk.Copies = make(chan apps.Kept, 16)
 	d.desk.Desktop = func(at image.Point) { d.ask(fmt.Sprintf("desktop menu %d %d", at.X, at.Y)) }
+	d.applyWallpaper() // the owner's, if they chose one
 	if err := d.share(); err != nil {
 		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
 	}

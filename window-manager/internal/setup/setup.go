@@ -72,6 +72,23 @@ type Wanted struct {
 	Input   *Input            `json:"input,omitempty"`
 	Idle    *Idle             `json:"idle,omitempty"`
 	Effects *Effects          `json:"effects,omitempty"`
+	// Wallpaper is what is behind the windows; nil is the desktop's own picture.
+	Wallpaper *Wallpaper `json:"wallpaper,omitempty"`
+}
+
+// Wallpaper is a picture, or a plain colour when Color is set: "#203040".
+type Wallpaper struct {
+	File  string `json:"file,omitempty"`
+	Color string `json:"color,omitempty"`
+}
+
+// RGB is the plain colour, from 0 to 1, and whether there is one.
+func (w Wallpaper) RGB() (r, g, b float32, ok bool) {
+	var x, y, z uint8
+	if n, err := fmt.Sscanf(w.Color, "#%02x%02x%02x", &x, &y, &z); err != nil || n != 3 || len(w.Color) != 7 {
+		return 0, 0, 0, false
+	}
+	return float32(x) / 255, float32(y) / 255, float32(z) / 255, true
 }
 
 // Check says what cannot be meant.
@@ -85,6 +102,14 @@ func (w Wanted) Check() error {
 		}
 		if far := 1 << 20; s.X > far || s.X < -far || s.Y > far || s.Y < -far {
 			return fmt.Errorf("%s: too far away", name)
+		}
+	}
+	if p := w.Wallpaper; p != nil {
+		if _, _, _, ok := p.RGB(); p.Color != "" && !ok {
+			return fmt.Errorf("%q is no colour", p.Color)
+		}
+		if p.File != "" && !strings.HasPrefix(p.File, "/") {
+			return fmt.Errorf("the picture %q is not a full path", p.File)
 		}
 	}
 	if i := w.Input; i != nil {

@@ -306,11 +306,35 @@ func (d *display) pace(s *screen) {
 	}
 }
 
+// applyWallpaper reads the picture the owner chose, or the desktop's own, and paints
+// the screens again. A picture that cannot be read leaves the one before.
+func (d *display) applyWallpaper() {
+	file := d.picture
+	if want := d.settings.Wallpaper; want != nil && want.File != "" {
+		file = want.File
+	}
+	if file != d.shown {
+		img, err := picture(file)
+		if err != nil {
+			log.Printf("wallpaper: %v", err)
+		} else {
+			d.wallpaper, d.shown = img, file
+		}
+	}
+	d.desk.Repaint()
+}
+
 // background draws the wallpaper so that it covers the screen.
 func (d *display) background(c *paint2d.Context, on *apps.Screen) {
 	a := on.Area()
 	x, y, w, h := float32(a.Min.X), float32(a.Min.Y), float32(a.Dx()+1), float32(a.Dy()+1)
 	img := d.wallpaper
+	if want := d.settings.Wallpaper; want != nil {
+		if r, g, b, ok := want.RGB(); ok {
+			c.DrawRect(paint2d.XYWH(x, y, w, h), paint2d.Fill(paint2d.RGB(r, g, b)))
+			return
+		}
+	}
 	if img == nil {
 		c.DrawRect(paint2d.XYWH(x, y, w, h), paint2d.Fill(paint2d.RGB(.03, .08, .10)))
 		return
