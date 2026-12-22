@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/url"
@@ -201,7 +202,26 @@ func lookSettings() map[string]dbus.Variant {
 		"color-scheme":   dbus.MakeVariant(colorScheme(gtkSettings())),
 		"contrast":       dbus.MakeVariant(flag(a.Contrast)),
 		"reduced-motion": dbus.MakeVariant(flag(a.ReduceMotion)),
+		"accent-color":   dbus.MakeVariant(accentOf(filepath.Join(filepath.Dir(prefsFile()), "appearance.json"))),
 	}
+}
+
+// rgb is a colour as the portal gives it, each part from 0 to 1; one out of that range
+// is none, the theme's own.
+type rgb struct{ R, G, B float64 }
+
+// accentOf is the accent colour Settings keeps: "#3584e4" in appearance.json.
+func accentOf(file string) rgb {
+	var a struct {
+		Accent string `json:"accent"`
+	}
+	var r, g, b uint8
+	text, _ := os.ReadFile(file)
+	json.Unmarshal(text, &a)
+	if n, err := fmt.Sscanf(a.Accent, "#%02x%02x%02x", &r, &g, &b); err != nil || n != 3 || len(a.Accent) != 7 {
+		return rgb{-1, -1, -1}
+	}
+	return rgb{float64(r) / 255, float64(g) / 255, float64(b) / 255}
 }
 
 // access is what Settings keeps for those who see less well: high contrast, less motion.
@@ -285,7 +305,7 @@ func (p *portal) watchLook() {
 // changedLook is the keys whose values differ, in a steady order.
 func changedLook(was, now map[string]dbus.Variant) []string {
 	var keys []string
-	for _, key := range []string{"color-scheme", "contrast", "reduced-motion"} {
+	for _, key := range []string{"color-scheme", "contrast", "reduced-motion", "accent-color"} {
 		if was[key].Value() != now[key].Value() {
 			keys = append(keys, key)
 		}

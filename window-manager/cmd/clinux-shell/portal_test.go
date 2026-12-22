@@ -348,4 +348,15 @@ func TestAccessLook(t *testing.T) {
 	if now["reduced-motion"].Value() != uint32(1) || len(changedLook(now, lookSettings())) != 0 {
 		t.Fatal(now)
 	}
+	if now["accent-color"].Value() != (rgb{-1, -1, -1}) {
+		t.Fatal("an accent with none chosen:", now["accent-color"].Value())
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(accessFile()), "appearance.json"), []byte(`{"accent": "#ff8000"}`), 0o600)
+	later := lookSettings()
+	if got := changedLook(now, later); len(got) != 1 || got[0] != "accent-color" || later["accent-color"].Value() != (rgb{1, 128.0 / 255, 0}) {
+		t.Fatal(got, later["accent-color"].Value())
+	}
+	if later["accent-color"].Signature() != "(ddd)" {
+		t.Fatal(later["accent-color"].Signature())
+	}
 }
