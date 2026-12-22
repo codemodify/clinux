@@ -108,3 +108,16 @@ func TestNewWindow(t *testing.T) {
 		t.Errorf("command %q, want %q", apps[0].Command(), want)
 	}
 }
+
+func TestOfAStoresApp(t *testing.T) {
+	apps := []App{{ID: "system-sandbox.apps.appkatalog-codemodify.net-office-calculator", Class: "appkatalog-codemodify.net-office-calculator", Name: "Calculator", Exec: []string{"system-sandbox"}}}
+	if a := Of(apps, "office-calculator"); a == nil || a.Name != "Calculator" {
+		t.Errorf("the calculator's window is of %v", a)
+	}
+	if a := Of(apps, "calculator"); a == nil {
+		t.Errorf("a window named for the last word is of no app")
+	}
+	if a := Of(apps, "lator"); a != nil {
+		t.Errorf("part of a word found %v", a)
+	}
+}

@@ -268,6 +268,9 @@ func Of(apps []App, window string) *App {
 		func(a *App) bool { return strings.EqualFold(a.ID, window) || strings.EqualFold(a.Class, window) },
 		func(a *App) bool { return strings.EqualFold(last(a.ID), last(window)) },
 		func(a *App) bool { return strings.EqualFold(filepath.Base(a.Exec[0]), window) },
+		// An app from a store or a sandbox has a longer name that ends in the window's:
+		// appkatalog-codemodify.net-office-calculator for office-calculator.
+		func(a *App) bool { return endsIn(a.Class, window) || endsIn(a.ID, window) },
 	} {
 		for i := range apps {
 			if same(&apps[i]) {
@@ -276,6 +279,12 @@ func Of(apps []App, window string) *App {
 		}
 	}
 	return nil
+}
+
+// endsIn says whether name ends in window, after a dash or a dot.
+func endsIn(name, window string) bool {
+	name, window = strings.ToLower(name), strings.ToLower(window)
+	return strings.HasSuffix(name, "-"+window) || strings.HasSuffix(name, "."+window)
 }
 
 // Find are the apps that fit what was typed, the best first. used says how often each
