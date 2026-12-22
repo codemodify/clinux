@@ -413,6 +413,25 @@ func (d *desktop) sessionStep() {
 	d.until("File Explorer", 30*time.Second, explorer)
 	time.Sleep(2 * time.Second)
 	d.screen("show-in-folder")
+	// The panel's "New window" is the entry's action: a window of its own, from the same
+	// File Explorer.
+	explorers := func() int {
+		n := 0
+		for _, w := range d.windows() {
+			if strings.Contains(str(w, "App"), "FileExplorer") {
+				n++
+			}
+		}
+		return n
+	}
+	before := explorers()
+	action := d.session("sed -n '/^\\[Desktop Action new-window\\]/,/^\\[/s/^Exec=//p' /usr/share/applications/net.codemodify.FileExplorer.desktop")
+	require(strings.Contains(action, "--new-window"), "File Explorer has no New window action: %q", action)
+	d.session("setsid -f file-explorer --new-window >/dev/null 2>&1")
+	d.until("a new File Explorer window", 30*time.Second, func() bool { return explorers() == before+1 })
+	processes := strings.TrimSpace(d.session("pgrep -xc file-explorer"))
+	require(processes == "1", "a new window started %s File Explorers", processes)
+	d.screen("file-explorer-new-window")
 	d.session("pkill -x file-explorer")
 	d.until("File Explorer closed", 40*time.Second, func() bool { return !explorer() })
 
@@ -651,6 +670,21 @@ func (d *desktop) settingsGrouped() {
 	}
 	found := d.session("system-config find time zone")
 	require(strings.Contains(found, "Time zone"), "searching for the time zone found:\n%s", found)
+	// The accent colour and high contrast reach apps through the portal, at once.
+	portal := func(key string) string {
+		return strings.TrimSpace(d.session("busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop " +
+			"org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance " + key))
+	}
+	d.session("system-config set theme/accent color=#3a944a")
+	d.session("system-config set seeing/seeing contrast=on")
+	time.Sleep(2 * time.Second)
+	accent, contrast := portal("accent-color"), portal("contrast")
+	require(strings.HasPrefix(accent, "v (ddd) 0.227") && contrast == "v u 1", "the portal gives accent %q and contrast %q", accent, contrast)
+	d.session("system-config set theme/accent color=")
+	d.session("system-config set seeing/seeing contrast=off")
+	time.Sleep(2 * time.Second)
+	accent, contrast = portal("accent-color"), portal("contrast")
+	require(strings.HasPrefix(accent, "v (ddd) -1") && contrast == "v u 0", "the portal still gives accent %q and contrast %q", accent, contrast)
 	if d.graphics == "3d" {
 		return // QEMU may take no pictures of it
 	}

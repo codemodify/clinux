@@ -22,7 +22,7 @@ import (
 )
 
 // File Explorer is worked on elsewhere too: this commit was tested on this desktop.
-const fileExplorer = "5bb675b"
+const fileExplorer = "0f79f6d"
 
 // R886 (a window comes forward with the caller's activation token) is on goframework's
 // r886-activate branch until the release after v0.0.7: File Explorer builds against it.
