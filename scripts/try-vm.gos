@@ -16,7 +16,10 @@
 // own to find nothing new, a newer one to update to it.
 //
 // A machine from `new` gets the easy login at once: the disk password is 1, and the
-// account is "user" with the password 1. It is for trying only, never for real use.
+// account is "user" with the password 1.
+//
+// FORWARD=1 forwards this computer's 127.0.0.1:12222, :15900 and :13389 to the machine's
+// SSH, VNC and RDP, for viewers here. It is for trying only, never for real use.
 //
 // `change` lays the new files over /usr as a system extension, which survives restarts
 // of the machine. The system below it stays as it was installed. BLINUX is the blinux
@@ -157,6 +160,11 @@ func window(c *vm.Config) {
 	c.Devices = append(c.Devices, "-name", filepath.Base(env("TRY", "build/try")))
 	if os.Getenv("CARDS") == "2" {
 		c.Devices = append(c.Devices, "-device", "bochs-display,id=video2,xres=1280,yres=800,addr=0x13")
+	}
+	// With FORWARD=1 this computer reaches the machine's SSH, VNC and RDP, on its own
+	// address only: 127.0.0.1:12222, :15900 and :13389.
+	if os.Getenv("FORWARD") == "1" {
+		c.Forward = []string{"tcp:127.0.0.1:12222-:22", "tcp:127.0.0.1:15900-:5900", "tcp:127.0.0.1:13389-:3389"}
 	}
 }
 
