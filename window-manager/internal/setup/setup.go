@@ -3,6 +3,7 @@
 package setup
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -79,7 +80,20 @@ type Wanted struct {
 	Wallpaper *Wallpaper `json:"wallpaper,omitempty"`
 	// Night makes the screens warmer in the evening; nil is never.
 	Night *Night `json:"night,omitempty"`
+	// Remote shows the desktop to others; nil is to nobody.
+	Remote *Remote `json:"remote,omitempty"`
 }
+
+// Remote is the desktop shown over the network.
+type Remote struct {
+	// VNC lets VNC viewers see the main screen and use it, with the password, on
+	// VNCPort. VNC counts only the first 8 letters of a password, and encrypts nothing.
+	VNC      bool   `json:"vnc"`
+	Password string `json:"password,omitempty"`
+}
+
+// VNCPort is the port VNC viewers connect to: display :0's.
+const VNCPort = 5900
 
 // Night is night light: the screens show less blue, as warm as a light of Warmth kelvin,
 // from From to To ("20:00" to "07:00"); with neither, all day.
@@ -156,6 +170,9 @@ func (w Wanted) Check() error {
 		if far := 1 << 20; s.X > far || s.X < -far || s.Y > far || s.Y < -far {
 			return fmt.Errorf("%s: too far away", name)
 		}
+	}
+	if r := w.Remote; r != nil && r.VNC && r.Password == "" {
+		return errors.New("VNC needs a password")
 	}
 	if n := w.Night; n != nil {
 		if n.Warmth < 1000 || n.Warmth > 6500 {

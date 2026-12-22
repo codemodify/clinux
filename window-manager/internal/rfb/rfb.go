@@ -32,6 +32,8 @@ type Input interface {
 	Pointer(x, y int, buttons uint8)
 	// Key is a key pressed or let go, as an X keysym.
 	Key(keysym uint32, down bool)
+	// Gone says that someone left: what they held is to be let go.
+	Gone()
 }
 
 // Server shows its picture to everyone who connects with the password.
@@ -119,9 +121,9 @@ func (s *Server) Resize(width, height int) error {
 
 // PixelFormat is how a client wants its pixels (RFC 6143, 7.4).
 type PixelFormat struct {
-	BitsPerPixel, Depth          uint8
-	BigEndian, TrueColour        bool
-	RedMax, GreenMax, BlueMax    uint16
+	BitsPerPixel, Depth             uint8
+	BigEndian, TrueColour           bool
+	RedMax, GreenMax, BlueMax       uint16
 	RedShift, GreenShift, BlueShift uint8
 }
 
@@ -175,7 +177,6 @@ type client struct {
 
 	deflate *zlib.Writer
 	packed  bytes.Buffer
-	buttons uint8
 }
 
 // challenge is VNC Authentication's question.
@@ -230,8 +231,8 @@ func (s *Server) serve(conn net.Conn) {
 	s.changed.Broadcast()
 	s.mu.Unlock()
 	<-done
-	if c.buttons != 0 && s.Input != nil {
-		s.Input.Pointer(-1, -1, 0) // let go of what it held
+	if s.Input != nil {
+		s.Input.Gone()
 	}
 	log.Printf("vnc: %s left: %v", conn.RemoteAddr(), err)
 }
@@ -377,7 +378,6 @@ func (c *client) read() error {
 			if _, err := io.ReadFull(c.in, head[:5]); err != nil {
 				return err
 			}
-			c.buttons = head[0]
 			if c.s.Input != nil {
 				c.s.Input.Pointer(int(binary.BigEndian.Uint16(head[1:3])), int(binary.BigEndian.Uint16(head[3:5])), head[0])
 			}

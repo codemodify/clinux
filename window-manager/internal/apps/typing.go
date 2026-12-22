@@ -319,6 +319,14 @@ func (t *talk) request(r *wire.Request) {
 	}
 }
 
+// KeyFor is the key that types an X keysym in the keyboard's layout now, 0 if none does.
+func (d *Desk) KeyFor(sym uint32) uint32 {
+	if d.keys == nil || d.keys.layout == 0 {
+		return 0
+	}
+	return d.keys.typing(sym)
+}
+
 // typing is a key that can type sym, 0 if none can. Those in use come first.
 func (k *keyboard) typing(sym uint32) uint32 {
 	codes := append(slices.Clone(k.down), k.told...)

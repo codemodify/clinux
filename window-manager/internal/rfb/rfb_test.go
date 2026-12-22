@@ -23,6 +23,7 @@ func (e *events) Pointer(x, y int, b uint8) {
 	e.seen = append(e.seen, "pointer", string(rune('0'+b)))
 	_ = x + y
 }
+func (e *events) Gone() {}
 func (e *events) Key(k uint32, down bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

@@ -180,6 +180,7 @@ func (d *display) asked(r request) (a answer) {
 		d.applyIdle()
 		d.applyEffects()
 		d.applyWallpaper()
+		defer d.applyRemote() // once the screens are set up
 		d.refused = map[*kms.Screen]map[string]bool{}
 		d.setup()
 	}

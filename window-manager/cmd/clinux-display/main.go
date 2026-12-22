@@ -56,6 +56,7 @@ type display struct {
 	films   int
 	saved   chan func() // a picture of the screen is saved, or not; a screen is shared
 	shares  map[uint32]*sharing
+	vnc     *vnc // VNC viewers see the desktop
 	greeter bool // nobody is logged in: there is the login screen only
 
 	desk      *apps.Desk
@@ -153,6 +154,8 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	} else {
 		defer l.Close()
 	}
+	d.applyRemote()
+	defer d.stopVNC()
 	plugged, err := kms.Watch()
 	if err != nil {
 		log.Printf("screens plugged in later are not noticed: %v", err)
