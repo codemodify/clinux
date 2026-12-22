@@ -330,3 +330,22 @@ func TestChooserOptions(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAccessLook(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	was := lookSettings()
+	if was["contrast"].Value() != uint32(0) || was["reduced-motion"].Value() != uint32(0) {
+		t.Fatal(was)
+	}
+	os.MkdirAll(filepath.Dir(accessFile()), 0o700)
+	if err := os.WriteFile(accessFile(), []byte(`{"contrast": true, "reduceMotion": true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := lookSettings()
+	if got := changedLook(was, now); len(got) != 2 || got[0] != "contrast" || got[1] != "reduced-motion" {
+		t.Fatal(got)
+	}
+	if now["reduced-motion"].Value() != uint32(1) || len(changedLook(now, lookSettings())) != 0 {
+		t.Fatal(now)
+	}
+}

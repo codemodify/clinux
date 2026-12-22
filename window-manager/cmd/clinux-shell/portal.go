@@ -196,10 +196,39 @@ func iniValue(text, key string) string {
 }
 
 func lookSettings() map[string]dbus.Variant {
+	a := readAccess(accessFile())
 	return map[string]dbus.Variant{
-		"color-scheme": dbus.MakeVariant(colorScheme(gtkSettings())),
-		"contrast":     dbus.MakeVariant(uint32(0)),
+		"color-scheme":   dbus.MakeVariant(colorScheme(gtkSettings())),
+		"contrast":       dbus.MakeVariant(flag(a.Contrast)),
+		"reduced-motion": dbus.MakeVariant(flag(a.ReduceMotion)),
 	}
+}
+
+// access is what Settings keeps for those who see less well: high contrast, less motion.
+type access struct {
+	Contrast     bool `json:"contrast"`
+	ReduceMotion bool `json:"reduceMotion"`
+}
+
+func accessFile() string {
+	return filepath.Join(filepath.Dir(prefsFile()), "accessibility.json")
+}
+
+// readAccess is the file as it is; none is all off.
+func readAccess(file string) access {
+	var a access
+	if text, err := os.ReadFile(file); err == nil {
+		json.Unmarshal(text, &a)
+	}
+	return a
+}
+
+// flag is a setting the portal gives as 0 (off) or 1 (on).
+func flag(on bool) uint32 {
+	if on {
+		return 1
+	}
+	return 0
 }
 
 // wanted is whether a namespace is among those asked for: all, the same, or under one
@@ -239,16 +268,29 @@ func (p *portal) settings() dbus.Interface {
 		Signals: []dbus.SignalInfo{{Name: "SettingChanged", Args: []dbus.ArgInfo{{Name: "namespace", Type: "s"}, {Name: "key", Type: "s"}, {Name: "value", Type: "v"}}}}}
 }
 
-// watchLook tells apps when the desktop turns dark or light. A look at two small files
-// every second costs nothing worth counting, and needs nothing to be there first.
+// watchLook tells apps when the desktop turns dark or light, or high contrast or less
+// motion is chosen. A look at three small files every second costs nothing worth
+// counting, and needs nothing to be there first.
 func (p *portal) watchLook() {
-	was := colorScheme(gtkSettings())
+	was := lookSettings()
 	for range time.Tick(time.Second) {
-		if now := colorScheme(gtkSettings()); now != was {
-			was = now
-			p.bus.Emit(portalPath, portalAPI+"Settings.SettingChanged", appearance, "color-scheme", dbus.MakeVariant(now))
+		now := lookSettings()
+		for _, key := range changedLook(was, now) {
+			p.bus.Emit(portalPath, portalAPI+"Settings.SettingChanged", appearance, key, now[key])
+		}
+		was = now
+	}
+}
+
+// changedLook is the keys whose values differ, in a steady order.
+func changedLook(was, now map[string]dbus.Variant) []string {
+	var keys []string
+	for _, key := range []string{"color-scheme", "contrast", "reduced-motion"} {
+		if was[key].Value() != now[key].Value() {
+			keys = append(keys, key)
 		}
 	}
+	return keys
 }
 
 // Screenshot: a picture of the screen with the pointer, or of a part the person draws, into
