@@ -88,9 +88,14 @@ type Wanted struct {
 type Remote struct {
 	// VNC lets VNC viewers see the main screen and use it, with the password, on
 	// VNCPort. VNC counts only the first 8 letters of a password, and encrypts nothing.
-	VNC      bool   `json:"vnc"`
+	VNC bool `json:"vnc"`
+	// RDP lets Remote Desktop clients in on RDPPort, by TLS, with the same password.
+	RDP      bool   `json:"rdp,omitempty"`
 	Password string `json:"password,omitempty"`
 }
+
+// RDPPort is the port of Remote Desktop.
+const RDPPort = 3389
 
 // VNCPort is the port VNC viewers connect to: display :0's.
 const VNCPort = 5900
@@ -171,8 +176,8 @@ func (w Wanted) Check() error {
 			return fmt.Errorf("%s: too far away", name)
 		}
 	}
-	if r := w.Remote; r != nil && r.VNC && r.Password == "" {
-		return errors.New("VNC needs a password")
+	if r := w.Remote; r != nil && (r.VNC || r.RDP) && r.Password == "" {
+		return errors.New("showing the desktop needs a password")
 	}
 	if n := w.Night; n != nil {
 		if n.Warmth < 1000 || n.Warmth > 6500 {

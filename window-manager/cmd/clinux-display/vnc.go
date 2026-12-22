@@ -27,8 +27,8 @@ type vnc struct {
 	start    time.Time
 }
 
-// applyRemote starts or stops VNC as the settings say, and films the main screen.
-func (d *display) applyRemote() {
+// applyVNC starts or stops VNC as the settings say, and films the main screen.
+func (d *display) applyVNC() {
 	r := d.settings.Remote
 	if r == nil || !r.VNC {
 		d.stopVNC()
