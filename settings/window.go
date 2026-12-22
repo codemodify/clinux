@@ -782,3 +782,24 @@ func (w *window) undo(id int, replace bool) {
 		}
 	})
 }
+
+// pageIcons is each page's icon, by the toolkit's stem names, as KDE's
+// System Settings puts one before each page. A stem the toolkit cannot draw
+// yet gives none (asked of goframework as R958, 2026-12-22).
+var pageIcons = map[string]string{
+	"keyboard": "keyboard", "mouse": "mouse", "touchpad": "touchpad", "monitors": "display",
+	"network": "wifi", "bluetooth": "bluetooth", "sound": "volume", "disks": "drive",
+	"devices": "usb", "printers": "print", "power": "battery",
+	"theme": "palette", "cursor": "pointer", "fonts": "font", "wallpaper": "image",
+	"animations": "motion", "notifications": "bell", "lock": "lock",
+	"apps": "key", "defaults": "star", "login": "play",
+	"seeing": "eye", "language": "language", "time": "clock", "users": "users",
+	"firewall": "shield", "encryption": "safe", "sharing": "share",
+	"updates": "update", "services": "settings", "about": "info",
+}
+
+// iconOf is a page's icon, or none.
+func iconOf(page string) style.ToolIcon {
+	icon, _ := style.IconByStem(pageIcons[page])
+	return icon
+}

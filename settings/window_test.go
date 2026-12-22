@@ -443,3 +443,14 @@ func TestSearch(t *testing.T) {
 	s.app.Post(func() { s.w.search("zebra") })
 	s.see("No setting is called that.")
 }
+
+// Every page system-config lays out has an icon named.
+func TestPageIcons(t *testing.T) {
+	for _, g := range Layout {
+		for _, p := range g.Pages {
+			if pageIcons[p.ID] == "" {
+				t.Errorf("page %q has no icon", p.ID)
+			}
+		}
+	}
+}
