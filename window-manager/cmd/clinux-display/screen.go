@@ -46,6 +46,37 @@ type screen struct {
 	turn     int
 	missed   [2][]paint2d.Rect
 	frames   int
+
+	// Night light: the gains of red, green and blue, made by the card's gamma table when
+	// it has one, else by tint as pictures are copied.
+	warmth [3]float64
+	tint   *[3][256]byte
+	warned bool
+}
+
+// warm makes the screen's colours as warm as the gains say, from its next picture.
+func (s *screen) warm(r, g, b float64) {
+	want := [3]float64{r, g, b}
+	if s.warmth == [3]float64{} {
+		s.warmth = [3]float64{1, 1, 1}
+	}
+	if want == s.warmth {
+		return
+	}
+	s.warmth, s.tint = want, nil
+	if !s.Gains(r, g, b) && want != [3]float64{1, 1, 1} {
+		t := new([3][256]byte)
+		for c, gain := range want {
+			for v := range 256 {
+				t[c][v] = byte(float64(v)*gain + .5)
+			}
+		}
+		s.tint = t
+	}
+	s.damageAll()
+	for i := range s.missed {
+		s.missed[i] = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
+	}
 }
 
 func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
@@ -102,6 +133,10 @@ func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence i
 		}
 		s.pictures[b.ID] = p
 	}
+	if s.tint != nil && !s.warned {
+		s.warned = true
+		log.Printf("%s: the card has no gamma table: night light shows only where pictures are copied", s.Name)
+	}
 	lit := s.Lit()
 	if err := s.Show(p, fence); err != nil {
 		if !lit && !errors.Is(err, syscall.EACCES) {
@@ -140,6 +175,12 @@ func (s *screen) PresentImage(img *paint2d.Image, damage []paint2d.Rect) error {
 		x1, y1 := min(s.w, int(r.Max.X+.999)), min(s.h, int(r.Max.Y+.999))
 		for y := y0; y < y1; y++ {
 			from, to := img.Pix[y*stride+x0*4:y*stride+x1*4], p.Pix[y*p.Stride+x0*4:]
+			if t := s.tint; t != nil {
+				for i := 0; i+3 < len(from); i += 4 {
+					to[i], to[i+1], to[i+2], to[i+3] = t[2][from[i+2]], t[1][from[i+1]], t[0][from[i]], 255
+				}
+				continue
+			}
 			for i := 0; i+3 < len(from); i += 4 { // the card's order is blue, green, red
 				to[i], to[i+1], to[i+2], to[i+3] = from[i+2], from[i+1], from[i], 255
 			}

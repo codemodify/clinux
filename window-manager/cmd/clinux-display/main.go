@@ -212,6 +212,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		}
 	}
 	rest := time.NewTimer(time.Hour)
+	minute := time.NewTicker(time.Minute) // night light comes and goes by the clock
 	for !d.quit {
 		if d.active && d.stale && !d.dark {
 			d.setup()
@@ -268,6 +269,8 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		case <-d.logic.timer.C:
 			d.logic.late(d.desk)
 		case <-rest.C:
+		case <-minute.C:
+			d.applyNight()
 		case a := <-d.seat.Asks:
 			d.wanted(a)
 		case answer := <-d.helpers.sockets:

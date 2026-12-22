@@ -41,6 +41,9 @@ type Screen struct {
 	connectorProps         map[string]uint32
 	crtcProps, planeProps  map[string]uint32
 	modeBlob               uint32
+	gammaSize              uint64 // entries in the card's gamma table, 0 if it has none
+	gammaBlob              uint32 // the table shown, or waiting to be
+	gammaDue               bool   // the next picture brings the table with it
 	lit                    bool
 	number                 uint64 // flips carry it
 	told                   []byte // what the monitor says about itself
@@ -154,8 +157,12 @@ func (c *Card) Screens(now []*Screen) ([]*Screen, error) {
 		used[s.crtc], used[s.plane] = true, true
 		c.last++
 		s.number = c.last
-		if s.crtcProps, _, err = c.properties(s.crtc, objectCRTC); err != nil {
+		var values map[string]uint64
+		if s.crtcProps, values, err = c.properties(s.crtc, objectCRTC); err != nil {
 			return nil, err
+		}
+		if _, ok := s.crtcProps["GAMMA_LUT"]; ok {
+			s.gammaSize = values["GAMMA_LUT_SIZE"]
 		}
 		screens = append(screens, s)
 	}
@@ -506,6 +513,12 @@ func (s *Screen) Show(p *Picture, fence int) error {
 		c.object(s.crtc)
 		c.set(s.crtcProps, "MODE_ID", uint64(s.modeBlob))
 		c.set(s.crtcProps, "ACTIVE", 1)
+		if s.gammaBlob != 0 {
+			c.set(s.crtcProps, "GAMMA_LUT", uint64(s.gammaBlob))
+		}
+	} else if s.gammaDue {
+		c.object(s.crtc)
+		c.set(s.crtcProps, "GAMMA_LUT", uint64(s.gammaBlob))
 	}
 	c.object(s.plane)
 	c.set(s.planeProps, "FB_ID", uint64(p.fb))
@@ -525,8 +538,42 @@ func (s *Screen) Show(p *Picture, fence int) error {
 	if err != nil {
 		return fmt.Errorf("show a picture on %s: %w", s.Name, err)
 	}
-	s.lit = true
+	s.lit, s.gammaDue = true, false
 	return nil
+}
+
+// colourLUT is an entry of the card's gamma table, struct drm_color_lut.
+type colourLUT struct{ red, green, blue, _ uint16 }
+
+// Gains makes the screen's red, green and blue as bright as the gains say, from 0 to 1,
+// with its next picture: night light. It says false when the card has no gamma table to
+// do it with, and the painter must.
+func (s *Screen) Gains(r, g, b float64) bool {
+	if s.gammaSize < 2 || s.gammaSize > 1<<16 {
+		return false
+	}
+	old := s.gammaBlob
+	s.gammaBlob = 0
+	if r < 1 || g < 1 || b < 1 {
+		table := make([]colourLUT, s.gammaSize)
+		for i := range table {
+			v := float64(i) / float64(s.gammaSize-1) * 0xffff
+			table[i] = colourLUT{red: uint16(v * r), green: uint16(v * g), blue: uint16(v * b)}
+		}
+		blob := createBlob{data: address(table), length: uint32(len(table) * int(unsafe.Sizeof(table[0])))}
+		err := ioctl(s.card.fd, read|write, 0xbd, &blob)
+		runtime.KeepAlive(table)
+		if err != nil {
+			s.gammaBlob = old
+			return false
+		}
+		s.gammaBlob = blob.id
+	}
+	if old != 0 {
+		ioctl(s.card.fd, read|write, 0xbe, &old)
+	}
+	s.gammaDue = true
+	return true
 }
 
 // Forget makes the next Show set the screen up anew, after another program used it.

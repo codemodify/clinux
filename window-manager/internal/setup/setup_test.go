@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 )
 
 func monitor(name, model string, wide, high, mmX, mmY int) Monitor {
@@ -143,5 +144,36 @@ func TestWallpaper(t *testing.T) {
 	}
 	if err := (Wanted{Wallpaper: &Wallpaper{File: "/usr/share/backgrounds/clinux/default.png"}}).Check(); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestNight(t *testing.T) {
+	at := func(clock string) time.Time { x, _ := time.Parse("15:04", clock); return x }
+	n := Night{Warmth: 3400, From: "20:00", To: "07:00"}
+	for clock, on := range map[string]bool{"19:59": false, "20:00": true, "23:30": true, "03:00": true, "07:00": false, "12:00": false} {
+		if n.On(at(clock)) != on {
+			t.Error(clock, !on)
+		}
+	}
+	if day := (Night{Warmth: 3400, From: "08:00", To: "18:00"}); !day.On(at("12:00")) || day.On(at("19:00")) {
+		t.Error("in the day")
+	}
+	if !(Night{Warmth: 3400}).On(at("12:00")) {
+		t.Error("all day")
+	}
+	if r, g, b := Gains(6500); r != 1 || g != 1 || b != 1 {
+		t.Error(r, g, b)
+	}
+	r, g, b := Gains(3400)
+	if r != 1 || !(g > .7 && g < .9) || !(b > .5 && b < .75) || b >= g {
+		t.Error(r, g, b)
+	}
+	if _, g2, b2 := Gains(2700); g2 >= g || b2 >= b {
+		t.Error("warmer is not less blue", g2, b2)
+	}
+	for _, bad := range []Night{{Warmth: 500}, {Warmth: 3400, From: "20:00"}, {Warmth: 3400, From: "25:00", To: "07:00"}} {
+		if (Wanted{Night: &bad}).Check() == nil {
+			t.Error("taken:", bad)
+		}
 	}
 }

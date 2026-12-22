@@ -131,6 +131,7 @@ func (d *display) allScreens(before []*kms.Screen) ([]*kms.Screen, error) {
 
 // setup looks which screens are connected, and sets them up as their owner wants.
 func (d *display) setup() {
+	defer d.applyNight() // screens new or set up anew are as warm as the rest
 	if !d.active || d.dark {
 		d.stale = true // once the screens are ours again
 		return

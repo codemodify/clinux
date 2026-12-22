@@ -219,6 +219,18 @@ func (d *display) applyInput() {
 	d.light()
 }
 
+// applyNight makes the screens warmer while night light is on, and as they were when it
+// is not: when it is set, as screens come, and every minute.
+func (d *display) applyNight() {
+	r, g, b := 1.0, 1.0, 1.0
+	if n := d.settings.Night; n != nil && n.On(time.Now()) {
+		r, g, b = setup.Gains(n.Warmth)
+	}
+	for _, s := range d.screens {
+		s.warm(r, g, b)
+	}
+}
+
 // light lights Caps Lock and the like on keyboards.
 func (d *display) light() {
 	if now := d.desk.Lights(); now != d.lights {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/language"
 )
@@ -76,6 +77,56 @@ type Wanted struct {
 	Effects *Effects          `json:"effects,omitempty"`
 	// Wallpaper is what is behind the windows; nil is the desktop's own picture.
 	Wallpaper *Wallpaper `json:"wallpaper,omitempty"`
+	// Night makes the screens warmer in the evening; nil is never.
+	Night *Night `json:"night,omitempty"`
+}
+
+// Night is night light: the screens show less blue, as warm as a light of Warmth kelvin,
+// from From to To ("20:00" to "07:00"); with neither, all day.
+type Night struct {
+	Warmth int    `json:"warmth"`
+	From   string `json:"from,omitempty"`
+	To     string `json:"to,omitempty"`
+}
+
+// minutes is a time of day "15:04" as minutes after midnight.
+func minutes(clock string) (int, bool) {
+	t, err := time.Parse("15:04", clock)
+	return t.Hour()*60 + t.Minute(), err == nil
+}
+
+// On says whether night light is on at the time.
+func (n Night) On(now time.Time) bool {
+	from, ok1 := minutes(n.From)
+	to, ok2 := minutes(n.To)
+	if !ok1 || !ok2 || from == to {
+		return true
+	}
+	m := now.Hour()*60 + now.Minute()
+	if from < to {
+		return m >= from && m < to
+	}
+	return m >= from || m < to // over midnight
+}
+
+// Gains are how bright red, green and blue are, from 0 to 1, for a light of k kelvin
+// against daylight (6500 K): Tanner Helland's fit of the black body's colours.
+func Gains(k int) (r, g, b float64) {
+	if k >= 6500 || k <= 0 {
+		return 1, 1, 1
+	}
+	fit := func(t float64) (g, b float64) {
+		g = (99.4708025861*math.Log(t) - 161.1195681661) / 255
+		if t > 19 {
+			b = (138.5177312231*math.Log(t-10) - 305.0447927307) / 255
+		}
+		return g, b
+	}
+	g, b = fit(float64(max(k, 1000)) / 100)
+	// Daylight by the same fit is not quite white: as it, all three are 1.
+	g65, b65 := fit(65)
+	clamp := func(v float64) float64 { return min(max(v, 0), 1) }
+	return 1, clamp(g / g65), clamp(b / b65)
 }
 
 // Wallpaper is a picture, or a plain colour when Color is set: "#203040".
@@ -104,6 +155,16 @@ func (w Wanted) Check() error {
 		}
 		if far := 1 << 20; s.X > far || s.X < -far || s.Y > far || s.Y < -far {
 			return fmt.Errorf("%s: too far away", name)
+		}
+	}
+	if n := w.Night; n != nil {
+		if n.Warmth < 1000 || n.Warmth > 6500 {
+			return fmt.Errorf("night light of %d kelvin", n.Warmth)
+		}
+		_, from := minutes(n.From)
+		_, to := minutes(n.To)
+		if (n.From != "" || n.To != "") && !(from && to) {
+			return fmt.Errorf("night light from %q to %q", n.From, n.To)
 		}
 	}
 	if p := w.Wallpaper; p != nil {
