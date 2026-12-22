@@ -239,6 +239,68 @@ func Default(t string) (Opener, bool) {
 	return Opener{}, false
 }
 
+// Named is an app that opens a type, with the name it shows.
+type Named struct {
+	ID, Name string
+}
+
+// Openers are the apps installed that say they open the type t, or that the lists add
+// for it, each once and by name.
+func Openers(t string) []Named {
+	var out []Named
+	seen := map[string]bool{}
+	add := func(id, path string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		if fields, ok := fieldsOf(path); ok && fields["Hidden"] != "true" && fields["NoDisplay"] != "true" {
+			name := local(fields, "Name")
+			if name == "" {
+				name = id
+			}
+			out = append(out, Named{ID: id, Name: name})
+		}
+	}
+	for _, list := range mimeappsLists() {
+		g := groups(list)
+		for _, id := range append(ids(g["Default Applications"][t]), ids(g["Added Associations"][t])...) {
+			if path := entryPath(id); path != "" {
+				add(id, path)
+			}
+		}
+	}
+	for _, dir := range dataDirs() {
+		root := filepath.Join(dir, "applications")
+		filepath.WalkDir(root, func(path string, e os.DirEntry, err error) error {
+			if err != nil || e.IsDir() || !strings.HasSuffix(path, ".desktop") {
+				return nil
+			}
+			name, _ := filepath.Rel(root, path)
+			id := strings.TrimSuffix(strings.ReplaceAll(name, "/", "-"), ".desktop")
+			if fields, ok := fieldsOf(path); ok && !seen[id] && slices.Contains(ids(fields["MimeType"]), t) {
+				add(id, path)
+			}
+			return nil
+		})
+	}
+	slices.SortFunc(out, func(a, b Named) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out
+}
+
+// Chosen is the app the person chose for the type t, in their own mimeapps.list, if it
+// is installed: a choice of theirs comes before the desktop's roles.
+func Chosen(t string) (Opener, bool) {
+	for _, list := range mimeappsLists()[:2] {
+		for _, id := range ids(groups(list)["Default Applications"][t]) {
+			if path := entryPath(id); path != "" {
+				return Opener{ID: id, Path: path}, true
+			}
+		}
+	}
+	return Opener{}, false
+}
+
 func ids(list string) []string {
 	var out []string
 	for _, id := range strings.Split(list, ";") {

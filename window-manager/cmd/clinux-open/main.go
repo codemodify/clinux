@@ -6,6 +6,7 @@
 //	xdg-open FILE|URL
 //	xdg-mime query filetype FILE
 //	xdg-mime query default TYPE
+//	xdg-mime query apps TYPE (each app that opens it: ID.desktop, a tab, its name)
 //	xdg-mime default APP.desktop TYPE...
 package main
 
@@ -72,10 +73,10 @@ func open(args []string) int {
 		target = u.Path
 	case scheme.MatchString(what) && !exists(what):
 		kind := strings.ToLower(what[:strings.Index(what, ":")])
-		if (kind == "http" || kind == "https") && os.Getenv("CLINUX_BROWSER") != "" {
+		t = "x-scheme-handler/" + kind
+		if _, chosen := entries.Chosen(t); !chosen && (kind == "http" || kind == "https") && os.Getenv("CLINUX_BROWSER") != "" {
 			return start([]string{talk.Browser, what})
 		}
-		t = "x-scheme-handler/" + kind
 	}
 	if t == "" {
 		abs, err := filepath.Abs(target)
@@ -84,7 +85,7 @@ func open(args []string) int {
 		}
 		target = abs
 		t = entries.Type(target)
-		if t == entries.Folder && os.Getenv("CLINUX_FILE_EXPLORER") != "" {
+		if _, chosen := entries.Chosen(t); !chosen && t == entries.Folder && os.Getenv("CLINUX_FILE_EXPLORER") != "" {
 			return start([]string{talk.FileExplorer, target})
 		}
 	}
@@ -127,12 +128,16 @@ func mime(args []string) int {
 		if o, ok := entries.Default(args[2]); ok {
 			fmt.Println(o.ID + ".desktop")
 		}
+	case len(args) == 3 && args[0] == "query" && args[1] == "apps": // clinux's own: for Settings
+		for _, a := range entries.Openers(args[2]) {
+			fmt.Printf("%s.desktop\t%s\n", a.ID, a.Name)
+		}
 	case len(args) >= 3 && args[0] == "default":
 		if err := entries.SetDefault(strings.TrimSuffix(args[1], ".desktop"), args[2:]...); err != nil {
 			return fail(failedTo, "%v", err)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "usage: xdg-mime query filetype FILE | query default TYPE | default APP.desktop TYPE...")
+		fmt.Fprintln(os.Stderr, "usage: xdg-mime query filetype FILE | query default TYPE | query apps TYPE | default APP.desktop TYPE...")
 		return syntax
 	}
 	return 0

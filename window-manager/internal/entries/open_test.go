@@ -106,3 +106,26 @@ func TestSetDefault(t *testing.T) {
 		t.Fatalf("%q", b)
 	}
 }
+
+func TestOpenersAndChosen(t *testing.T) {
+	_, system, _ := openWorld(t)
+	apps := filepath.Join(system, "applications")
+	write(t, apps+"/viewer.desktop", "[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer\nMimeType=image/png;\n")
+	write(t, apps+"/painter.desktop", "[Desktop Entry]\nType=Application\nName=Art\nExec=painter\nMimeType=image/png;\n")
+	write(t, apps+"/quiet.desktop", "[Desktop Entry]\nType=Application\nName=Quiet\nExec=quiet\nNoDisplay=true\nMimeType=image/png;\n")
+	write(t, apps+"/files.desktop", "[Desktop Entry]\nType=Application\nName=Files\nExec=files\n")
+	write(t, apps+"/mimeapps.list", "[Added Associations]\nimage/png=files.desktop;\n[Default Applications]\nimage/png=viewer.desktop\n")
+	got := Openers("image/png")
+	if len(got) != 3 || got[0] != (Named{"painter", "Art"}) || got[1].ID != "files" || got[2].ID != "viewer" {
+		t.Fatal(got)
+	}
+	if _, ok := Chosen("image/png"); ok {
+		t.Fatal("the system's default is not the person's choice")
+	}
+	if err := SetDefault("painter", "image/png"); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := Chosen("image/png"); !ok || o.ID != "painter" {
+		t.Fatal(o, ok)
+	}
+}
