@@ -14,7 +14,9 @@ import (
 	"github.com/codemodify/alinux/system-config/settings"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/layout"
+	"goframework.io/desktop-ui/style"
 	"goframework.io/desktop-ui/widget"
+	"goframework.io/graphics-paint2d"
 )
 
 // window is the areas at the left and the chosen one's page at the right.
@@ -45,6 +47,7 @@ type window struct {
 type row struct {
 	title string
 	area  int
+	under bool // a page under its group's heading, drawn offset to the right
 }
 
 // sidebar lists the pages under their groups' headings. A group of one page of the
@@ -53,14 +56,14 @@ func sidebar(areas []settings.Area) []row {
 	var rows []row
 	for i, a := range areas {
 		if a.Group == "" || i > 0 && areas[i-1].Group == a.Group {
-			rows = append(rows, row{a.Title, i})
+			rows = append(rows, row{a.Title, i, a.Group != "" && len(rows) > 0 && rows[len(rows)-1].under})
 			continue
 		}
 		alone := (i+1 == len(areas) || areas[i+1].Group != a.Group) && a.Title == a.GroupTitle
 		if !alone {
-			rows = append(rows, row{a.GroupTitle, -1})
+			rows = append(rows, row{a.GroupTitle, -1, false})
 		}
-		rows = append(rows, row{a.Title, i})
+		rows = append(rows, row{a.Title, i, !alone})
 	}
 	return rows
 }
@@ -77,6 +80,20 @@ func newWindow(post func(func())) *window {
 	})
 	w.list.Header = func(i int) bool { return i < len(w.rows) && w.rows[i].area < 0 }
 	w.list.Sidebar, w.list.Frameless = true, true
+	// A page under a heading starts one step in, as in a tree. To go when
+	// ListView indents rows itself (asked of goframework, 2026-12-22).
+	w.list.RowPaint = func(ctx *paint2d.Context, b paint2d.Rect, i int, st style.ControlState) bool {
+		if i >= len(w.rows) || !w.rows[i].under {
+			return false
+		}
+		lk := w.list.Look()
+		step := lk.Metrics().TreeIndent
+		if step <= 0 {
+			step = 16
+		}
+		lk.DrawListRow(ctx, paint2d.XYWH(b.Min.X+step, b.Min.Y, b.Dx()-step, b.Dy()), st, w.rows[i].title)
+		return true
+	}
 	w.list.SetAccessibleName("Areas")
 	w.find = widgets.NewTextField("", "Search settings", nil)
 	w.find.OnInput = w.search

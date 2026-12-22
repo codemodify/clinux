@@ -420,11 +420,13 @@ func TestSidebar(t *testing.T) {
 	for _, r := range sidebar(areas) {
 		if r.area < 0 {
 			got = append(got, "# "+r.title)
+		} else if r.under {
+			got = append(got, "  "+r.title)
 		} else {
 			got = append(got, r.title)
 		}
 	}
-	want := []string{"# Hardware", "Keyboard", "Mouse", "Date and time", "# Updates", "System", "Extra"}
+	want := []string{"# Hardware", "  Keyboard", "  Mouse", "Date and time", "# Updates", "  System", "Extra"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("sidebar %q, want %q", got, want)
 	}
