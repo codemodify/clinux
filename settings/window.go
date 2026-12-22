@@ -123,7 +123,7 @@ func newWindow(post func(func())) *window {
 	right.AddFlex(w.scroll, 1)
 	left := widgets.NewColumn(w.find).WithGap(10).WithPadding(8, 14, 8, 8).WithAlign(layout.AlignStretch)
 	left.AddFlex(w.list, 1)
-	w.root = widgets.NewRow(widgets.NewWidthBoxShare(240, 0.35, left)).WithAlign(layout.AlignStretch)
+	w.root = widgets.NewRow(widgets.NewWidthBoxShare(300, 0.35, left)).WithAlign(layout.AlignStretch)
 	w.root.AddFlex(right, 1)
 	return w
 }
@@ -831,9 +831,9 @@ var pageIcons = map[string]style.ToolIcon{
 	"printers": style.IconPrint, "power": style.IconBattery,
 	"theme": style.IconPalette, "cursor": style.IconPointer, "fonts": style.IconFont,
 	"wallpaper": style.IconImage, "animations": style.IconMotion, "notifications": style.IconBell,
-	"lock": style.IconLock, "apps": style.IconKey, "defaults": style.IconStar, "login": style.IconPlay,
-	"seeing": style.IconEye, "language": style.IconLanguage, "time": style.IconClock,
-	"users": style.IconUsers, "firewall": style.IconShield, "encryption": style.IconSafe,
+	"lock": style.IconLock, "permissions": style.IconKey, "install": style.IconDownload, "defaults": style.IconStar,
+	"login": style.IconPlay, "accessibility": style.IconAccessibility, "language": style.IconLanguage, "time": style.IconClock,
+	"users": style.IconUser, "groups": style.IconUsers, "firewall": style.IconShield, "encryption": style.IconSafe,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }

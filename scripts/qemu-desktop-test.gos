@@ -665,7 +665,7 @@ func (d *desktop) installing(log string) {
 // that a wallpaper chosen there is shown at once.
 func (d *desktop) settingsGrouped() {
 	list := d.session("system-config show")
-	for _, want := range []string{"Hardware\n", "Desktop\n", "  wallpaper ", "  monitors ", "This Machine\n"} {
+	for _, want := range []string{"This Machine\n", "  about ", "Desktop\n", "  wallpaper ", "  monitors ", "  accessibility ", "System\n", "  groups "} {
 		require(strings.Contains(list, want), "system-config show has no %q:\n%s", want, list)
 	}
 	found := d.session("system-config find time zone")
@@ -676,12 +676,12 @@ func (d *desktop) settingsGrouped() {
 			"org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance " + key))
 	}
 	d.session("system-config set theme/accent color=#3a944a")
-	d.session("system-config set seeing/seeing contrast=on")
+	d.session("system-config set accessibility/seeing contrast=on")
 	time.Sleep(2 * time.Second)
 	accent, contrast := portal("accent-color"), portal("contrast")
 	require(strings.HasPrefix(accent, "v (ddd) 0.227") && contrast == "v u 1", "the portal gives accent %q and contrast %q", accent, contrast)
 	d.session("system-config set theme/accent color=")
-	d.session("system-config set seeing/seeing contrast=off")
+	d.session("system-config set accessibility/seeing contrast=off")
 	time.Sleep(2 * time.Second)
 	accent, contrast = portal("accent-color"), portal("contrast")
 	require(strings.HasPrefix(accent, "v (ddd) -1") && contrast == "v u 0", "the portal still gives accent %q and contrast %q", accent, contrast)
