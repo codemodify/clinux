@@ -279,7 +279,8 @@ func (p *panel) windows() {
 		}
 		name := s.title(w)
 		app := s.appOf(w.App)
-		if name == "" && app != nil {
+		// A title that only repeats the app's id, as "office-calculator", says less than its name.
+		if (name == "" || name == w.App) && app != nil {
 			name = app.Name
 		}
 		if name == "" {

@@ -215,9 +215,9 @@ func (s *shell) clearNotices() {
 	}
 }
 
-// tell is a notice of our own.
-func (s *shell) tell(title, body, icon string, choices []choice, to func(string)) {
-	s.notify(&notice{app: "clinux", title: title, body: body, icon: icon, choices: choices, to: to, at: time.Now(), stays: 7 * time.Second}, 0)
+// tell is a notice of our own, from what app names: Screenshots.
+func (s *shell) tell(app, title, body, icon string, choices []choice, to func(string)) {
+	s.notify(&notice{app: app, title: title, body: body, icon: icon, choices: choices, to: to, at: time.Now(), stays: 7 * time.Second}, 0)
 }
 
 func (s *shell) connectBus() {

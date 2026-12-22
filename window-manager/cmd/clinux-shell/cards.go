@@ -100,7 +100,7 @@ var shortcuts = []struct {
 	title string
 	keys  [][2]string
 }{
-	{"Apps", [][2]string{{"Super", "Find and start an app"}, {"Super+Return", "Terminal"}, {"Super+E", "Files"}, {"Super+F", "Firefox"}, {"Super+,", "Settings"}}},
+	{"Apps", [][2]string{{"Super", "Find and start an app"}, {"Super+Return", "Terminal"}, {"Super+E", "Files"}, {"Super+F", "Web browser"}, {"Super+,", "Settings"}}},
 	{"Windows", [][2]string{{"Alt+Tab", "The window used before"}, {"Super+Q", "Close"}, {"Super+Left, Right", "Half of the screen"},
 		{"Super+Up, Down", "As large as it gets, and back"}, {"Super+F11", "Without anything else"}, {"Super+drag", "Move; with the right button: size"}}},
 	{"Arranging", [][2]string{{"Super+T", "Stacked, tiled, strip or stages"}, {"Super+W", "All windows side by side"}, {"Super+Shift+W", "One behind the other"},
@@ -251,10 +251,10 @@ func (s *shell) shoot(p talk.Picture, done func(talk.Saved)) {
 func (s *shell) picture(p talk.Picture) {
 	s.shoot(p, func(r talk.Saved) {
 		if r.Error != "" {
-			s.tell("No picture was taken", r.Error, "", nil, nil)
+			s.tell("Screenshots", "No picture was taken", r.Error, "", nil, nil)
 			return
 		}
-		s.tell("Picture taken", strings.Replace(r.Path, os.Getenv("HOME"), "~", 1), r.Path,
+		s.tell("Screenshots", "Picture taken", strings.Replace(r.Path, os.Getenv("HOME"), "~", 1), r.Path,
 			[]choice{{"default", ""}, {"open", "Open"}, {"folder", "Show in its folder"}}, func(id string) {
 				if id == "folder" {
 					s.run("xdg-open", filepath.Dir(r.Path))

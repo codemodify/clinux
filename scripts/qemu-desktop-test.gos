@@ -863,6 +863,8 @@ func (d *desktop) appKatalog() {
 		fmt.Println(string(d.run("journalctl -b --no-pager -n 80 _SYSTEMD_USER_UNIT=system-first-login.service", 90*time.Second).Stdout))
 		require(false, "App Katalog was not set up at the first login")
 	}
+	// Go's downloads go with the data of programs, not into a folder of the person's own.
+	require(!d.succeeds("test -e "+home+"/go"), "a go folder appeared in the person's home: %s", d.run("ls -la "+home+"/go", 30*time.Second).Stdout)
 	ak := func(commands string, timeout time.Duration) string {
 		// One run, which ends App Katalog's daemon itself, as the first-login script does.
 		stop := `for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = appkatalogd ] && kill ${p#/proc/}; done`
