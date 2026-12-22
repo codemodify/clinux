@@ -216,6 +216,30 @@ func TestServer(t *testing.T) {
 	}
 }
 
+// Nothing is shown before the first picture of the size: a viewer saw black once.
+func TestFirstPicture(t *testing.T) {
+	s := New("test", func() string { return "pw" }, &events{})
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	go s.Serve(l)
+	defer s.Close()
+	s.Resize(64, 64)
+	v, err := dial(t, l.Addr().String(), "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.encodings(encRaw)
+	v.ask(false)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		s.Put(picture(64, 64, 5), 256)
+	}()
+	var z io.ReadCloser
+	var packed bytes.Buffer
+	if u := v.update(&z, &packed); len(u) != 1 || u[0].pix[0] != 5 {
+		t.Fatalf("%+v", u)
+	}
+}
+
 // The password check is VNC's: a known answer, from the RFB specification's test values.
 func TestAnswer(t *testing.T) {
 	question := []byte("0123456789abcdef")

@@ -42,14 +42,15 @@ type Server struct {
 	Password func() string // "" lets nobody in
 	Input    Input
 
-	mu      sync.Mutex
-	changed *sync.Cond
-	pix     []byte // red, green, blue and one byte more for each pixel, row after row
-	width   int
-	height  int
-	serial  uint64 // counts the pictures
-	clients map[*client]bool
-	closed  bool
+	mu       sync.Mutex
+	changed  *sync.Cond
+	pix      []byte // red, green, blue and one byte more for each pixel, row after row
+	width    int
+	height   int
+	serial   uint64 // counts the pictures
+	pictured bool   // a picture of this size came
+	clients  map[*client]bool
+	closed   bool
 }
 
 // New makes a server; Serve then takes the people who connect.
@@ -100,6 +101,7 @@ func (s *Server) Put(pix []byte, stride int) bool {
 		copy(s.pix[y*row:(y+1)*row], pix[y*stride:y*stride+row])
 	}
 	s.serial++
+	s.pictured = true
 	s.changed.Broadcast()
 	return true
 }
@@ -113,6 +115,7 @@ func (s *Server) Resize(width, height int) error {
 	defer s.mu.Unlock()
 	if width != s.width || height != s.height {
 		s.width, s.height, s.pix = width, height, make([]byte, width*height*4)
+		s.pictured = false // nothing is shown until a picture of this size comes
 		s.serial++
 		s.changed.Broadcast()
 	}
@@ -429,7 +432,7 @@ func (c *client) write() {
 func (c *client) ready() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.asked && c.s.width > 0 && (c.full || c.shownSerial != c.s.serial)
+	return c.asked && c.s.pictured && (c.full || c.shownSerial != c.s.serial)
 }
 
 func (c *client) update(pix []byte, w, h int, serial uint64) error {
