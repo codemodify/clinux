@@ -226,10 +226,13 @@ func (w *window) ask(title, submit string, fields []settings.Field, values setti
 	}, nil)
 }
 
-// progress is the output of something that takes minutes.
+// progress is the output of something that takes minutes. It outlives its window:
+// one sent to the background keeps its lines, and opens again with them.
 type progress struct {
 	*dialog
 	text  *widgets.TextArea
+	title string
+	done  bool
 	lines []string
 	rest  string
 }
@@ -238,10 +241,20 @@ type progress struct {
 const progressLines = 500
 
 func (w *window) showProgress(title string) *progress {
-	p := &progress{text: widgets.NewMonoTextView("", "Starting…")}
-	p.text.SetAccessibleName("Progress")
-	p.dialog = w.showDialog(title, widgets.NewWidthBox(640, widgets.NewHeightBox(320, p.text)), "", "Continue in the background", nil, nil)
+	p := &progress{title: title}
+	w.openProgress(p)
 	return p
+}
+
+func (w *window) openProgress(p *progress) {
+	p.text = widgets.NewMonoTextView(strings.Join(p.lines, "\n"), "Starting…")
+	p.text.SetAccessibleName("Progress")
+	leave := "Continue in the background"
+	if p.done {
+		leave = "Close"
+	}
+	p.dialog = w.showDialog(p.title, widgets.NewWidthBox(640, widgets.NewHeightBox(320, p.text)), "", leave, nil, nil)
+	p.text.ScrollTo(1e9)
 }
 
 func (p *progress) add(text string) {
@@ -255,11 +268,17 @@ func (p *progress) add(text string) {
 	if extra := len(p.lines) - progressLines; extra > 0 {
 		p.lines = p.lines[extra:]
 	}
-	p.text.SetText(strings.Join(p.lines, "\n"))
-	p.text.ScrollTo(1e9)
+	if !p.closed {
+		p.text.SetText(strings.Join(p.lines, "\n"))
+		p.text.ScrollTo(1e9)
+	}
 }
 
 func (p *progress) finish(title string) {
+	p.title, p.done = title, true
+	if p.closed {
+		return
+	}
 	p.panel.SetTitle(title)
 	p.leave.Text = "Close"
 	p.leave.RequestLayout()

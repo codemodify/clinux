@@ -30,6 +30,7 @@ type machine struct {
 	guard   int
 	stopped string // a service that stopped by itself
 	applied []Change
+	hold    chan struct{} // an update waits for it, where there is one
 }
 
 func (m *machine) About() Area {
@@ -64,6 +65,11 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 }
 
 func (m *machine) Apply(_ context.Context, c Change) (*Request, error) {
+	if c.Action == "update" && m.hold != nil {
+		fmt.Fprintln(c.Output, "downloading things")
+		<-m.hold
+		return nil, nil
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.applied = append(m.applied, c)
@@ -297,6 +303,32 @@ func TestLongActionAsksAndShowsProgress(t *testing.T) {
 	s.shot("progress")
 	s.press("Close")
 	s.gone("downloading things")
+}
+
+// A long change sent to the background opens again, by its own button or by the
+// action asked for again; it is not started twice.
+func TestLongActionInTheBackground(t *testing.T) {
+	m, s := start(t, 0)
+	m.hold = make(chan struct{})
+	s.press("Update")
+	s.see("Really update?")
+	s.press("Update")
+	s.see("downloading things")
+	s.press("Continue in the background")
+	s.gone("downloading things")
+	s.see("Show progress")
+	s.press("Update")
+	s.see("downloading things")
+	s.gone("Really update?")
+	s.gone("Another change")
+	s.press("Continue in the background")
+	s.press("Show progress")
+	s.see("downloading things")
+	close(m.hold)
+	s.see("Update: done")
+	s.press("Close")
+	s.gone("downloading things")
+	s.gone("Show progress")
 }
 
 func TestKeepOrReverse(t *testing.T) {

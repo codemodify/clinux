@@ -41,6 +41,10 @@ type window struct {
 	working int    // changes on their way
 	leave   func() // stops watching the area shown
 	waiting bool   // the question whether to keep a change shows
+	// running is the long changes on their way, by area: one sent to the
+	// background is opened again rather than started twice.
+	running map[string]*progress
+	again   *widgets.Button // opens a long change sent to the background
 }
 
 // row is a line of the sidebar: a page, or a group's heading (area is -1).
@@ -102,12 +106,17 @@ func newWindow(post func(func())) *window {
 	w.help.Wrap = true
 	w.page = widgets.NewColumn().WithGap(22).WithPadding(24, 4, 24, 24).WithAlign(layout.AlignStretch)
 	w.scroll = widgets.NewScrollView(widgets.NewColumn(widgets.NewWidthBoxShare(pageWidth, 1, w.page)).WithAlign(layout.AlignStart))
+	w.running = map[string]*progress{}
+	w.again = widgets.NewButton("Show progress", w.showRunning)
+	w.again.Tip = "See the change still on its way"
+	w.again.SetVisible(false)
 	changes := widgets.NewButton("Changes…", w.history)
 	changes.Tip = "See what was changed, and undo it"
 	heading := widgets.NewColumn(w.title, w.help).WithGap(2)
 	top := widgets.NewRow().WithGap(12).WithPadding(24, 18, 24, 12).WithAlign(layout.AlignCenter)
 	top.AddFlex(heading, 1)
 	top.Add(w.status)
+	top.Add(w.again)
 	top.Add(changes)
 	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
 	right.AddFlex(w.scroll, 1)
@@ -570,6 +579,10 @@ func (w *window) change(a settings.Area, s settings.Section, r settings.Record) 
 
 func (w *window) do(a settings.Area, s settings.Section, r settings.Record, action settings.Action) {
 	request := settings.Request{Area: a.ID, Section: s.ID, Key: r.Key, Action: action.ID}
+	if p := w.running[a.ID]; p != nil && action.Long {
+		w.reopen(p)
+		return
+	}
 	next := func() {
 		if len(action.Fields) == 0 {
 			w.apply(request, action.Title, action.Long, nil)
@@ -593,7 +606,13 @@ func (w *window) do(a settings.Area, s settings.Section, r settings.Record, acti
 func (w *window) apply(request settings.Request, title string, long bool, handled func(error) bool) {
 	var p *progress
 	if long {
+		if p = w.running[request.Area]; p != nil {
+			w.reopen(p)
+			return
+		}
 		p = w.showProgress(title)
+		w.running[request.Area] = p
+		w.again.SetVisible(true)
 	}
 	w.working++
 	w.say("Working…")
@@ -607,6 +626,11 @@ func (w *window) apply(request settings.Request, title string, long bool, handle
 		return func() {
 			if w.working--; w.working == 0 {
 				w.say("")
+			}
+			if long {
+				delete(w.running, request.Area)
+				w.again.SetVisible(len(w.running) > 0)
+				w.again.RequestLayout()
 			}
 			shown := handled != nil && handled(err)
 			var known *settings.Error
@@ -638,6 +662,21 @@ func (w *window) apply(request settings.Request, title string, long bool, handle
 			w.settle(pending)
 		}
 	})
+}
+
+// showRunning opens a long change on its way again, the newest first started.
+func (w *window) showRunning() {
+	for _, p := range w.running {
+		w.reopen(p)
+		return
+	}
+}
+
+// reopen shows a long change's progress again, unless it shows already.
+func (w *window) reopen(p *progress) {
+	if p.closed {
+		w.openProgress(p)
+	}
 }
 
 func sentence(s string) string {
