@@ -377,3 +377,17 @@ func (a *area) KeyPress(e widget.KeyEvent) bool {
 	}
 	return false
 }
+
+// desktopMenu is what a press of the right button on the wallpaper offers, there.
+func (s *shell) desktopMenu(x, y int) *card {
+	item := func(mark style.ToolIcon, text string, do func()) *tile {
+		t := newTile(mark, text, "", func() { s.close(); do() })
+		t.height, t.width = 36, 200
+		t.SetWantsFocus(true)
+		return t
+	}
+	customize := item(style.IconSettings, "Customize desktop", func() { s.run(talk.Settings, "look") })
+	return s.show(232, 36, func(free link.Rect) (int, int) {
+		return min(max(x, free.X), free.X+free.W), min(max(y, free.Y), free.Y+free.H)
+	}, column(2, customize), customize)
+}

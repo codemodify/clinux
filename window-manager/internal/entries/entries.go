@@ -26,12 +26,18 @@ type App struct {
 	Exec     []string
 	Folder   string // to start it in
 	Terminal bool
+	// NewWindow opens one more window of an app that keeps one window of its own, from
+	// its "new-window" action; or nothing.
+	NewWindow []string
 }
 
 // Apps are the apps to offer, by name. The first folder that has an app wins.
 func Apps() []App {
 	var apps []App
 	seen := map[string]bool{}
+	for _, id := range hidden() {
+		seen[id] = true
+	}
 	for _, dir := range dataDirs() {
 		root := filepath.Join(dir, "applications")
 		filepath.WalkDir(root, func(path string, e os.DirEntry, err error) error {
@@ -69,8 +75,30 @@ func dataDirs() []string {
 	return append([]string{home}, filepath.SplitList(dirs)...)
 }
 
+// hidden are the apps the desktop does not offer, as each folder's
+// clinux/hidden-apps lists them, a desktop file's name (without .desktop) a line:
+// what is done elsewhere, such as the printing service's web page, done in Settings.
+func hidden() []string {
+	var ids []string
+	for _, dir := range dataDirs() {
+		data, err := os.ReadFile(filepath.Join(dir, Desktop, "hidden-apps"))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+				ids = append(ids, strings.TrimSuffix(line, ".desktop"))
+			}
+		}
+	}
+	return ids
+}
+
 // fieldsOf reads the [Desktop Entry] group of a desktop file.
-func fieldsOf(path string) (map[string]string, bool) {
+func fieldsOf(path string) (map[string]string, bool) { return groupOf(path, "Desktop Entry") }
+
+// groupOf reads one group of a desktop file.
+func groupOf(path, group string) (map[string]string, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, false
@@ -82,7 +110,7 @@ func fieldsOf(path string) (map[string]string, bool) {
 	for lines.Scan() {
 		line := strings.TrimSpace(lines.Text())
 		if strings.HasPrefix(line, "[") {
-			in = line == "[Desktop Entry]"
+			in = line == "["+group+"]"
 			continue
 		}
 		if k, v, ok := strings.Cut(line, "="); ok && in && !strings.HasPrefix(line, "#") {
@@ -119,6 +147,11 @@ func read(path string) (App, bool) {
 		}
 	}
 	a.Exec = command(text(fields["Exec"]), a, path, nil)
+	if slices.Contains(strings.Split(fields["Actions"], ";"), "new-window") {
+		if action, ok := groupOf(path, "Desktop Action new-window"); ok {
+			a.NewWindow = command(text(action["Exec"]), a, path, nil)
+		}
+	}
 	return a, a.Name != "" && len(a.Exec) > 0
 }
 
@@ -203,8 +236,18 @@ func command(line string, a App, path string, open []string) []string {
 }
 
 // Command starts the app.
-func (a App) Command() []string {
-	c := a.Exec
+func (a App) Command() []string { return a.with(a.Exec) }
+
+// NewWindowCommand opens one more window of the app: its "new-window" action, or
+// starting it again.
+func (a App) NewWindowCommand() []string {
+	if len(a.NewWindow) > 0 {
+		return a.with(a.NewWindow)
+	}
+	return a.Command()
+}
+
+func (a App) with(c []string) []string {
 	if a.Folder != "" {
 		c = append([]string{"env", "-C", a.Folder}, c...)
 	}

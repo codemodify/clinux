@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -183,6 +184,14 @@ func (s *shell) hear(n talk.News) {
 func (s *shell) do(what string) bool {
 	if id, ok := strings.CutPrefix(what, "start "); ok {
 		s.startWindowApp(id)
+		return true
+	}
+	if at, ok := strings.CutPrefix(what, "desktop menu "); ok {
+		var x, y int
+		if _, err := fmt.Sscan(at, &x, &y); err == nil {
+			s.close()
+			s.toggle("desktop menu", func() *card { return s.desktopMenu(x, y) })
+		}
 		return true
 	}
 	switch what {

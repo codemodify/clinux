@@ -28,6 +28,8 @@ func TestApps(t *testing.T) {
 	write(t, apps+"/gnome.desktop", "[Desktop Entry]\nType=Application\nName=Other\nExec=x\nOnlyShowIn=GNOME;\n")
 	write(t, apps+"/kde/top.desktop", "[Desktop Entry]\nType=Application\nName=Top\nExec=top\nTerminal=true\nPath=/tmp\n")
 	write(t, apps+"/mine.desktop", "[Desktop Entry]\nType=Application\nName=Theirs\nExec=x\n")
+	write(t, apps+"/cups.desktop", "[Desktop Entry]\nType=Application\nName=Manage Printing\nExec=xdg-open http://localhost:631/\n")
+	write(t, filepath.Join(system, "clinux/hidden-apps"), "# done in Settings\ncups.desktop\n")
 	write(t, filepath.Join(home, "applications/mine.desktop"), "[Desktop Entry]\nType=Application\nName=Mine\nExec=x\n")
 	all := Apps()
 	var names []string
@@ -39,6 +41,9 @@ func TestApps(t *testing.T) {
 	}
 	if want := []string{"sh", "-c", `echo "a b" % `, "--name", "Schreiber"}; !slices.Equal(all[1].Command(), want) {
 		t.Errorf("command %q, want %q", all[1].Command(), want)
+	}
+	if want := all[1].Command(); !slices.Equal(all[1].NewWindowCommand(), want) {
+		t.Errorf("new window %q, want %q", all[1].NewWindowCommand(), want)
 	}
 	if want := []string{talk.Terminal, "--title", "Top", "env", "-C", "/tmp", "top"}; !slices.Equal(all[2].Command(), want) {
 		t.Errorf("command %q, want %q", all[2].Command(), want)
@@ -84,5 +89,22 @@ func TestIcons(t *testing.T) {
 		if got := i.File(name); got != want {
 			t.Errorf("%s is %q, want %q", name, got, want)
 		}
+	}
+}
+
+func TestNewWindow(t *testing.T) {
+	system := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_DIRS", system)
+	write(t, filepath.Join(system, "applications/files.desktop"), "[Desktop Entry]\nType=Application\nName=Files\nExec=files %F\nActions=new-window;\n[Desktop Action new-window]\nName=New Window\nExec=files --new-window\n")
+	apps := Apps()
+	if len(apps) != 1 {
+		t.Fatalf("apps %v", apps)
+	}
+	if want := []string{"files", "--new-window"}; !slices.Equal(apps[0].NewWindowCommand(), want) {
+		t.Errorf("new window %q, want %q", apps[0].NewWindowCommand(), want)
+	}
+	if want := []string{"files"}; !slices.Equal(apps[0].Command(), want) {
+		t.Errorf("command %q, want %q", apps[0].Command(), want)
 	}
 }

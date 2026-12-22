@@ -341,7 +341,7 @@ func (p *panel) taskMenu(t *tile, id uint32, at paint2d.Point) {
 		}
 		if a := s.appOf(w.App); a != nil {
 			app := *a
-			lines = append(lines, &widgets.MenuItem{Text: "New window", Icon: style.IconNew, OnClick: func() { s.start(app) }})
+			lines = append(lines, &widgets.MenuItem{Text: "New window", Icon: style.IconNew, OnClick: func() { s.run(app.NewWindowCommand()...) }})
 		}
 		lines = append(lines, &widgets.MenuItem{Text: "Put away", Icon: style.IconMinus, Disabled: w.Minimized, OnClick: func() { s.send(talk.Order{Minimize: id}) }},
 			&widgets.MenuItem{Text: "Take a picture of it", Icon: style.IconImage, OnClick: func() { s.picture(talk.Picture{Window: id}) }},

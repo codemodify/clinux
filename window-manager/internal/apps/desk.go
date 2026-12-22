@@ -25,6 +25,8 @@ type Desk struct {
 
 	// Report tells the window logic what happened; nil while there is none.
 	Report func(link.Report)
+	// Desktop is a press of the right button on the wallpaper, where nothing is.
+	Desktop func(at image.Point)
 
 	windows  []*Window // bottom to top
 	surfaces map[*Surface]bool

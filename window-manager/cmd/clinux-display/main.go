@@ -132,6 +132,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	defer d.desk.Server.Close()
 	d.desk.Canvas, d.desk.Back = d.canvas, d.background
 	d.desk.Copies = make(chan apps.Kept, 16)
+	d.desk.Desktop = func(at image.Point) { d.ask(fmt.Sprintf("desktop menu %d %d", at.X, at.Y)) }
 	if err := d.share(); err != nil {
 		log.Printf("apps cannot leave pictures in the graphics card's memory: %v", err)
 	}

@@ -60,7 +60,7 @@ package() {
   ln -s clinux-open "$pkgdir/usr/bin/xdg-mime"
   install -Dm755 -t "$lib/clinux" "$here/clinux-begin"
   install -Dm644 "$from/branding/wallpapers/default.png" "$share/backgrounds/clinux/default.png"
-  install -Dm644 -t "$share/clinux" "$here/look.json"
+  install -Dm644 -t "$share/clinux" "$here/look.json" "$here/hidden-apps"
   install -Dm644 -t "$share/system-config/hardware.d" "$here"/hardware.d/*.rules
   # Each person's App Katalog, in the sandbox "apps", made at their first login
   install -Dm755 "$here/first-login/50-app-katalog.gos" "$lib/system-installer/first-login.d/50-app-katalog"

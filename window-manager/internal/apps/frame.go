@@ -130,6 +130,10 @@ func (d *Desk) press(time, code uint32) bool {
 		d.Report(link.Report{Pick: ws[len(ws)-1].id})
 		return true
 	}
+	if at.window == nil && at.surface == nil && at.stage == 0 && code == right && d.Desktop != nil && d.lock == nil {
+		d.Desktop(round(p.x, p.y))
+		return true
+	}
 	if at.window == nil || d.Report == nil {
 		return false
 	}
