@@ -25,6 +25,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -147,6 +148,7 @@ type desktop struct {
 	channel     string
 	shots       int
 	pictureless bool
+	rdpPort     int // this computer's port that reaches the machine's RDP, 0 for none
 }
 
 func (d *desktop) step(text string) { fmt.Println("desktop-test:", text) }
@@ -661,6 +663,63 @@ func (d *desktop) installing(log string) {
 	d.restartMachine()
 }
 
+// rdp shows the desktop to this computer's FreeRDP, through the port QEMU forwards and
+// the firewall opened for RDP: it sees the plain wallpaper. FreeRDP runs on a display
+// of its own (Xvfb), and the check is left out where they are not installed.
+func (d *desktop) rdp() {
+	if d.rdpPort == 0 {
+		return
+	}
+	for _, p := range []string{"xfreerdp3", "Xvfb", "import"} {
+		if _, err := exec.LookPath(p); err != nil {
+			fmt.Println("desktop-test: RDP is not checked: no " + p + " here")
+			return
+		}
+	}
+	d.guest("system-config --yes set graphics/servers/rdp on=on")
+	d.session("printf 'look-1\\n' | system-config set graphics/desktop rdp=on password=-")
+	folder, err := os.MkdirTemp("", "rdp-look-")
+	check(err)
+	defer os.RemoveAll(folder)
+	x := exec.Command("Xvfb", ":93", "-screen", "0", "2000x1200x24", "-nolisten", "tcp")
+	check(x.Start())
+	defer x.Process.Kill()
+	time.Sleep(time.Second)
+	var out bytes.Buffer
+	viewer := exec.Command("xfreerdp3", fmt.Sprintf("/v:127.0.0.1:%d", d.rdpPort), "/u:"+user, "/p:look-1", "/cert:ignore", "/sec:tls", "-clipboard", "/audio-mode:2")
+	viewer.Env, viewer.Stdout, viewer.Stderr = []string{"HOME=" + folder, "PATH=" + os.Getenv("PATH"), "DISPLAY=:93"}, &out, &out
+	check(viewer.Start())
+	defer viewer.Process.Kill()
+	shot := filepath.Join(folder, "rdp.png")
+	plain := 0
+	for deadline := time.Now().Add(90 * time.Second); plain < 50000; time.Sleep(2 * time.Second) {
+		require(time.Now().Before(deadline), "FreeRDP does not show the desktop (%d pixels of the wallpaper):\n%s", plain, out.String())
+		if exec.Command("import", "-display", ":93", "-window", "root", shot).Run() != nil {
+			continue
+		}
+		f, err := os.Open(shot)
+		check(err)
+		img, err := png.Decode(f)
+		f.Close()
+		check(err)
+		plain = 0
+		b := img.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y += 2 {
+			for x := b.Min.X; x < b.Max.X; x += 2 {
+				r, g, bl, _ := img.At(x, y).RGBA()
+				if near(r>>8, 0x1e) && near(g>>8, 0x2a) && near(bl>>8, 0x38) {
+					plain++
+				}
+			}
+		}
+	}
+	d.shots++
+	check(exec.Command("cp", shot, filepath.Join(d.vm.Out, fmt.Sprintf("%02d-rdp-freerdp.png", d.shots))).Run())
+	fmt.Printf("desktop-test: FreeRDP shows the desktop (%d pixels of the wallpaper)\n", plain)
+	d.session("system-config set graphics/desktop rdp=off")
+	d.guest("system-config --yes set graphics/servers/rdp on=off")
+}
+
 // vnc shows the person's desktop over VNC with their password: a viewer sees the
 // wallpaper, a wrong password is refused, and a key pressed in the viewer opens the
 // launcher. Turned off, nobody connects.
@@ -676,7 +735,7 @@ func (d *desktop) vnc() {
 	check(build.Run())
 	check(d.vm.Upload(viewer, "/tmp/vnc-look"))
 	d.guest("chmod 755 /tmp/vnc-look")
-	d.session("printf 'look-1\\n' | system-config set graphics/vnc on=on password=-")
+	d.session("printf 'look-1\\n' | system-config set graphics/desktop vnc=on password=-")
 	look := func(password string, keys ...string) (string, bool) {
 		var out string
 		ok := try(func() bool {
@@ -702,7 +761,7 @@ func (d *desktop) vnc() {
 	d.screen("vnc-launcher")
 	d.key("esc")
 	d.closed()
-	d.session("system-config set graphics/vnc on=off")
+	d.session("system-config set graphics/desktop vnc=off")
 	time.Sleep(time.Second)
 	_, ok = look("look-1")
 	require(!ok, "VNC still shows the desktop once it is off")
@@ -741,6 +800,7 @@ func (d *desktop) settingsGrouped() {
 	r, g, b := d.pixel(3, 1076)
 	require(near(r, 0x1e) && near(g, 0x2a) && near(b, 0x38), "the plain wallpaper is not shown: the corner is %d,%d,%d", r, g, b)
 	d.vnc()
+	d.rdp()
 	// Night light as warm as a candle takes the blue away, and gives it back.
 	d.session("system-config set monitors/night on=on warmth=1900 when=always")
 	time.Sleep(2 * time.Second)
@@ -1214,6 +1274,13 @@ func main() {
 			// USB: the older kind sends Alt+Print in a way that the kernel keeps to itself.
 			machine.BeforeStart = func(c *vm.Config) {
 				c.Video = "virtio-vga,xres=1920,yres=1080"
+				if d.rdpPort == 0 {
+					l, err := net.Listen("tcp", "127.0.0.1:0")
+					check(err)
+					d.rdpPort = l.Addr().(*net.TCPAddr).Port
+					l.Close()
+				}
+				c.Forward = []string{fmt.Sprintf("tcp:127.0.0.1:%d-:3389", d.rdpPort)}
 				c.Devices = []string{"-device", "virtio-keyboard-pci,addr=0x10", "-device", "qemu-xhci,id=usb,addr=0x12", "-audiodev", "none,id=sound",
 					"-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"}
 				if d.graphics == "3d" {
