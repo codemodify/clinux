@@ -936,6 +936,11 @@ dd if=/dev/zero of=clinux-test-full.last bs=64K 2>/dev/null; sync; df -h . | tai
 	d.until("the session on a full disk", 90*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
 	time.Sleep(3 * time.Second)
 	d.screen("desktop-full-disk")
+	d.until("the notice that the disk is nearly full", 3*time.Minute, func() bool {
+		return strings.Contains(fmt.Sprint(at(d.state(), "Notifications")), "The disk is nearly full")
+	})
+	d.screen("desktop-full-disk-notice")
+	d.until("the console's login notice", 2*time.Minute, func() bool { return d.succeeds("grep -q 'nearly full' /run/motd.d/50-disk-space.motd") })
 	d.logout()
 }
 
