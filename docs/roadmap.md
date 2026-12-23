@@ -295,7 +295,18 @@ Desktop (clinux-shell, clinux-display):
     to its dark or light sibling with the style; Try is the live preview. Window frames
     alone had fallen off every page; it is on Theme again.
 15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.
+    **In part 2026-12-23**: the board, a sheet at the side (Super+B), with the time, the
+    calendar, focus, what plays and each applet's card (applets can give a larger card);
+    the lock screen shows what plays, with its controls, and the battery; Settings has
+    Widgets. The display puts a shell surface on the layer it asks for, the bottom ones
+    under the windows. Widgets on the desktop wait for goframework R991 (a window's
+    layer): the shell cannot ask for the bottom layer before it.
 16. The menus of the app in use in the top bar.
+    **Done 2026-12-23** on our side: the display hears where a window's menus are (KDE's
+    appmenu, which Qt uses), the panel shows them and opens each from the app
+    (dbusmenu), and the shell has the registrar's name so apps leave their own bar out.
+    On by default; Familiar, Workbench and Keyboard turn it off. goframework's MenuBar
+    does not hand its menus over yet: asked of the framework (2026-12-23).
 17. A dock, from [dock-study.md](dock-study.md) (owner, 2026-12-23): the bar and the dock
     each on one edge, never the same one, so they never overlap; at first the bar on
     top and the dock on the left, the dock as DockX and Plank are (small, floating,
