@@ -667,3 +667,36 @@ func TestPinned(t *testing.T) {
 		t.Error("Notes is still on the panel")
 	}
 }
+
+// What a player plays shows on the panel; the one playing is shown before one paused.
+func TestMedia(t *testing.T) {
+	d := begin(t)
+	paused, playing := &mediaPlayer{name: mprisPrefix + "a"}, &mediaPlayer{name: mprisPrefix + "b"}
+	takePlayer(paused, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Paused")})
+	takePlayer(playing, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing"), "CanGoNext": dbus.MakeVariant(true),
+		"Metadata": dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant("Blue in Green"), "xesam:artist": dbus.MakeVariant([]string{"Miles Davis"})})})
+	a := d.s.panels["A"]
+	if a.media.Visible() {
+		t.Fatal("media shown with no player")
+	}
+	d.s.media[paused.name], d.s.media[playing.name] = paused, playing
+	d.s.statusChanged()
+	if !a.media.Visible() || a.media.text != "Blue in Green" || a.media.tip != "Blue in Green — Miles Davis" || a.media.mark != style.IconPause {
+		t.Fatalf("the panel shows %q, %q", a.media.text, a.media.tip)
+	}
+	d.see(a.win, "panel-media")
+}
+
+// Workspaces as dots; the tray folded behind one button, which shows only with items.
+func TestPanelStyles(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := d.s.savePanelPrefs(panelPrefs{Spaces: "dots", Fold: true}); err != nil {
+		t.Fatal(err)
+	}
+	a := d.s.panels["A"]
+	if a.spaces[0].mark != style.IconDot || a.spaces[0].text != "" || a.fold.Visible() {
+		t.Fatal("workspaces are not dots, or the fold shows with no tray")
+	}
+	d.see(a.win, "panel-dots")
+}

@@ -43,6 +43,8 @@ type panel struct {
 	appletRows map[string]*widgets.FlexBox // by place
 
 	clock, film, language, network, bluetooth, sound, battery, bell, quick *tile
+	media                                                                  *tile // what plays, and a click pauses it
+	fold                                                                   *tile // opens the folded tray
 	recording, filming                                                     *tile // the microphone and a camera in use
 }
 
@@ -135,6 +137,12 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.recording.on, p.filming.on = true, true
 	p.bell = newTile(style.IconBell, "", "", func() { s.do("notices") })
 	p.quick = newTile(markPower, "", "Quick settings (Super+A)", func() { s.do("quick") })
+	p.media = newTile(style.IconPlay, "", "", func() { s.control("PlayPause") })
+	p.media.widest = 200
+	p.media.menu = func(at paint2d.Point) { p.mediaMenu(at) }
+	p.bar.end.Add(p.media)
+	p.fold = newTile(style.IconArrowUp, "", "Icons of apps", func() { s.toggle("tray", s.trayCard) })
+	p.bar.end.Add(p.fold)
 	p.bar.end.Add(p.appletRows["end"])
 	for _, t := range []*tile{p.recording, p.filming, p.film, p.language, p.network, p.bluetooth, p.sound, p.battery, p.bell, p.quick} {
 		p.bar.end.Add(t)
@@ -199,6 +207,15 @@ func (p *panel) update() {
 			c.box.SetVisible(on(c.part))
 			p.bar.RequestLayout()
 		}
+	}
+	pl := s.media.now()
+	show(p.media, on("media") && pl != nil)
+	if pl != nil {
+		mark, text, tip := pl.look()
+		if p.prefs.upright() {
+			text = ""
+		}
+		p.media.set(mark, text, tip)
 	}
 	show(p.language, on("language") && len(s.state.Languages) > 1)
 	if i := s.state.Language; i >= 0 && i < len(s.state.Languages) {
@@ -311,7 +328,15 @@ func (p *panel) workspaces() {
 		p.bar.start.Add(t)
 		p.bar.RequestLayout()
 	}
+	dots := p.prefs.Spaces == "dots"
 	for i, t := range p.spaces {
+		if dots {
+			t.set(style.IconDot, "", "Workspace "+strconv.Itoa(i+1))
+			t.width, t.side = 16, 10
+		} else {
+			t.set(0, strconv.Itoa(i+1), "Workspace "+strconv.Itoa(i+1))
+			t.width, t.side = 26, 0
+		}
 		show(t, i < last && p.prefs.shows("workspaces"))
 		t.flag(&t.on, i+1 == s.state.Space)
 		t.flag(&t.faded, !busy[i+1] && i+1 != s.state.Space)
@@ -360,9 +385,72 @@ func (p *panel) languages(at paint2d.Point) {
 	p.s.hang(p.language, at, lines)
 }
 
+// trayTile is an app's item of the tray: a click, a right click, the middle button
+// and the wheel go to it.
+func (s *shell) trayTile(t *tray, i *trayItem) *tile {
+	b := newTile(0, "", "", nil)
+	b.do = func() { t.press(i, b, paint2d.Pt(0, b.LocalBounds().Max.Y), "Activate") }
+	b.menu = func(at paint2d.Point) { t.press(i, b, at, "ContextMenu") }
+	b.middle = func() { t.press(i, b, paint2d.Point{}, "SecondaryActivate") }
+	b.wheel = func(up bool) { t.wheel(i, up) }
+	s.showTray(b, i)
+	return b
+}
+
+func (s *shell) showTray(b *tile, i *trayItem) {
+	pic, mark := i.is.dots, style.IconNone
+	if pic == nil || i.is.icon != "" && s.pictures.of(i.is.icon) != nil {
+		pic = s.pictures.of(i.is.icon)
+	}
+	if pic == nil {
+		mark = style.IconDot
+	}
+	if b.picture != pic {
+		b.picture = pic
+		b.RequestLayout()
+		b.Invalidate()
+	}
+	b.set(mark, "", i.is.title)
+}
+
+// trayCard has the apps' items of a folded tray.
+func (s *shell) trayCard() *card {
+	if s.tray == nil {
+		return nil
+	}
+	row := widgets.NewWrap()
+	n := 0
+	for _, i := range s.tray.items {
+		if !i.is.hidden {
+			row.Add(s.trayTile(s.tray, i))
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return s.show(min(n, 6)*40+24, ((n+5)/6)*34+24, s.atEnd, row, nil)
+}
+
 func (p *panel) trayItems() {
 	t := p.s.tray
 	if t == nil {
+		show(p.fold, false)
+		return
+	}
+	folded := p.prefs.Fold
+	n := 0
+	for _, i := range t.items {
+		if !i.is.hidden {
+			n++
+		}
+	}
+	show(p.fold, folded && n > 0 && p.prefs.shows("tray"))
+	if folded {
+		for name, b := range p.trays {
+			p.bar.tray.Remove(b)
+			delete(p.trays, name)
+		}
 		return
 	}
 	here := map[string]bool{}
@@ -373,27 +461,11 @@ func (p *panel) trayItems() {
 		here[i.name] = true
 		b := p.trays[i.name]
 		if b == nil {
-			b = newTile(0, "", "", nil)
-			b.do = func() { t.press(i, b, paint2d.Pt(0, b.LocalBounds().Max.Y), "Activate") }
-			b.menu = func(at paint2d.Point) { t.press(i, b, at, "ContextMenu") }
-			b.middle = func() { t.press(i, b, paint2d.Point{}, "SecondaryActivate") }
-			b.wheel = func(up bool) { t.wheel(i, up) }
+			b = p.s.trayTile(t, i)
 			p.trays[i.name] = b
 			p.bar.tray.Add(b)
 		}
-		pic, mark := i.is.dots, style.IconNone
-		if pic == nil || i.is.icon != "" && p.s.pictures.of(i.is.icon) != nil {
-			pic = p.s.pictures.of(i.is.icon)
-		}
-		if pic == nil {
-			mark = style.IconDot
-		}
-		if b.picture != pic {
-			b.picture = pic
-			b.RequestLayout()
-			b.Invalidate()
-		}
-		b.set(mark, "", i.is.title)
+		p.s.showTray(b, i)
 	}
 	for name, b := range p.trays {
 		if !here[name] {
@@ -588,6 +660,14 @@ func (p *panel) editMenu(at paint2d.Point) {
 		{Text: "Shown parts", Submenu: parts},
 		{Text: "Floating", Checked: pp.Floating, OnClick: set(func(n *panelPrefs) { n.Floating = !n.Floating })},
 		{Text: "Hide when a window covers it", Checked: pp.Hide, OnClick: set(func(n *panelPrefs) { n.Hide = !n.Hide })},
+		{Text: "Icons of apps behind one button", Checked: pp.Fold, OnClick: set(func(n *panelPrefs) { n.Fold = !n.Fold })},
+		{Text: "Workspaces as dots", Checked: pp.Spaces == "dots", OnClick: set(func(n *panelPrefs) {
+			if n.Spaces == "dots" {
+				n.Spaces = ""
+			} else {
+				n.Spaces = "dots"
+			}
+		})},
 		{Separator: true},
 		{Text: "Panel settings…", Icon: style.IconSettings, OnClick: func() { s.run(talk.Settings, "panel") }},
 	}

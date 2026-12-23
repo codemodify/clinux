@@ -231,6 +231,7 @@ func (s *shell) connectBus() {
 	}
 	s.serveTray(bus)
 	s.listenLaunchers(bus)
+	s.followMedia(bus)
 	if err := s.servePortal(bus); err != nil {
 		log.Printf("the desktop portal: %v", err)
 	}

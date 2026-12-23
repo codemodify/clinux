@@ -21,6 +21,10 @@ type panelPrefs struct {
 	Hide bool `json:"hide,omitempty"`
 	// Off are the parts not shown (panelParts).
 	Off []string `json:"off,omitempty"`
+	// Fold keeps the apps' icons of the tray behind one button.
+	Fold bool `json:"fold,omitempty"`
+	// Spaces is how workspaces show: "numbers", the default, or "dots".
+	Spaces string `json:"spaces,omitempty"`
 	// Pinned are the apps kept on the panel, by their IDs, in their order.
 	Pinned []string `json:"pinned,omitempty"`
 }
@@ -29,7 +33,7 @@ type panelPrefs struct {
 // that the screen is shared, or the microphone or a camera in use, is always there.
 var panelParts = []struct{ id, title string }{
 	{"apps", "Apps"}, {"workspaces", "Workspaces"}, {"windows", "Windows"}, {"clock", "Clock"},
-	{"tray", "Icons of apps"}, {"language", "Language"}, {"network", "Network"}, {"bluetooth", "Bluetooth"},
+	{"media", "What plays"}, {"tray", "Icons of apps"}, {"language", "Language"}, {"network", "Network"}, {"bluetooth", "Bluetooth"},
 	{"sound", "Sound"}, {"battery", "Battery"}, {"notifications", "Notifications"}, {"quick", "Quick settings"},
 }
 
@@ -55,7 +59,7 @@ func (pp panelPrefs) upright() bool { return pp.edge() == "left" || pp.edge() ==
 func (pp panelPrefs) shows(part string) bool { return !slices.Contains(pp.Off, part) }
 
 func (pp panelPrefs) equal(o panelPrefs) bool {
-	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && slices.Equal(pp.Off, o.Off) && slices.Equal(pp.Pinned, o.Pinned)
+	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && pp.Fold == o.Fold && pp.Spaces == o.Spaces && slices.Equal(pp.Off, o.Off) && slices.Equal(pp.Pinned, o.Pinned)
 }
 
 const (

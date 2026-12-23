@@ -43,6 +43,7 @@ type shell struct {
 
 	applets   applets
 	launchers map[string]launcher // what apps tell of themselves, by app
+	media     media               // players of music and video
 
 	panelPrefs panelPrefs
 	panelAt    time.Time // when the file of the panel's settings was changed, as read
@@ -69,7 +70,7 @@ type shell struct {
 }
 
 func newShell(app *ui.Application, send func(talk.Order)) *shell {
-	s := &shell{app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, used: map[string]int{}}
+	s := &shell{media: media{}, app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, used: map[string]int{}}
 	s.status = status{Light: -1, Battery: -1}
 	s.machine = &machine{again: make(chan string, 64), tell: func(st status) { app.Post(func() { s.status = st; s.statusChanged() }) }}
 	if data, err := os.ReadFile(usedFile()); err == nil {
