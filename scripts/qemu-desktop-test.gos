@@ -518,29 +518,7 @@ func (d *desktop) sessionStep() {
 	d.unlock("unlocked")
 	d.noCrashes()
 
-	d.step("a finger unlocks: system-fingerprint, with its virtual reader")
-	d.guest("mkdir -p /etc/system-fingerprint && touch /etc/system-fingerprint/virtual && systemctl restart system-fingerprint")
-	d.until("the reader service", 30*time.Second, func() bool { return d.succeeds("test -S /run/system-fingerprint/virtual") })
-	touch := func(name string) { // as soon as something waits for a finger
-		d.guestFor("timeout 30 bash -c 'until system-fingerprint touch "+name+"; do sleep 0.3; done'", 40*time.Second)
-	}
-	d.session("setsid -f bash -c 'system-fingerprint enroll right-index-finger >/tmp/enrolled 2>&1'")
-	for _, name := range []string{"a", "b", "a", "a"} { // another finger between is not counted
-		touch(name)
-	}
-	d.until("a finger enrolled", 30*time.Second, func() bool { return strings.Contains(d.guest("cat /tmp/enrolled"), "Enrolled.") })
-	require(strings.Contains(d.session("system-fingerprint status"), "right-index-finger"), "the finger is not listed")
-	d.key("meta_l", "l")
-	d.until("the lock screen", 40*time.Second, func() bool { return lock() != "" })
-	time.Sleep(2 * time.Second)
-	touch("z")
-	time.Sleep(2 * time.Second)
-	require(lock() != "", "another finger unlocked the screen")
-	d.screen("locked-finger-unknown")
-	touch("a")
-	d.until("unlocked by the finger", 40*time.Second, func() bool { return lock() == "" })
-	d.session("system-fingerprint delete")
-	d.guest("rm /etc/system-fingerprint/virtual && systemctl restart system-fingerprint")
+	d.fingerprint()
 
 	d.step("a lock that crashes is replaced, and the screen stays locked")
 	d.key("meta_l", "l")
@@ -576,6 +554,39 @@ func (d *desktop) recording() {
 	}, func() bool {
 		return strings.TrimSpace(d.guest(`f=$(ls -td ` + recordings + `/*.webm | head -1); [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = 1a45dfa3 ] && grep -q V_VP9 "$f" && [ "$(od -An -tx1 -j 36 -N 4 "$f" | tr -d ' \n')" = 18538067 ] && [ "$(od -An -tx1 -j 40 -N 8 "$f" | tr -d ' \n')" != 01ffffffffffffff ] && echo ok || echo no`)) == "ok"
 	})
+}
+
+// fingerprint: a finger enrolled on system-fingerprint's virtual reader unlocks the lock
+// screen, and another finger does not.
+func (d *desktop) fingerprint() {
+	lock := func() string { return d.running("clinux-lock", user) }
+	d.step("a finger unlocks: system-fingerprint, with its virtual reader")
+	d.guest("mkdir -p /etc/system-fingerprint && touch /etc/system-fingerprint/virtual && systemctl restart system-fingerprint")
+	d.until("the reader service", 30*time.Second, func() bool { return d.succeeds("test -S /run/system-fingerprint/virtual") })
+	touch := func(name string) { // as soon as something waits for a finger
+		r := d.run("for i in $(seq 100); do timeout 5 system-fingerprint touch "+name+" && exit 0; sleep 0.3; done; exit 1", 60*time.Second)
+		if r.Code != 0 {
+			fmt.Println(d.guest("cat /tmp/enrolled; systemctl status --no-pager system-fingerprint; journalctl -b --no-pager -u system-fingerprint | tail -30; ls -la /run/system-fingerprint; true"))
+			require(false, "no touch reached the reader (%d): %s %s", r.Code, r.Stdout, r.Stderr)
+		}
+	}
+	d.session("setsid -f bash -c 'system-fingerprint enroll right-index-finger </dev/null >/tmp/enrolled 2>&1' </dev/null >/dev/null 2>&1")
+	for _, name := range []string{"a", "b", "a", "a"} { // another finger between is not counted
+		touch(name)
+	}
+	d.until("a finger enrolled", 30*time.Second, func() bool { return strings.Contains(d.guest("cat /tmp/enrolled"), "Enrolled.") })
+	require(strings.Contains(d.session("system-fingerprint status"), "right-index-finger"), "the finger is not listed")
+	d.key("meta_l", "l")
+	d.until("the lock screen", 40*time.Second, func() bool { return lock() != "" })
+	time.Sleep(2 * time.Second)
+	touch("z")
+	time.Sleep(2 * time.Second)
+	require(lock() != "", "another finger unlocked the screen")
+	d.screen("locked-finger-unknown")
+	touch("a")
+	d.until("unlocked by the finger", 40*time.Second, func() bool { return lock() == "" })
+	d.session("system-fingerprint delete")
+	d.guest("rm /etc/system-fingerprint/virtual && systemctl restart system-fingerprint")
 }
 
 // sharing films the screen and a window through the portal, as an app does, and reads
@@ -1356,7 +1367,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
