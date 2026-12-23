@@ -249,8 +249,9 @@ Settings (system-config and its three windows):
    pam.d service). **Done 2026-12-23** as the owner chose: firmware updates by fwupd
    (Settings, Firmware); fingerprint by fprintd at the lock screen (clinux-lock-finger,
    checked while the password can be typed; Settings, Sign-in options, enrols); a PIN for
-   the lock screen (internal/pin, goframework's auth-password); backup by alinux's
-   system-backup, each day by a user timer (Settings, Backup). Their choices: firmware updates by fwupd;
+   the lock screen (internal/pin, goframework's auth-password). Backup is skipped for
+   now (the owner, 2026-12-23: not sure yet that it belongs in the desktop); the
+   system-backup built that day was taken out (alinux a64931e). Their choices: firmware updates by fwupd;
    fingerprint by fprintd; a PIN for the lock screen only (the first login after a
    start still needs the password; a few wrong PINs, and only the password works);
    backup by our own Go tool, the person's files to a drive or a network folder,
