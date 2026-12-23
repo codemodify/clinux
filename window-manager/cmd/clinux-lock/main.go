@@ -21,6 +21,7 @@ import (
 	"github.com/codemodify/clinux/window-manager/internal/language"
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/own"
+	"github.com/codemodify/clinux/window-manager/internal/pin"
 	"github.com/codemodify/clinux/window-manager/internal/players"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	ui "goframework.io/desktop-ui"
@@ -81,7 +82,10 @@ func run(login bool, session []string) error {
 		if err != nil {
 			return err
 		}
-		s.who, s.try = called(s.people, me.Username), check
+		s.who = called(s.people, me.Username)
+		s.try = lockTry(me.Username, check)
+		s.pin = pin.Usable()
+		go s.finger(me.Username)
 	}
 	// It goes on when there is no screen for a while, and its window with it.
 	if _, err := app.NewWindow(platform.WindowOptions{Title: "lock", Width: 1, Height: 1, Hidden: true}); err != nil {
@@ -111,6 +115,8 @@ type screen struct {
 	people   []person
 	who      person
 	try      func(who string, password []byte) (said string, err error)
+	pin      bool   // a PIN can unlock it too
+	hint     string // what the finger reader asks for
 	send     func(talk.Order)
 
 	state talk.State
@@ -187,6 +193,7 @@ func (s *screen) content() widget.Component {
 	}
 	s.clock, s.day, s.name, s.said = words("", 4), words("", 1.15), words(s.who.name, 1.4), words("", 1)
 	s.name.Bold, s.said.Wrap, s.said.MinLines = true, true, 2
+	s.said.Text = s.hint
 	s.field = widgets.NewSecretField("Password")
 	s.field.OnSubmit = func(*widgets.SecretField) { s.check() }
 	s.field.OnEscape = s.field.Wipe
@@ -312,6 +319,13 @@ func (s *screen) tried(said string, err error) {
 	case said != "": // PAM knows better: locked after too many tries
 	case errors.Is(err, errWrong), strings.Contains(err.Error(), "uthentication failure"):
 		said = "That is not the password. Try again."
+		if s.pin {
+			said = "That is not the PIN or the password. Try again."
+			if !pin.Usable() {
+				said = "Too many wrong PINs: type the password."
+				s.pin = false
+			}
+		}
 	default:
 		said = fmt.Sprintf("That did not work: %v", err)
 	}
@@ -345,5 +359,57 @@ func (s *screen) keep(login string) {
 	}
 	if err := os.Rename(remembered+".new", remembered); err != nil {
 		log.Print(err)
+	}
+}
+
+// fingerService is the file in pam.d for a finger on the reader (fprintd).
+const fingerService = "clinux-lock-finger"
+
+// finger unlocks with a finger on the reader, while the password can be typed too. With
+// no reader, or no finger enrolled, PAM says so at once and nothing shows.
+func (s *screen) finger(login string) {
+	tell := func(text string) {
+		s.app.Post(func() {
+			s.hint = text
+			if !s.busy && !s.done && s.said != nil {
+				s.say(text, false)
+			}
+		})
+	}
+	for wrong := 0; wrong < 3; {
+		said, err := checkWith(fingerService, login, nil, tell)
+		if err != nil && strings.Contains(strings.ToLower(said), "timed out") {
+			continue // nobody touched it for a while: wait again
+		}
+		if err == nil {
+			s.app.Post(func() {
+				if !s.done {
+					pin.Forgive()
+					s.tried("", nil)
+				}
+			})
+			return
+		}
+		if !strings.Contains(err.Error(), "uthentication failure") {
+			tell("")
+			return
+		}
+		wrong++
+	}
+	tell("The finger was not known: type the password.")
+}
+
+// lockTry checks what was typed at the lock: a PIN unlocks the screen of the person who
+// set it; the password always does, and lets the PIN work again after too many wrong.
+func lockTry(me string, password func(string, []byte) (string, error)) func(string, []byte) (string, error) {
+	return func(who string, typed []byte) (string, error) {
+		if who == me && pin.Usable() && pin.Valid(string(typed)) && pin.Check(typed) {
+			return "", nil
+		}
+		said, err := password(who, typed)
+		if err == nil && who == me {
+			pin.Forgive()
+		}
+		return said, err
 	}
 }

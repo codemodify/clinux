@@ -42,17 +42,26 @@ type (
 func at[T any](p uintptr) *T { return (*T)(*(*unsafe.Pointer)(unsafe.Pointer(&p))) }
 
 // The conversation PAM calls back is made once: the framework keeps at most 1024 such
-// callbacks for the life of a program. Checks take turns, and the one running keeps
-// its password and PAM's words here.
+// callbacks for the life of a program. Each check running has its own talk, found by
+// the number PAM hands back (the conversation's data): a password and a finger are
+// checked at once.
 var (
-	turn     sync.Mutex
 	talkOnce sync.Once
 	pamTalk  uintptr
 	talkErr  error
 	calloc   uintptr
-	asked    []byte   // the password of the check running
-	words    []string // what PAM had to say to it
+
+	talksMu sync.Mutex
+	talks   = map[uintptr]*pamTalkState{}
+	lastID  uintptr
 )
+
+// pamTalkState is one check's: the password it gives, and what PAM says.
+type pamTalkState struct {
+	asked []byte
+	words []string
+	heard func(string) // told each thing PAM says, as it says it; may be nil
+}
 
 func conversationOnce() {
 	libc, err := dl.Open("libc.so.6")
@@ -67,7 +76,10 @@ func conversationOnce() {
 	pamTalk, talkErr = dl.NewCallback(func(a *dl.CallbackArgs) {
 		n, messages, replies := int(int32(a.Ints[0])), a.Ints[1], a.Ints[2]
 		a.R1 = pamConversation
-		if n <= 0 || n > 32 {
+		talksMu.Lock()
+		t := talks[a.Ints[3]]
+		talksMu.Unlock()
+		if n <= 0 || n > 32 || t == nil {
 			return
 		}
 		all := dl.Call(calloc, uintptr(n), unsafe.Sizeof(reply{})) // PAM frees it, and the texts
@@ -78,14 +90,18 @@ func conversationOnce() {
 			m := at[message](*at[uintptr](messages + i*unsafe.Sizeof(uintptr(0))))
 			switch m.style {
 			case pamHidden, pamAsked:
-				text := dl.Call(calloc, uintptr(len(asked)+1), 1)
+				text := dl.Call(calloc, uintptr(len(t.asked)+1), 1)
 				if text == 0 {
 					return
 				}
-				copy(dl.Bytes(text, len(asked)), asked)
+				copy(dl.Bytes(text, len(t.asked)), t.asked)
 				at[reply](all + i*unsafe.Sizeof(reply{})).text = text
 			case pamError, pamInfo:
-				words = append(words, strings.TrimSpace(dl.GoString(m.text)))
+				said := strings.TrimSpace(dl.GoString(m.text))
+				t.words = append(t.words, said)
+				if t.heard != nil {
+					t.heard(said)
+				}
 			}
 		}
 		*at[uintptr](replies) = all
@@ -96,6 +112,12 @@ func conversationOnce() {
 // check says whether it is the password of a person, and what PAM has to say about it.
 // The password is not kept.
 func check(user string, password []byte) (said string, err error) {
+	return checkWith(service, user, password, nil)
+}
+
+// checkWith asks PAM through one of its services; heard is told what PAM says as it
+// says it, as "Place your finger on the reader".
+func checkWith(service, user string, password []byte, heard func(string)) (said string, err error) {
 	pam, err := dl.Open("libpam.so.0")
 	if err != nil {
 		return "", fmt.Errorf("passwords cannot be checked: %w", err)
@@ -109,14 +131,21 @@ func check(user string, password []byte) (said string, err error) {
 	if talkOnce.Do(conversationOnce); talkErr != nil {
 		return "", talkErr
 	}
-	turn.Lock()
-	defer turn.Unlock()
-	asked, words = password, nil
-	defer func() { asked, words = nil, nil }()
+	t := &pamTalkState{asked: password, heard: heard}
+	talksMu.Lock()
+	lastID++
+	id := lastID
+	talks[id] = t
+	talksMu.Unlock()
+	defer func() {
+		talksMu.Lock()
+		delete(talks, id)
+		talksMu.Unlock()
+	}()
 
 	runtime.LockOSThread() // PAM keeps things by thread
 	defer runtime.UnlockOSThread()
-	conv := &conversation{talk: pamTalk}
+	conv := &conversation{talk: pamTalk, data: id}
 	handle := new(uintptr)
 	var pin runtime.Pinner
 	defer pin.Unpin()
@@ -138,7 +167,7 @@ func check(user string, password []byte) (said string, err error) {
 	}
 	dl.Call(call["pam_end"], *handle, uintptr(r))
 	runtime.KeepAlive(conv)
-	return strings.Join(words, "\n"), err
+	return strings.Join(t.words, "\n"), err
 }
 
 // selfTest is for the health check of a new system: all that is needed is there.

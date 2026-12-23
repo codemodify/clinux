@@ -14,6 +14,7 @@ import (
 
 	"github.com/codemodify/clinux/window-manager/internal/board"
 	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/pin"
 	"github.com/codemodify/clinux/window-manager/internal/players"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	ui "goframework.io/desktop-ui"
@@ -174,5 +175,45 @@ func TestLockWidgets(t *testing.T) {
 	s.charge()
 	if s.battery.Visible() {
 		t.Error("the battery shows though turned off")
+	}
+}
+
+// At the lock, the PIN unlocks the screen of the person who set it, and only after too
+// many wrong does it stop; the password always unlocks, and lets the PIN work again.
+func TestLockPIN(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	asked := 0
+	password := func(who string, typed []byte) (string, error) {
+		asked++
+		if string(typed) == "secret" {
+			return "", nil
+		}
+		return "", errWrong
+	}
+	try := lockTry("ann", password)
+	if _, err := try("ann", []byte("1357")); err == nil {
+		t.Fatal("a PIN with none set")
+	}
+	if err := pin.Set("1357"); err != nil {
+		t.Fatal(err)
+	}
+	asked = 0
+	if _, err := try("ann", []byte("1357")); err != nil || asked != 0 {
+		t.Fatal("the PIN did not unlock", err, asked)
+	}
+	if _, err := try("bob", []byte("1357")); err == nil {
+		t.Fatal("ann's PIN unlocked bob")
+	}
+	for range pin.MaxWrong {
+		try("ann", []byte("0000"))
+	}
+	if _, err := try("ann", []byte("1357")); err == nil {
+		t.Fatal("the PIN still works after too many wrong")
+	}
+	if _, err := try("ann", []byte("secret")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := try("ann", []byte("1357")); err != nil {
+		t.Fatal("the password did not let the PIN work again")
 	}
 }
