@@ -1330,3 +1330,45 @@ func TestDockLooks(t *testing.T) {
 		t.Error("the terminal does not glow red", pic.main)
 	}
 }
+
+// The parts at the end of the panel are dragged into another order; the clock dragged
+// among them stays there, and dragged out goes back to the middle.
+func TestPanelOrder(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p := d.s.panels["A"]
+	d.see(p.win, "panel-before")
+	at := func(c *tile) paint2d.Point {
+		r := widget.ToWindow(c, c.LocalBounds())
+		return paint2d.Pt(r.Min.X+r.Dx()/2, r.Min.Y+r.Dy()/2)
+	}
+	// The sound before the network.
+	to := at(p.network)
+	p.dragPart("sound", paint2d.Pt(to.X-4, to.Y), false)
+	p.dragPart("sound", paint2d.Pt(to.X-4, to.Y), true)
+	o := d.s.panelPrefs.order()
+	if slices.Index(o, "sound") > slices.Index(o, "network") {
+		t.Fatal("the sound is not before the network", o)
+	}
+	if data, _ := os.ReadFile(panelFile()); !strings.Contains(string(data), `"order"`) {
+		t.Fatal("not kept", string(data))
+	}
+	// The clock at the end, after the quick settings.
+	p = d.s.panels["A"]
+	q := at(p.quick)
+	p.dragPart("clock", paint2d.Pt(q.X+40, q.Y), true)
+	p = d.s.panels["A"]
+	if o := d.s.panelPrefs.order(); o[len(o)-1] != "clock" || slices.Contains(p.bar.middle.Children(), widget.Component(p.clock)) {
+		t.Fatal("the clock is not at the end", o)
+	}
+	d.see(p.win, "panel-clock-at-end")
+	// And back to the middle.
+	p.dragPart("clock", paint2d.Pt(300, q.Y), true)
+	p = d.s.panels["A"]
+	if slices.Contains(d.s.panelPrefs.order(), "clock") || !slices.Contains(p.bar.middle.Children(), widget.Component(p.clock)) {
+		t.Fatal("the clock is not back in the middle", d.s.panelPrefs.Order)
+	}
+	if (panelPrefs{Order: []string{"quick", "nothing"}}).order()[0] != "quick" || len((panelPrefs{Order: []string{"quick"}}).order()) != len(endParts) {
+		t.Error("an order with parts left out", (panelPrefs{Order: []string{"quick"}}).order())
+	}
+}

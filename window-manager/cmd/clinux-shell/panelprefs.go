@@ -29,6 +29,9 @@ type panelPrefs struct {
 	Quick []string `json:"quick"`
 	// Pinned are the apps kept on the panel, by their IDs, in their order.
 	Pinned []string `json:"pinned,omitempty"`
+	// Order is the order of the parts at the end, as dragged; with "clock" when the clock
+	// is among them.
+	Order []string `json:"order,omitempty"`
 	// Experience is the one Settings set last, kept for it.
 	Experience string `json:"experience,omitempty"`
 }
@@ -63,7 +66,7 @@ func (pp panelPrefs) upright() bool { return pp.edge() == "left" || pp.edge() ==
 func (pp panelPrefs) shows(part string) bool { return !slices.Contains(pp.Off, part) }
 
 func (pp panelPrefs) equal(o panelPrefs) bool {
-	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && pp.Fold == o.Fold && pp.Spaces == o.Spaces && slices.Equal(pp.Off, o.Off) && slices.Equal(pp.Pinned, o.Pinned) && slices.Equal(pp.Quick, o.Quick)
+	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && pp.Fold == o.Fold && pp.Spaces == o.Spaces && slices.Equal(pp.Off, o.Off) && slices.Equal(pp.Pinned, o.Pinned) && slices.Equal(pp.Quick, o.Quick) && slices.Equal(pp.order(), o.order())
 }
 
 const (

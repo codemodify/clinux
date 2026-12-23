@@ -30,9 +30,11 @@ type panel struct {
 	win    *ui.Window
 	bar    *bar
 	prefs  panelPrefs
-	thin   bool // hidden, but for a line at the edge that brings it back
-	hover  bool // the pointer is on it
-	start  *tile
+	// dragging is the order of the parts at the end while one is dragged.
+	dragging []string
+	thin     bool // hidden, but for a line at the edge that brings it back
+	hover    bool // the pointer is on it
+	start    *tile
 
 	spaces []*tile
 	tasks  map[uint32]*tile
@@ -122,8 +124,6 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.bar.start.Add(p.appMenus.row)
 	p.clock = newTile(0, "", "", func() { s.do("notices") })
 	p.clock.strong = true
-	p.bar.middle.Add(p.clock)
-	p.bar.middle.Add(p.appletRows["middle"])
 
 	settings := func(area string) func() { return func() { s.run(talk.Settings, area) } }
 	p.film = newTile(style.IconVideo, "", "The screen or a window is being shared", nil)
@@ -149,14 +149,12 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.focus = newTile(style.IconClock, "", "Focus: notifications wait", nil)
 	p.focus.on = true
 	p.focus.do = func() { s.focusMenu(p.focus, paint2d.Pt(0, p.focus.LocalBounds().Max.Y)) }
-	p.bar.end.Add(p.focus)
-	p.bar.end.Add(p.media)
 	p.fold = newTile(style.IconArrowUp, "", "Icons of apps", func() { s.toggle("tray", s.trayCard) })
-	p.bar.end.Add(p.fold)
-	p.bar.end.Add(p.appletRows["end"])
-	for _, t := range []*tile{p.recording, p.filming, p.film, p.language, p.network, p.bluetooth, p.sound, p.battery, p.bell, p.quick} {
-		p.bar.end.Add(t)
+	for _, id := range append(slices.Clone(endParts), "clock") {
+		t := p.endTile(id)
+		t.dragged = func(at paint2d.Point, done bool) { p.dragPart(id, at, done) }
 	}
+	p.arrangeEnd(pp.order())
 	p.update()
 
 	p.bar.menu = func(at paint2d.Point) { p.editMenu(at) }

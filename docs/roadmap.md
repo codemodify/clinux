@@ -264,7 +264,8 @@ Desktop (clinux-shell, clinux-display):
     panel goes on any edge, upright at the left and right, floats, and hides when a
     window covers it, coming back at the pointer; a right click on it is the edit menu
     (edge, parts, floating, hiding); Settings has Panel; cards and bubbles follow its
-    edge. Dragging parts to new places waits for step 13's experiences.
+    edge. The parts at the end are dragged into another order, the clock among them
+    or back to the middle (2026-12-23); Familiar has the clock at the end.
 11. Smart app icons (pinned and open in one row, Super+1..9, previews, right-click
     actions, badges and progress, End task); status extras (privacy dots, media controls,
     a clock with a calendar, the tray folded, workspace styles).
