@@ -34,6 +34,7 @@ type panel struct {
 	trays  map[string]*tile
 
 	clock, film, language, network, bluetooth, sound, battery, bell *tile
+	recording, filming                                              *tile // the microphone and a camera in use
 }
 
 // layPanels has one panel on each screen.
@@ -93,9 +94,12 @@ func (s *shell) newPanel(x talk.Screen) (*panel, error) {
 	p.sound.middle = func() { go s.machine.mute() }
 	p.sound.wheel = func(up bool) { s.louder(up) }
 	p.battery = newTile(markBattery[10], "", "", func() { s.do("quick") })
+	p.recording = newTile(markMicrophone, "", "", settings("privacy"))
+	p.filming = newTile(style.IconVideo, "", "", settings("privacy"))
+	p.recording.on, p.filming.on = true, true
 	p.bell = newTile(style.IconBell, "", "", func() { s.do("notices") })
 	quick := newTile(markPower, "", "Quick settings (Super+A)", func() { s.do("quick") })
-	for _, t := range []*tile{p.film, p.language, p.network, p.bluetooth, p.sound, p.battery, p.bell, quick} {
+	for _, t := range []*tile{p.recording, p.filming, p.film, p.language, p.network, p.bluetooth, p.sound, p.battery, p.bell, quick} {
 		p.bar.end.Add(t)
 	}
 	p.update()
@@ -132,6 +136,10 @@ func (p *panel) update() {
 	p.trayItems()
 
 	show(p.film, s.state.Films > 0)
+	show(p.recording, s.status.Recording != "")
+	p.recording.set(markMicrophone, "", "Using the microphone: "+s.status.Recording)
+	show(p.filming, s.status.Filming != "")
+	p.filming.set(style.IconVideo, "", "Using the camera: "+s.status.Filming)
 	show(p.language, len(s.state.Languages) > 1)
 	if i := s.state.Language; i >= 0 && i < len(s.state.Languages) {
 		id := s.state.Languages[i]

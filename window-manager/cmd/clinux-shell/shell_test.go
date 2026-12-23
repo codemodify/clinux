@@ -111,6 +111,17 @@ func TestPanel(t *testing.T) {
 	}
 	a, b := d.s.panels["A"], d.s.panels["B"]
 	d.see(a.win, "panel")
+	if a.recording.Visible() || a.filming.Visible() {
+		t.Error("the microphone is in use, says the panel")
+	}
+	d.s.status.Recording = "Recorder"
+	d.s.statusChanged()
+	if !a.recording.Visible() || a.recording.tip != "Using the microphone: Recorder" {
+		t.Error("the microphone's use is not shown")
+	}
+	d.see(a.win, "panel-recording")
+	d.s.status.Recording = ""
+	d.s.statusChanged()
 	if len(a.tasks) != 2 || len(b.tasks) != 1 || len(a.spaces) != 2 || !a.spaces[1].on || a.spaces[0].faded {
 		t.Errorf("windows %d and %d, workspaces %d", len(a.tasks), len(b.tasks), len(a.spaces))
 	}
@@ -501,5 +512,26 @@ func TestScreenKeys(t *testing.T) {
 	d.s.toggleScreenKeys()
 	if d.s.keyboard != nil {
 		t.Error("the keyboard stays")
+	}
+}
+
+func TestInUse(t *testing.T) {
+	dump := `[{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"Recorder"}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"idle","props":{"media.class":"Stream/Input/Audio","application.name":"Idle"}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Output/Audio","application.name":"Player"}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Video","node.name":"meeting"}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"Recorder"}}}]`
+	recording, filming := streams([]byte(dump))
+	if !slices.Equal(recording, []string{"Recorder"}) || !slices.Equal(filming, []string{"meeting"}) {
+		t.Errorf("recording %q, filming %q", recording, filming)
+	}
+	proc := t.TempDir()
+	for pid, link := range map[string]string{"10": "/dev/video0", "11": "/dev/null", "12": "/dev/video2"} {
+		os.MkdirAll(filepath.Join(proc, pid, "fd"), 0o755)
+		os.Symlink(link, filepath.Join(proc, pid, "fd", "3"))
+		os.WriteFile(filepath.Join(proc, pid, "comm"), []byte(map[string]string{"10": "cheese", "11": "cat", "12": "cheese"}[pid]+"\n"), 0o644)
+	}
+	if users := cameraUsers(proc); !slices.Equal(users, []string{"cheese"}) {
+		t.Errorf("the camera is used by %q", users)
 	}
 }

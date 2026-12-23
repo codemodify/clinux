@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"log"
 	"net/netip"
 	"os"
@@ -33,6 +34,9 @@ type status struct {
 	Bluetooth  bool // there is an adapter
 	BlueOn     bool
 	BlueDevice string // connected
+	// Recording and Filming are the apps using the microphone and a camera now, by name,
+	// separated by ", "; "" for none.
+	Recording, Filming string
 }
 
 // machine reads and changes it. It tells of every change.
@@ -40,6 +44,9 @@ type machine struct {
 	tell   func(status)
 	last   status
 	again  chan string // what to look at
+	v4l2   []string    // the programs that hold a camera's device, by name
+	piped  []string    // the apps filming through PipeWire
+	cams   chan []string
 	system *dbus.Conn
 }
 
@@ -64,12 +71,16 @@ func (m *machine) watch() {
 		}
 	}
 	go m.listen()
+	m.cams = make(chan []string)
+	go m.cameras()
 	tick := time.NewTicker(15 * time.Second)
 	m.read("")
 	for {
 		what := "power"
 		select {
 		case <-tick.C:
+		case m.v4l2 = <-m.cams:
+			what = "camera"
 		case what = <-m.again:
 			time.Sleep(50 * time.Millisecond) // more often comes at once
 		}
@@ -103,7 +114,8 @@ func (m *machine) listen() {
 		}
 		m.look("sound")
 		for lines := bufio.NewScanner(out); lines.Scan(); {
-			if s := lines.Text(); strings.Contains(s, `"channelVolumes"`) || strings.Contains(s, `"mute"`) || strings.Contains(s, "default.audio.sink") {
+			if s := lines.Text(); strings.Contains(s, `"channelVolumes"`) || strings.Contains(s, `"mute"`) || strings.Contains(s, "default.audio.sink") ||
+				strings.Contains(s, `"state"`) || strings.Contains(s, "Stream/Input/") {
 				m.look("sound")
 			}
 		}
@@ -118,6 +130,13 @@ func (m *machine) read(what string) {
 		out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output()
 		s.Volume, s.Muted, s.Sound = volume(string(out))
 		s.Sound = s.Sound && err == nil
+		if dump, err := exec.Command("pw-dump", "--no-colors").Output(); err == nil {
+			recording, filming := streams(dump)
+			s.Recording, m.piped = strings.Join(recording, ", "), filming
+		}
+	}
+	if what == "" || what == "sound" || what == "camera" {
+		s.Filming = strings.Join(slices.Compact(slices.Sorted(slices.Values(slices.Concat(m.piped, m.v4l2)))), ", ")
 	}
 	if what == "" || what == "power" {
 		s.Battery, s.Charging = battery0("/sys/class/power_supply")
@@ -335,4 +354,75 @@ func (m *machine) setVolume(percent int) {
 func (m *machine) mute() {
 	exec.Command("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle").Run()
 	m.look("sound")
+}
+
+// streams are the apps recording from a microphone and from a camera through PipeWire,
+// by name, from what pw-dump says.
+func streams(dump []byte) (recording, filming []string) {
+	var objects []struct {
+		Type string `json:"type"`
+		Info struct {
+			State string         `json:"state"`
+			Props map[string]any `json:"props"`
+		} `json:"info"`
+	}
+	if json.Unmarshal(dump, &objects) != nil {
+		return nil, nil
+	}
+	for _, o := range objects {
+		if o.Type != "PipeWire:Interface:Node" || o.Info.State != "running" {
+			continue
+		}
+		name, _ := o.Info.Props["application.name"].(string)
+		if name == "" {
+			name, _ = o.Info.Props["node.name"].(string)
+		}
+		switch o.Info.Props["media.class"] {
+		case "Stream/Input/Audio":
+			recording = append(recording, name)
+		case "Stream/Input/Video":
+			filming = append(filming, name)
+		}
+	}
+	slices.Sort(recording)
+	slices.Sort(filming)
+	return slices.Compact(recording), slices.Compact(filming)
+}
+
+// cameras looks every few seconds for the programs that hold a camera's device, where
+// the machine has a camera: an app may read it without PipeWire.
+func (m *machine) cameras() {
+	var last []string
+	for range time.Tick(5 * time.Second) {
+		var users []string
+		if nodes, _ := filepath.Glob("/dev/video*"); len(nodes) > 0 {
+			users = cameraUsers("/proc")
+		}
+		if !slices.Equal(users, last) {
+			last = users
+			m.cams <- users
+		}
+	}
+}
+
+// cameraUsers are the programs, by name, with a camera's device open: those of the
+// person's own that /proc shows.
+func cameraUsers(proc string) []string {
+	var out []string
+	pids, _ := os.ReadDir(proc)
+	for _, p := range pids {
+		if p.Name()[0] < '0' || p.Name()[0] > '9' {
+			continue
+		}
+		fds, _ := os.ReadDir(filepath.Join(proc, p.Name(), "fd"))
+		for _, fd := range fds {
+			if to, err := os.Readlink(filepath.Join(proc, p.Name(), "fd", fd.Name())); err == nil && strings.HasPrefix(to, "/dev/video") {
+				comm, _ := os.ReadFile(filepath.Join(proc, p.Name(), "comm"))
+				out = append(out, strings.TrimSpace(string(comm)))
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
