@@ -55,7 +55,13 @@ type window struct {
 	picked map[string]string          // the device shown of each section of devices
 	bar    *widgets.FlexBox           // Reset and Apply
 	put    *widgets.Button            // Apply
-	revert *widgets.Button            // Reset
+	tryIt  *widgets.Button            // Try: apply for now
+	trying bool                       // the next Apply is a Try
+	// trial tells of a change tried for now, with Keep and Undo.
+	trial     *widgets.FlexBox
+	trialText *widgets.Label
+	tried     *engine.Pending // the change tried, while it is
+	revert    *widgets.Button // Reset
 	// command is the change not applied yet, as a command line.
 	command *widgets.TextField
 	// hideMissing leaves out the pages of devices the machine has none of.
@@ -191,6 +197,8 @@ func newWindow(post func(func())) *window {
 	w.revert.Tip = "Show the settings as they are again"
 	w.put = widgets.NewButton("Apply", func() { w.applyHeld("", nil) })
 	w.put.Primary = true
+	w.tryIt = widgets.NewButton("Try", func() { w.trying = true; w.applyHeld("", nil) })
+	w.tryIt.Tip = "Change it for now: it goes back when you log out, unless you keep it"
 	w.bar = widgets.NewRow().WithGap(10).WithPadding(24, 10, 24, 14).WithAlign(layout.AlignCenter)
 	// The same change as a command, to copy into a script.
 	w.command = widgets.NewTextField("", "", nil)
@@ -199,8 +207,9 @@ func newWindow(post func(func())) *window {
 	w.command.SetVisible(false)
 	w.bar.AddFlex(w.command, 1)
 	w.bar.Add(w.revert)
+	w.bar.Add(w.tryIt)
 	w.bar.Add(w.put)
-	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
+	right := widgets.NewColumn(top, w.newTrial()).WithAlign(layout.AlignStretch)
 	right.AddFlex(w.scroll, 1)
 	right.Add(w.bar)
 	w.marks()
@@ -809,9 +818,23 @@ func (w *window) marks() {
 	changed := w.changed()
 	w.put.SetEnabled(changed)
 	w.revert.SetEnabled(changed)
+	w.tryIt.SetEnabled(changed && w.heldParts() == 1) // one change is tried at a time
 	w.command.SetText(w.asCommand())
 	w.command.SetVisible(changed)
 	w.bar.RequestLayout()
+}
+
+// heldParts counts the records on the page with values not applied yet.
+func (w *window) heldParts() int {
+	n := 0
+	for _, s := range w.shown.Sections {
+		for _, r := range s.Records {
+			if len(w.held[formKey(w.shown, s, r)]) > 0 {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // asCommand is what was set on the page and not applied, as system-config commands.
@@ -893,6 +916,8 @@ func (w *window) applyHeld(only string, next func()) {
 		}
 	}
 	area := w.shown
+	try := w.trying
+	w.trying = false
 	var one func(int)
 	one = func(i int) {
 		if i == len(parts) {
@@ -936,7 +961,7 @@ func (w *window) applyHeld(only string, next func()) {
 		if p.s.Pick {
 			title = p.r.Title
 		}
-		request := settings.Request{Area: area.ID, Section: p.s.ID, Key: p.r.Key, Values: p.values}
+		request := settings.Request{Area: area.ID, Section: p.s.ID, Key: p.r.Key, Values: p.values, Try: try}
 		w.put.SetEnabled(false)
 		w.apply(request, title, false, func(err error) bool {
 			if err != nil {
@@ -1222,8 +1247,13 @@ func sentence(s string) string {
 	return s
 }
 
-// settle asks whether a risky change is kept. Without an answer it is reversed.
+// settle asks whether a risky change is kept. Without an answer it is reversed. A change
+// tried for now is told of above the page, with Keep and Undo, until one is chosen.
 func (w *window) settle(pending *engine.Pending) {
+	if pending != nil && pending.Trial {
+		w.showTrial(pending)
+		return
+	}
 	if pending == nil || w.waiting {
 		return
 	}

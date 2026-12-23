@@ -394,6 +394,33 @@ func TestSwitchWaitsForApply(t *testing.T) {
 	s.until("the page to follow", func() bool { return !last[*widgets.Switch](s).On && !s.w.put.Enabled() })
 }
 
+// Try changes it for now, and says so above the page until it is kept or undone.
+func TestTry(t *testing.T) {
+	m, s := start(t, 0)
+	s.win.ClickComponent(last[*widgets.Switch](s))
+	if !s.w.tryIt.Enabled() {
+		t.Fatal("Try is not ready")
+	}
+	s.press("Try")
+	s.until("the change to be tried", func() bool { return m.value("automatic") == Off && s.w.trial.Visible() })
+	if !strings.Contains(s.w.trialText.Text, "Trying:") {
+		t.Errorf("the trial says %q", s.w.trialText.Text)
+	}
+	s.shot("trial")
+	s.press("Undo")
+	s.until("the change to go back", func() bool { return m.value("automatic") == On && !s.w.trial.Visible() })
+
+	s.until("the page to follow", func() bool { return last[*widgets.Switch](s).On })
+	s.win.ClickComponent(last[*widgets.Switch](s))
+	s.press("Try")
+	s.until("the change to be tried again", func() bool { return s.w.trial.Visible() })
+	s.press("Keep")
+	s.until("the trial to end", func() bool { return !s.w.trial.Visible() })
+	if m.value("automatic") != Off {
+		t.Error("a kept change went back")
+	}
+}
+
 func TestMistakeShowsWhereItIs(t *testing.T) {
 	m, s := start(t, 0)
 	zone := last[*widgets.ComboBox](s)
