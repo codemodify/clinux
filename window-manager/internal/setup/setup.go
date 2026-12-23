@@ -50,6 +50,13 @@ type Input struct {
 	PointerSize float64 `json:"pointer_size,omitempty"`
 	// Languages can be typed in besides those of the machine's keyboard.
 	Languages []string `json:"languages,omitempty"`
+	// StickyKeys holds Shift, Ctrl, Alt or Super pressed alone for the next key.
+	StickyKeys bool `json:"sticky_keys,omitempty"`
+	// SlowKeys is how long, in milliseconds, a key is held before it counts; 0 is at once.
+	SlowKeys int `json:"slow_keys,omitempty"`
+	// BounceKeys is how long, in milliseconds, after a key is let go pressing it again
+	// is left out; 0 is never.
+	BounceKeys int `json:"bounce_keys,omitempty"`
 }
 
 // Usual is how they behave until something else is wanted.
@@ -196,6 +203,9 @@ func (w Wanted) Check() error {
 		if far := 1 << 20; s.X > far || s.X < -far || s.Y > far || s.Y < -far {
 			return fmt.Errorf("%s: too far away", name)
 		}
+	}
+	if i := w.Input; i != nil && (i.SlowKeys < 0 || i.SlowKeys > 5000 || i.BounceKeys < 0 || i.BounceKeys > 5000) {
+		return fmt.Errorf("slow keys of %d ms, bounce keys of %d: each from 0 to 5000", i.SlowKeys, i.BounceKeys)
 	}
 	if r := w.Remote; r != nil && (r.VNC || r.RDP) && r.Password == "" {
 		return errors.New("showing the desktop needs a password")

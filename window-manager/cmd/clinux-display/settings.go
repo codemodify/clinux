@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/codemodify/clinux/window-manager/internal/keyhelp"
 	"github.com/codemodify/clinux/window-manager/internal/kms"
 	"github.com/codemodify/clinux/window-manager/internal/language"
 	"github.com/codemodify/clinux/window-manager/internal/layout"
@@ -261,6 +262,7 @@ func (d *display) applyInput() {
 		numLock = d.desk.Lights()&1 != 0
 	}
 	d.desk.SetKeys(rate, i.RepeatDelay, numLock)
+	d.keys(d.keyHelp.Set(keyhelp.Help{Sticky: i.StickyKeys, Slow: time.Duration(i.SlowKeys) * time.Millisecond, Bounce: time.Duration(i.BounceKeys) * time.Millisecond}))
 	if size := float32(i.PointerSize); size != d.desk.PointerSize {
 		d.desk.PointerSize = size
 		d.desk.Repaint()

@@ -23,6 +23,7 @@ import (
 
 	"github.com/codemodify/clinux/window-manager/internal/apps"
 	"github.com/codemodify/clinux/window-manager/internal/input"
+	"github.com/codemodify/clinux/window-manager/internal/keyhelp"
 	"github.com/codemodify/clinux/window-manager/internal/kms"
 	"github.com/codemodify/clinux/window-manager/internal/seat"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
@@ -72,6 +73,7 @@ type display struct {
 	picture   string          // the wallpaper's file, shown when the owner has chosen none
 	shown     string          // the file of the picture in wallpaper
 	held      map[uint32]bool // for the display's own shortcuts
+	keyHelp   *keyhelp.Filter // sticky, slow and bounce keys
 	quit      bool
 	alone     bool       // only the first app is shown; the display ends with it
 	firstOver chan error // the first app ended, and how
@@ -101,7 +103,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 	if alone && len(first) == 0 {
 		return fmt.Errorf("-alone needs the app to show")
 	}
-	d := &display{held: map[uint32]bool{}, refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
+	d := &display{held: map[uint32]bool{}, keyHelp: keyhelp.New(), refused: map[*kms.Screen]map[string]bool{}, paces: make(chan *screen, 64)}
 	d.alone, d.firstOver = alone, make(chan error, 1)
 	d.helpers.sockets = make(chan chan *os.File)
 	d.saved, d.greeter = make(chan func(), 8), login
@@ -233,6 +235,11 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		if next == 0 || film > 0 && film < next {
 			next = film
 		}
+		if due := d.keyHelp.Due(); !due.IsZero() { // a slow key held long enough
+			if wait := max(time.Until(due), time.Millisecond); next == 0 || wait < next {
+				next = wait
+			}
+		}
 		if next > 0 {
 			rest.Reset(next)
 		} else {
@@ -278,6 +285,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		case <-d.logic.timer.C:
 			d.logic.late(d.desk)
 		case <-rest.C:
+			d.keys(d.keyHelp.Wake(uint32(now() / 1000)))
 		case <-minute.C:
 			d.applyNight()
 		case a := <-d.seat.Asks:
@@ -437,10 +445,26 @@ func (d *display) event(e input.Event) {
 		if e.Pressed && e.Layout != "" {
 			d.desk.UseLanguageOf(e.Layout) // this keyboard types in its own
 		}
-		if !d.shortcut(e) {
-			d.desk.Key(e.Time, e.Code, e.Pressed)
-			d.light()
+		if !d.keyHelp.On() {
+			d.key(e)
+			break
 		}
+		d.keys(d.keyHelp.Key(keyhelp.Key{Time: e.Time, Code: e.Code, Pressed: e.Pressed}))
+	}
+}
+
+// keys are those sticky, slow and bounce keys let through.
+func (d *display) keys(keys []keyhelp.Key) {
+	for _, k := range keys {
+		d.key(input.Event{Kind: input.Key, Time: k.Time, Code: k.Code, Pressed: k.Pressed})
+	}
+}
+
+// key is a key as it is meant.
+func (d *display) key(e input.Event) {
+	if !d.shortcut(e) {
+		d.desk.Key(e.Time, e.Code, e.Pressed)
+		d.light()
 	}
 }
 
