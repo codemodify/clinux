@@ -6,8 +6,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -146,6 +148,36 @@ type screen struct {
 	w   *window
 }
 
+// wrap, where a test sets it, stands between the window and its service.
+var wrap func(rpc.Service) rpc.Service
+
+// plugged is a service with one more page while a device is plugged in.
+type plugged struct {
+	rpc.Service
+	in *atomic.Bool
+}
+
+func (p plugged) Areas(ctx context.Context) ([]Area, error) {
+	areas, err := p.Service.Areas(ctx)
+	if p.in.Load() {
+		areas = append(areas, Area{ID: "tablet", Title: "Drawing tablet"})
+	}
+	return areas, err
+}
+
+func TestPagesComeAndGo(t *testing.T) {
+	in := &atomic.Bool{}
+	wrap = func(r rpc.Service) rpc.Service { return plugged{r, in} }
+	defer func() { wrap = nil }()
+	_, s := start(t, 0)
+	go s.w.followPages(20 * time.Millisecond) // sooner than the window's own
+	shown := func() bool { return slices.ContainsFunc(s.w.rows, func(r row) bool { return r.title == "Drawing tablet" }) }
+	in.Store(true)
+	s.until("the tablet's page", shown)
+	in.Store(false)
+	s.until("the tablet's page to go", func() bool { return !shown() })
+}
+
 func start(t *testing.T, guard int) (*machine, *screen) {
 	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
 		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"},
@@ -162,6 +194,9 @@ func start(t *testing.T, guard int) (*machine, *screen) {
 	}
 	w := newWindow(app.Post)
 	w.service = rpc.Local{Engine: e}
+	if wrap != nil {
+		w.service = wrap(w.service)
+	}
 	win.SetContent(w.root)
 	w.start()
 	s := &screen{t, app, win, w}

@@ -191,8 +191,42 @@ func (w *window) start() {
 				w.show(areas[w.rows[chosen].area].ID)
 			}
 			w.settle(pending)
+			go w.followPages(pagesEvery)
 		}
 	})
+}
+
+// pagesEvery is how often the list of pages is read again: a page of devices comes
+// when one is plugged in, and goes when the last is taken out.
+var pagesEvery = 3 * time.Second
+
+// followPages reads the list of pages again and again, and shows it where it changed.
+func (w *window) followPages(every time.Duration) {
+	for {
+		time.Sleep(every)
+		areas, err := w.service.Areas(context.Background())
+		if err != nil {
+			continue
+		}
+		w.post(func() {
+			same := len(areas) == len(w.areas)
+			for i := 0; same && i < len(areas); i++ {
+				same = areas[i].ID == w.areas[i].ID
+			}
+			if same {
+				return
+			}
+			w.areas, w.rows = areas, sidebar(areas)
+			w.list.Count, w.list.Selected = len(w.rows), 0
+			for i, r := range w.rows {
+				if r.area >= 0 && areas[r.area].ID == w.current {
+					w.list.Selected = i
+				}
+			}
+			w.list.RequestLayout()
+			w.list.Invalidate()
+		})
+	}
 }
 
 // was is the page an old area's name opens now: "screens" opens Monitors.
