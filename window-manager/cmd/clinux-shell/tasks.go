@@ -162,6 +162,7 @@ func (p *panel) windowTile(w talk.Window) *tile {
 		t.widest, t.height = 190, 28
 		t.middle = func() { s.send(talk.Order{Close: id}) }
 		t.menu = func(at paint2d.Point) { p.appMenu(t, "", id, at) }
+		t.hover = func(in bool) { p.preview(t, id, in) }
 		p.tasks[w.ID] = t
 	}
 	name := s.title(w)

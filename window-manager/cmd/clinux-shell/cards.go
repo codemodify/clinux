@@ -312,7 +312,9 @@ func folder() string {
 
 // shoot takes a picture into the pictures folder, and tells done where it is.
 func (s *shell) shoot(p talk.Picture, done func(talk.Saved)) {
-	p.File = filepath.Join(folder(), time.Now().Format("2006-01-02 15.04.05.00")+".png")
+	if p.File == "" {
+		p.File = filepath.Join(folder(), time.Now().Format("2006-01-02 15.04.05.00")+".png")
+	}
 	s.saved = append(s.saved, done)
 	s.send(talk.Order{Picture: &p})
 }

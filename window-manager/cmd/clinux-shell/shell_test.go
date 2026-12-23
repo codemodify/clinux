@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"github.com/codemodify/clinux/window-manager/internal/applet"
+	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -699,4 +701,47 @@ func TestPanelStyles(t *testing.T) {
 		t.Fatal("workspaces are not dots, or the fold shows with no tray")
 	}
 	d.see(a.win, "panel-dots")
+}
+
+// Resting on a window's part of the panel shows its picture; leaving takes it away.
+func TestPreview(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	st := d.s.state
+	st.Windows[1].Place = link.Rect{X: 100, Y: 100, W: 800, H: 500}
+	d.s.hear(talk.News{State: &st})
+	mail := d.s.panels["A"].tasks[2]
+	mail.MouseEnter()
+	var asked *talk.Picture
+	for range 200 {
+		d.s.app.DrainPosted()
+		if o := d.last(); o.Picture != nil {
+			asked = o.Picture
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if asked == nil || asked.Window != 2 || !strings.HasPrefix(asked.File, os.Getenv("XDG_RUNTIME_DIR")) {
+		t.Fatalf("the picture asked for: %+v", asked)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 80, 50))
+	for i := range img.Pix {
+		img.Pix[i] = byte(i * 7)
+	}
+	f, _ := os.Create(asked.File)
+	png.Encode(f, img)
+	f.Close()
+	d.s.hear(talk.News{Picture: &talk.Saved{Path: asked.File}})
+	pv := d.s.previewing
+	if pv == nil || pv.win == nil {
+		t.Fatal("no picture is shown")
+	}
+	if _, err := os.Stat(asked.File); err == nil {
+		t.Error("the picture's file stays")
+	}
+	d.see(pv.win, "preview")
+	mail.MouseExit()
+	if d.s.previewing != nil || !pv.win.Closed() {
+		t.Error("the picture stays after the pointer left")
+	}
 }

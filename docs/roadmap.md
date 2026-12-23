@@ -268,6 +268,12 @@ Desktop (clinux-shell, clinux-display):
 11. Smart app icons (pinned and open in one row, Super+1..9, previews, right-click
     actions, badges and progress, End task); status extras (privacy dots, media controls,
     a clock with a calendar, the tray folded, workspace styles).
+    **Done 2026-12-23**: pinned apps and windows in one row, the app's own actions and
+    pinning on a right click, End task (the display stops the program), Super+Alt+1..9
+    (Super+1..0 stay the workspaces'), counts and progress (LauncherEntry), a window's
+    picture when the pointer rests on it; what plays, with its controls (MPRIS); the
+    tray folded behind one button; workspaces as numbers or dots. The privacy dots and
+    the calendar were there already.
 12. Quick settings that can be arranged; a small panel per topic by key; a searchable
     menu of system commands; emoji picker; screen recording; focus timer.
 13. Experiences to pick from, each a set of settings: today's bar, Familiar (Windows),

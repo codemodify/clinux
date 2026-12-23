@@ -116,7 +116,8 @@ type tile struct {
 	// or below 0 for none).
 	badge    string
 	progress float32
-	pinned   bool // an app kept on the panel with no window open
+	pinned   bool       // an app kept on the panel with no window open
+	hover    func(bool) // the pointer came onto it, or left it
 }
 
 func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {
@@ -295,8 +296,22 @@ func (t *tile) paintMark(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Col
 	}
 }
 
-func (t *tile) MouseEnter() { t.Base.MouseEnter(); t.Invalidate() }
-func (t *tile) MouseExit()  { t.Base.MouseExit(); t.down = false; t.Invalidate() }
+func (t *tile) MouseEnter() {
+	t.Base.MouseEnter()
+	t.Invalidate()
+	if t.hover != nil {
+		t.hover(true)
+	}
+}
+
+func (t *tile) MouseExit() {
+	t.Base.MouseExit()
+	t.down = false
+	t.Invalidate()
+	if t.hover != nil {
+		t.hover(false)
+	}
+}
 
 func (t *tile) MousePress(e widget.MouseEvent) bool {
 	switch {
