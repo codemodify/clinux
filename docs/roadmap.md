@@ -239,7 +239,11 @@ Settings (system-config and its three windows):
    packages, old logs, crash reports, the Trash and small pictures. Checked in tests
    only: the VMs have no Wi-Fi.
 8. Firmware updates and device security; sign-in by fingerprint, PIN or automatically;
-   backup of files and settings.
+   backup of files and settings. **In part 2026-12-23**: Health shows the device's
+   security (Secure Boot, the TPM, disk encryption, the firewall, signing in); Users
+   names one person signed in by itself once after each start (clinux-login, its own
+   pam.d service). Firmware updates, fingerprint, PIN and backup wait for the owner's
+   choices.
 
 Desktop (clinux-shell, clinux-display):
 
