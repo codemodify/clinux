@@ -51,6 +51,9 @@ type dockPrefs struct {
 	Screens string `json:"screens,omitempty"`
 	// Labels has the apps' names beside their pictures, as a taskbar has them.
 	Labels bool `json:"labels,omitempty"`
+	// Spaces is "all", the default (windows of every workspace), or "this" (only those of
+	// the workspace shown).
+	Spaces string `json:"spaces,omitempty"`
 }
 
 func dockFile() string { return filepath.Join(filepath.Dir(panelFile()), "dock.json") }
@@ -79,7 +82,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -302,6 +305,9 @@ func (d *dock) dockApps() (ids []string, windows map[string][]talk.Window) {
 	}
 	for _, w := range s.state.Windows {
 		if w.Screen != d.screen.Name && len(s.state.Screens) > 1 && d.prefs.Screens != "main" {
+			continue
+		}
+		if d.prefs.Spaces == "this" && w.Space != s.state.Space {
 			continue
 		}
 		id := s.appID(w)

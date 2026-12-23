@@ -1131,3 +1131,25 @@ func TestWindowMenus(t *testing.T) {
 		t.Fatalf("exposed: %+v", o.Wish)
 	}
 }
+
+// The dock can show only the windows of the workspace shown.
+func TestDockThisSpace(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.dockPrefs = dockPrefs{Hide: "never", Spaces: "this", Recent: -1}
+	d.s.layPanels()
+	_, windows := d.s.docks["A"].dockApps()
+	for id, list := range windows {
+		for _, w := range list {
+			if w.Space != d.s.state.Space {
+				t.Errorf("%s's window %d on workspace %d is on the dock of workspace %d", id, w.ID, w.Space, d.s.state.Space)
+			}
+		}
+	}
+	d.s.dockPrefs.Spaces = ""
+	d.s.layPanels()
+	_, all := d.s.docks["A"].dockApps()
+	if len(all["clinux-terminal"]) <= len(windows["clinux-terminal"]) {
+		t.Error("every workspace's windows are not on the dock", all, windows)
+	}
+}
