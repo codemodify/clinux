@@ -59,6 +59,7 @@ type Desk struct {
 	corner   string  // the corner of the screen the pointer was pushed into
 	Effects  Effects
 	docked   map[uint32]link.Rect     // where windows go when put away, on the dock
+	peek     uint32                   // the window shown alone, the others faint, while the dock's list points at it
 	goings   []*going                 // windows on their way there
 	turning  *turn                    // going to another workspace
 	snapping bool                     // a picture of the windows alone is painted

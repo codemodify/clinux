@@ -294,3 +294,40 @@ func TestGoingIntoDock(t *testing.T) {
 		}
 	}
 }
+
+// Peeking from the dock's list shows a window alone, even one put away; others are faint.
+func TestPeek(t *testing.T) {
+	r := startWith(t, layout.New())
+	a := r.raw(t)
+	a.window()
+	settled := func() { a.trip(); a.trip(); a.trip() }
+	settled()
+	red := [4]byte{255, 0, 0, 255}
+	shown := r.middle()
+	if shown == red {
+		t.Fatal("the window is not drawn")
+	}
+	var id uint32
+	r.do(func() {
+		id = r.windows[0].id
+		r.Report(link.Report{Wish: &link.Wish{Window: id, What: "minimize", On: true}})
+	})
+	settled()
+	if got := r.middle(); got != red {
+		t.Fatal("put away, it is still drawn", got)
+	}
+	r.do(func() { r.SetPeek(id) })
+	if got := r.middle(); got != shown {
+		t.Error("peeked at, it is not shown", got, shown)
+	}
+	r.do(func() { r.SetPeek(0) })
+	if got := r.middle(); got != red {
+		t.Error("the peek does not end", got)
+	}
+	r.do(func() { r.SetPeek(id + 100) })
+	r.do(func() {
+		if r.peek != 0 {
+			t.Error("a peek at no window")
+		}
+	})
+}

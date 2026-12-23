@@ -35,6 +35,7 @@ func (d *dock) windowList(id string, list []talk.Window) *card {
 		one.Add(widgets.NewSpacerSize(each, 1))
 		row.Add(one)
 		box.do = func() { s.close(); s.send(talk.Order{Activate: wid}) }
+		box.peek = func(on bool) { s.peek(wid, on) }
 		// Nothing of a private window while the screen is shared; nothing of one put away.
 		if w.Minimized || w.Private && s.state.Films > 0 {
 			box.words = "Put away"
@@ -58,7 +59,24 @@ func (d *dock) windowList(id string, list []talk.Window) *card {
 		w, h = each+30, n*(tall+50)+30
 	}
 	t := d.apps[id]
-	return s.show(w, h, func(link.Rect) (int, int) { return d.beside(t, w, h) }, row, nil)
+	c := s.show(w, h, func(link.Rect) (int, int) { return d.beside(t, w, h) }, row, nil)
+	if c != nil {
+		c.closed = func() { s.peek(s.peeking, false) }
+	}
+	return c
+}
+
+// peek shows a window alone on the screen, the others faint, while the pointer is on its
+// picture in a list; or ends it.
+func (s *shell) peek(id uint32, on bool) {
+	if !on && s.peeking != id || on && s.peeking == id {
+		return
+	}
+	if !on {
+		id = 0
+	}
+	s.peeking = id
+	s.send(talk.Order{Peek: &id})
 }
 
 // beside is where a card of the dock goes: by the part it is for, off the dock's edge.
@@ -91,6 +109,7 @@ type previewSlot struct {
 	pic   *picture
 	words string
 	do    func()
+	peek  func(bool) // the window shown alone while the pointer is on it
 }
 
 func newPreviewSlot() *previewSlot {
@@ -127,8 +146,21 @@ func (b *previewSlot) Paint(ctx *paint2d.Context) {
 	}
 }
 
-func (b *previewSlot) MouseEnter() { b.Base.MouseEnter(); b.Invalidate() }
-func (b *previewSlot) MouseExit()  { b.Base.MouseExit(); b.Invalidate() }
+func (b *previewSlot) MouseEnter() {
+	b.Base.MouseEnter()
+	b.Invalidate()
+	if b.peek != nil {
+		b.peek(true)
+	}
+}
+
+func (b *previewSlot) MouseExit() {
+	b.Base.MouseExit()
+	b.Invalidate()
+	if b.peek != nil {
+		b.peek(false)
+	}
+}
 
 func (b *previewSlot) MousePress(e widget.MouseEvent) bool { return b.do != nil }
 

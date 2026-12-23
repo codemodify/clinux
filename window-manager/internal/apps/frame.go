@@ -353,6 +353,9 @@ func (w *Window) covers(area image.Rectangle, on *Screen) bool {
 
 // lowest is the first window to draw, or -1 if the background shows.
 func (d *Desk) lowest(area image.Rectangle) int {
+	if d.peek != 0 {
+		return -1
+	}
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		if d.windows[i].covers(area, d.painting) {
 			return i
@@ -407,6 +410,13 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 }
 
 func (d *Desk) drawWindows(c *paint2d.Context, area image.Rectangle) {
+	if d.peek != 0 && d.window(d.peek) == nil {
+		d.peek = 0 // it closed
+	}
+	if d.peek != 0 {
+		d.drawPeek(c, area)
+		return
+	}
 	for i := max(d.lowest(area), 0); i < len(d.windows); i++ {
 		if i == len(d.windows)-1 {
 			d.drawGuide(c)

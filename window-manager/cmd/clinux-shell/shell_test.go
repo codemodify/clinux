@@ -910,7 +910,35 @@ func TestDock(t *testing.T) {
 		t.Fatal("no list of windows")
 	}
 	d.see(d.s.card.win, "dock-windows")
+	// Pointing at a window's picture shows it alone; leaving it, or the list closing,
+	// shows them all again.
+	var slots []*previewSlot
+	var walk func(c widget.Component)
+	walk = func(c widget.Component) {
+		if p, ok := c.(*previewSlot); ok {
+			slots = append(slots, p)
+		}
+		for _, k := range c.Children() {
+			walk(k)
+		}
+	}
+	walk(d.s.card.root)
+	if len(slots) < 2 {
+		t.Fatalf("%d pictures", len(slots))
+	}
+	slots[1].MouseEnter()
+	if o := d.last(); o.Peek == nil || *o.Peek == 0 {
+		t.Fatalf("no peek: %+v", o)
+	}
+	slots[1].MouseExit()
+	if o := d.last(); o.Peek == nil || *o.Peek != 0 {
+		t.Fatalf("the peek goes on: %+v", o)
+	}
+	slots[0].MouseEnter()
 	d.s.close()
+	if d.s.peeking != 0 {
+		t.Error("the peek goes on after the list closed")
+	}
 	k.cycle("clinux-terminal", false)
 	if o := d.orders[len(d.orders)-1]; o.Activate == 0 || o.Activate == 1 {
 		t.Errorf("the wheel: %+v", o)

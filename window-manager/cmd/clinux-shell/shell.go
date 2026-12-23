@@ -55,6 +55,8 @@ type shell struct {
 
 	panels map[string]*panel
 	docks  map[string]*dock
+	// peeking is the window shown alone while the pointer is on its picture, 0 for none.
+	peeking uint32
 	// dockPrefs are how the person wants the dock; dockAt is when its file changed.
 	dockPrefs  dockPrefs
 	dockAt     time.Time

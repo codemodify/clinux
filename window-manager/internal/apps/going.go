@@ -26,6 +26,40 @@ func (d *Desk) SetDocked(at map[uint32]link.Rect) {
 	d.docked = maps.Clone(at)
 }
 
+// SetPeek shows one window alone, the others faint, as the dock's list of an app's
+// windows points at it; 0 shows them all again.
+func (d *Desk) SetPeek(id uint32) {
+	if d.peek == id {
+		return
+	}
+	if id != 0 && d.window(id) == nil {
+		id = 0
+	}
+	d.peek = id
+	d.damage(d.whole())
+}
+
+// peekFaint is how much of the other windows shows while one is peeked at.
+const peekFaint = .12
+
+// drawPeek draws the windows faint, then the one peeked at over them, even if it is put
+// away or on another workspace.
+func (d *Desk) drawPeek(c *paint2d.Context, area image.Rectangle) {
+	var peeked *Window
+	for _, w := range d.windows {
+		if w.id == d.peek {
+			peeked = w
+			continue
+		}
+		if w.visible {
+			c.DrawLayer(box(w.frame().Inset(-shadowSize-shadowDrop)), peekFaint, func(*paint2d.Context) { d.drawWindow(c, w, area) })
+		}
+	}
+	if peeked != nil {
+		d.drawWindow(c, peeked, area)
+	}
+}
+
 // goingAway starts a window that is hidden now on its way to the dock, if it was put away.
 func (d *Desk) goingAway(w *Window, all []link.Where) {
 	to, ok := d.docked[w.id]
