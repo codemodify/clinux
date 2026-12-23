@@ -111,12 +111,7 @@ func (d *Desk) bindBarsKDE(o *wire.Object) {
 }
 
 // bar is the height of the title bar we draw.
-func (w *Window) bar() int {
-	if (w.ours || w.tabbed()) && !w.fullscreen {
-		return barHeight
-	}
-	return 0
-}
+func (w *Window) bar() int { return w.edges().top }
 
 // content is where the app's part of the window is.
 func (w *Window) content() image.Rectangle {
@@ -125,8 +120,8 @@ func (w *Window) content() image.Rectangle {
 
 // frame is the whole window, with our title bar.
 func (w *Window) frame() image.Rectangle {
-	r := w.content()
-	r.Min.Y -= w.bar()
+	r, e := w.content(), w.edges()
+	r.Min.X, r.Min.Y, r.Max.X, r.Max.Y = r.Min.X-e.left, r.Min.Y-e.top, r.Max.X+e.right, r.Max.Y+e.bottom
 	return r
 }
 
@@ -136,14 +131,15 @@ func (w *Window) about() link.Window {
 	if w.parent != nil && w.parent.shown {
 		is.Parent = w.parent.id
 	}
-	grown := func(n int) int {
+	e := w.edges()
+	grown := func(n, by int) int {
 		if n > 0 {
-			n += w.bar()
+			n += by
 		}
 		return n
 	}
-	is.LeastW, is.LeastH = w.limits.least.X, grown(w.limits.least.Y)
-	is.MostW, is.MostH = w.limits.most.X, grown(w.limits.most.Y)
+	is.LeastW, is.LeastH = grown(w.limits.least.X, e.left+e.right), grown(w.limits.least.Y, e.top+e.bottom)
+	is.MostW, is.MostH = grown(w.limits.most.X, e.left+e.right), grown(w.limits.most.Y, e.top+e.bottom)
 	return is
 }
 
@@ -308,9 +304,8 @@ func (w *Window) put(p link.Place) {
 		w.desk.damageShell(w.shell)
 	}
 	area := p.Image()
-	if (w.ours || len(p.Tabs) > 1) && !p.Fullscreen {
-		area.Min.Y += barHeight
-	}
+	e := w.edgesFor(p.Maximized, p.Fullscreen, p.Tiled, len(p.Tabs) > 1)
+	area.Min.X, area.Min.Y, area.Max.X, area.Max.Y = area.Min.X+e.left, area.Min.Y+e.top, area.Max.X-e.right, area.Max.Y-e.bottom
 	to := target{area, p.Keep}
 	size := area.Size()
 	changed := p.Maximized != w.maximized || p.Fullscreen != w.fullscreen || p.Tiled != w.tiled

@@ -13,6 +13,7 @@ import (
 
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/wire"
+	"goframework.io/desktop-ui/style"
 	paint2d "goframework.io/graphics-paint2d"
 	glyphs "goframework.io/graphics-paint2d-glyphs"
 )
@@ -64,6 +65,9 @@ type Desk struct {
 	faces    map[float32]*glyphs.Face // for each scale
 	names    map[string]string        // shown large on each screen, to tell them apart
 	shadow   *paint2d.Image
+	// look frames our windows, if not our own bar; lookSizes are its insets by state.
+	look      style.LookAndFeel
+	lookSizes map[[2]int]lookInsets
 	stamps   map[any]*paint2d.Image
 
 	card        Card // nil if apps cannot share its memory
@@ -291,7 +295,7 @@ func (d *Desk) damageShell(s *shell) {
 	}
 	if s.surface != nil && s.visible() {
 		if w := s.window; w != nil && w.ours {
-			d.damage(w.frame().Inset(-shadowSize - shadowDrop))
+			d.damage(w.frame().Inset(-w.reach()))
 		}
 		s.each(func(s *Surface, at image.Point) { d.damage(image.Rectangle{Min: at, Max: at.Add(s.size)}) })
 	}

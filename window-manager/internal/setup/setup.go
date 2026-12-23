@@ -90,6 +90,16 @@ type Wanted struct {
 	Night *Night `json:"night,omitempty"`
 	// Remote shows the desktop to others; nil is to nobody.
 	Remote *Remote `json:"remote,omitempty"`
+	// Frames are how windows whose title bar is ours are framed; nil is our own.
+	Frames *Frames `json:"frames,omitempty"`
+}
+
+// Frames are the look of the frames round windows: their border, title bar and buttons.
+// The apps draw what is inside.
+type Frames struct {
+	// Look is the name of one of goframework's looks ("win95", "aqua"); empty is the
+	// desktop's own glass title bar.
+	Look string `json:"look,omitempty"`
 }
 
 // Remote is the desktop shown over the network.

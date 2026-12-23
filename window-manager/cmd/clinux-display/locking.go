@@ -36,6 +36,7 @@ func (d *display) prepareLock(program string) {
 	d.desk.Unlocked = func() { go d.seat.Locked(false) }
 	d.applyIdle()
 	d.applyEffects()
+	d.applyFrames()
 	d.hold()
 }
 

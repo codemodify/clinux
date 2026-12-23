@@ -298,6 +298,7 @@ type Window struct {
 	told       link.Window     // what the logic knows
 	normal     image.Rectangle // before it was maximized
 	clip       image.Rectangle // where it may be seen, if not everywhere
+	picture    *framePicture   // its frame in the look
 	tabs       []uint32        // the windows that share its frame, itself too
 	private    bool            // not shown in what is shared with others
 	born       time.Time       // when it last came on the screen
@@ -393,7 +394,7 @@ func (w *Window) request(r *wire.Request) {
 // first answers the app's first commit: it may choose its size.
 func (w *Window) first() {
 	w.object.Send("wm_capabilities", numbers(wayland.XdgToplevelWmCapabilitiesMaximize, wayland.XdgToplevelWmCapabilitiesFullscreen, wayland.XdgToplevelWmCapabilitiesMinimize))
-	w.object.Send("configure_bounds", int32(w.desk.used().area.Dx()), int32(w.desk.used().work().Dy()-w.bar()))
+	w.object.Send("configure_bounds", int32(w.desk.used().area.Dx()-w.edges().left-w.edges().right), int32(w.desk.used().work().Dy()-w.bar()-w.edges().bottom))
 	if w.maximized || w.fullscreen {
 		w.resize(w.desk.home(w.surface).area)
 		return
@@ -424,7 +425,8 @@ func (w *Window) fill(maximized, fullscreen bool) {
 }
 
 func (w *Window) resize(to image.Rectangle) {
-	to.Min.Y += w.bar()
+	e := w.edges()
+	to.Min.X, to.Min.Y, to.Max.X, to.Max.Y = to.Min.X+e.left, to.Min.Y+e.top, to.Max.X-e.right, to.Max.Y-e.bottom
 	w.configure(to.Size())
 	w.order(&target{area: to})
 }
@@ -502,6 +504,7 @@ func (w *Window) alone() {
 			w.place = w.place.Add(image.Pt(32, 32))
 		}
 		w.place = image.Pt(max(min(w.place.X, screen.Max.X-size.X), screen.Min.X), max(min(w.place.Y, screen.Max.Y-size.Y), screen.Min.Y)+w.bar())
+		w.place.X += w.edges().left
 	}
 	w.visible, w.placed = true, true
 	d.rescreen()

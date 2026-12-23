@@ -50,6 +50,9 @@ type answer struct {
 	Typing []string `json:"typing,omitempty"`
 	// Devices are the input devices there are, and how each is set.
 	Devices []setup.Device `json:"devices,omitempty"`
+	// Frames is the look windows are framed in, and Looks those it can be.
+	Frames *setup.Frames `json:"frames,omitempty"`
+	Looks  []look        `json:"looks,omitempty"`
 }
 
 // shown is a connected screen as it is now.
@@ -190,6 +193,7 @@ func (d *display) asked(r request) (a answer) {
 		d.applyInput()
 		d.applyIdle()
 		d.applyEffects()
+		d.applyFrames()
 		d.applyWallpaper()
 		defer d.applyRemote() // once the screens are set up
 		d.refused = map[*kms.Screen]map[string]bool{}
@@ -209,6 +213,8 @@ func (d *display) asked(r request) (a answer) {
 		a.Idle = &idle
 		effects := d.effects()
 		a.Effects = &effects
+		frames := d.frames()
+		a.Frames, a.Looks = &frames, looks()
 		for _, s := range d.connected {
 			m := d.monitor(s)
 			if c, ok := d.chosen[s]; ok {

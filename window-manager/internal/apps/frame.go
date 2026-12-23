@@ -74,7 +74,13 @@ func (d *Desk) find(p image.Point) spot {
 		if s, _ := w.at(p); s != nil {
 			return spot{window: w, surface: s}
 		}
-		if w.bar() == 0 {
+		if w.edges() == (insets{}) {
+			continue
+		}
+		if w.framed() {
+			if at, ok := d.lookAt(w, p); ok {
+				return at
+			}
 			continue
 		}
 		f := w.frame()
@@ -214,6 +220,10 @@ func (d *Desk) damageBar(w *Window) {
 	if w != nil && w.visible && w.surface != nil && w.bar() > 0 {
 		d.hurtFilm(w.shell)
 		f := w.frame()
+		if w.framed() { // a look's buttons may be anywhere on it
+			d.damage(f)
+			return
+		}
 		d.damage(image.Rect(f.Min.X, f.Min.Y, f.Max.X, f.Min.Y+barHeight))
 	}
 }
@@ -224,6 +234,9 @@ func box(r image.Rectangle) paint2d.Rect {
 
 // rounding is how round the corners of the frame are.
 func (w *Window) rounding() float32 {
+	if w.framed() {
+		return w.desk.sizesOf(w.maximized, w.tiled).radius
+	}
 	if w.ours && !w.maximized && !w.fullscreen && w.tiled == 0 {
 		return corner
 	}
@@ -257,7 +270,7 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 		if !w.visible {
 			continue
 		}
-		if w.bar() > 0 {
+		if w.bar() > 0 && !w.framed() {
 			f := w.frame()
 			if !w.seen() {
 				f.Max.Y = f.Min.Y + barHeight
@@ -433,8 +446,11 @@ func (d *Desk) drawWindow(c *paint2d.Context, w *Window, area image.Rectangle) {
 		w.each(draw)
 		return
 	}
-	f, r := w.frame(), w.rounding()
-	if area.Overlaps(f.Inset(-shadowSize - shadowDrop)) {
+	if w.framed() {
+		if area.Overlaps(w.frame().Inset(-w.reach())) {
+			d.drawFramed(c, w, area, draw)
+		}
+	} else if f, r := w.frame(), w.rounding(); area.Overlaps(f.Inset(-shadowSize - shadowDrop)) {
 		c.Save()
 		if r > 0 {
 			d.drawShadow(c, f, w.active)

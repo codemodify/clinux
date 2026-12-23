@@ -176,7 +176,7 @@ func (d *Desk) SetScreens(list []*Screen) {
 	} else {
 		for _, w := range d.windows { // nobody else brings them back
 			if at := w.frame(); w.visible && d.screenWith(at) == nil {
-				w.place = list[0].area.Min.Add(image.Pt(0, w.bar()))
+				w.place = list[0].area.Min.Add(image.Pt(w.edges().left, w.bar()))
 			}
 		}
 	}

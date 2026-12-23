@@ -31,14 +31,15 @@ import (
 )
 
 type display struct {
-	seat   *seat.Seat
-	card   *kms.Card   // the main one: it paints films, and takes apps' pictures
-	others []*kms.Card // more cards with screens, each painting its own
-	major  uint32
-	minor  uint32
-	input  *input.Input
-	active bool
-	stale  bool // the screens may have changed while they were not ours
+	frameLook string // the look windows are framed in now
+	seat      *seat.Seat
+	card      *kms.Card   // the main one: it paints films, and takes apps' pictures
+	others    []*kms.Card // more cards with screens, each painting its own
+	major     uint32
+	minor     uint32
+	input     *input.Input
+	active    bool
+	stale     bool // the screens may have changed while they were not ours
 
 	connected []*kms.Screen
 	chosen    map[*kms.Screen]setup.Screen
