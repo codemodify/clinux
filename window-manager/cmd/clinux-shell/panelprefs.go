@@ -29,6 +29,8 @@ type panelPrefs struct {
 	Quick []string `json:"quick"`
 	// Pinned are the apps kept on the panel, by their IDs, in their order.
 	Pinned []string `json:"pinned,omitempty"`
+	// Experience is the one Settings set last, kept for it.
+	Experience string `json:"experience,omitempty"`
 }
 
 // panelParts are those that can be turned off, in the order they are listed. What shows

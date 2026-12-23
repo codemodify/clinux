@@ -202,6 +202,7 @@ func (d *display) asked(r request) (a answer) {
 		d.applyEffects()
 		d.applyFrames()
 		d.desk.SetShortcuts(d.settings.Keys)
+		d.desk.SetArrange(d.settings.Arrange)
 		d.applyWallpaper()
 		defer d.applyRemote() // once the screens are set up
 		d.refused = map[*kms.Screen]map[string]bool{}

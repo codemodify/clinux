@@ -283,6 +283,11 @@ Desktop (clinux-shell, clinux-display):
     encoder, which goframework does not have: the owner's choice.
 13. Experiences to pick from, each a set of settings: today's bar, Familiar (Windows),
     Studio (macOS, with a dock), Workbench (KDE and GNOME), Keyboard (Omarchy).
+    **Done 2026-12-23**: Settings' Experience sets the panel (keeping the pinned apps),
+    the frames (Fluent, macOS, Breeze 6 or our own), shortcuts (Familiar puts the
+    panel's apps on Super+1..9 and workspaces on Super+Ctrl), and how windows are
+    arranged at first (Keyboard tiles; the display has that setting now). Studio's dock
+    comes with step 17.
 14. Theme everything: one switch for the bar, window frames, terminal and our apps,
     with a live preview.
 15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.

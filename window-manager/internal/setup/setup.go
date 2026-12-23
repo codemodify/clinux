@@ -102,6 +102,9 @@ type Wanted struct {
 	Frames *Frames `json:"frames,omitempty"`
 	// Keys are the shortcuts changed; nil is the desktop's own.
 	Keys *link.Keys `json:"keys,omitempty"`
+	// Arrange is how a workspace arranges its windows at first: "" floating, "tile",
+	// "strip" or "stages".
+	Arrange string `json:"arrange,omitempty"`
 	// Colours change every colour on the screens, for those who see some badly; nil is
 	// as they are.
 	Colours *Colours `json:"colours,omitempty"`
@@ -247,6 +250,9 @@ func (w Wallpaper) RGB() (r, g, b float32, ok bool) {
 
 // Check says what cannot be meant.
 func (w Wanted) Check() error {
+	if !slices.Contains([]string{"", "tile", "strip", "stages"}, w.Arrange) {
+		return fmt.Errorf("windows can not be arranged as %q", w.Arrange)
+	}
 	for name, s := range w.Screens {
 		if s.On && !(s.Scale >= .5 && s.Scale <= 10) {
 			return fmt.Errorf("%s: a scale of %v", name, s.Scale)

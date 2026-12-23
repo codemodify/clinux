@@ -59,6 +59,7 @@ type Report struct {
 	Visit   int      `json:",omitempty"` // a workspace chosen on the panel, from 1
 	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
 	Keys    *Keys    `json:",omitempty"` // the shortcuts changed in Settings, now
+	Arrange *string  `json:",omitempty"` // how workspaces arrange their windows at first, now
 }
 
 // Keys are the shortcuts the person changed: other keys for the desktop's own, by the
@@ -82,6 +83,7 @@ type Hello struct {
 	Windows []Window        // bottom to top
 	Note    json.RawMessage `json:",omitempty"` // the last one the logic gave
 	Keys    *Keys           `json:",omitempty"` // the shortcuts changed in Settings
+	Arrange string          `json:",omitempty"` // how a workspace arranges its windows at first
 }
 
 type Point struct{ X, Y int }

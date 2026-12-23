@@ -162,7 +162,7 @@ func (w *Window) report() {
 // Attach gives the windows to a logic that has just started.
 func (d *Desk) Attach(report func(link.Report)) {
 	d.Report = report
-	h := &link.Hello{Screens: d.about(), Note: d.note, Keys: d.bindings}
+	h := &link.Hello{Screens: d.about(), Note: d.note, Keys: d.bindings, Arrange: d.arrangeAs}
 	for _, w := range d.windows {
 		w.told = w.about()
 		h.Windows = append(h.Windows, w.told)
@@ -179,6 +179,18 @@ func (d *Desk) SetShortcuts(k *link.Keys) {
 			k = &link.Keys{}
 		}
 		d.Report(link.Report{Keys: k})
+	}
+}
+
+// SetArrange is how workspaces arrange their windows at first: "" floating, "tile",
+// "strip" or "stages".
+func (d *Desk) SetArrange(mode string) {
+	if mode == d.arrangeAs {
+		return
+	}
+	d.arrangeAs = mode
+	if d.Report != nil {
+		d.Report(link.Report{Arrange: &mode})
 	}
 }
 

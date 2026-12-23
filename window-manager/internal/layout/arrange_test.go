@@ -325,3 +325,23 @@ func TestSwipes(t *testing.T) {
 	s = l.keys("Swipe down")
 	check(t, "still gone", s.Overview == nil, true)
 }
+
+// Workspaces arrange their windows as Settings says at first; one changed by hand stays.
+func TestSetArrange(t *testing.T) {
+	l := New()
+	l.setArrange("tile")
+	for i, m := range l.modes {
+		if m != "tile" {
+			t.Fatalf("workspace %d is %q", i, m)
+		}
+	}
+	l.modes[2] = "strip"
+	l.setArrange("")
+	if l.modes[0] != "" || l.modes[2] != "strip" {
+		t.Fatal(l.modes)
+	}
+	l.setArrange("sideways")
+	if l.arrange != "" {
+		t.Fatal("an unknown way was taken")
+	}
+}

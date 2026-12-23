@@ -88,6 +88,7 @@ type Layout struct {
 	at     int
 
 	modes    [spaces]string    // how each workspace is arranged
+	arrange  string            // how a workspace is arranged at first
 	ratio    [spaces]int       // how much of the screen the large tile has, in hundredths
 	stage    [spaces]int       // the stage in front
 	stages   int               // the last stage given
@@ -150,6 +151,8 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	case r.Keys != nil:
 		l.setKeys(r.Keys)
 		a.Shortcuts = l.shortcuts()
+	case r.Arrange != nil:
+		l.setArrange(*r.Arrange)
 	case r.Opened != nil:
 		l.open(*r.Opened, r.At)
 	case r.Screens != nil:
@@ -199,6 +202,7 @@ func (l *Layout) hello(h *link.Hello) {
 	l.setKeys(h.Keys)
 	l.screens = h.Screens
 	var n note
+	l.setArrange(h.Arrange)
 	if json.Unmarshal(h.Note, &n) == nil {
 		l.space = min(max(n.Space, 0), spaces-1)
 		l.modes, l.ratio, l.stage, l.stages = n.Modes, n.Ratio, n.Stage, n.Stages

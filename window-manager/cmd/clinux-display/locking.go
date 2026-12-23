@@ -38,6 +38,7 @@ func (d *display) prepareLock(program string) {
 	d.applyEffects()
 	d.applyFrames()
 	d.desk.SetShortcuts(d.settings.Keys)
+	d.desk.SetArrange(d.settings.Arrange)
 	d.hold()
 }
 

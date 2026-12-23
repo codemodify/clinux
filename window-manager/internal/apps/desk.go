@@ -70,7 +70,8 @@ type Desk struct {
 	lookSizes map[[2]int]lookInsets
 	stamps    map[any]*paint2d.Image
 	// bindings are the shortcuts as Settings changed them, for the window logic.
-	bindings *link.Keys
+	bindings  *link.Keys
+	arrangeAs string // how workspaces arrange their windows at first
 
 	card        Card // nil if apps cannot share its memory
 	formats     *os.File

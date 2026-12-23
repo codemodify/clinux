@@ -12,6 +12,20 @@ import (
 // The ways a workspace can be arranged, in the order Super+T goes through them.
 var modes = []string{"", "tile", "strip", "stages"}
 
+// setArrange is how workspaces arrange their windows at first: those still arranged the
+// way that was first before change with it.
+func (l *Layout) setArrange(mode string) {
+	if !slices.Contains(modes, mode) {
+		mode = ""
+	}
+	for i := range l.modes {
+		if l.modes[i] == l.arrange {
+			l.modes[i] = mode
+		}
+	}
+	l.arrange = mode
+}
+
 const (
 	gap       = 8   // between tiles, and around them
 	railWidth = 220 // the side of the screen where the stages wait
