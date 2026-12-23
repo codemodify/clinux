@@ -33,6 +33,7 @@ var shell = map[string]string{
 	"Super+period": "emoji",
 	"Super+b":      "widgets",
 	"Super+Alt+v":  "quick sound",
+	"Super+Alt+d":  "dock",
 	"Super+Alt+n":  "quick network",
 	"Super+Alt+b":  "quick power",
 	"Super+a":      "quick",

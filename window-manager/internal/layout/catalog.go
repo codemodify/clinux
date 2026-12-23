@@ -32,6 +32,7 @@ var about = []struct{ name, title, group string }{
 	{"Super+period", "Emoji", "Apps"},
 	{"Super+b", "Widgets, in a sheet at the side", "This machine"},
 	{"Super+Alt+v", "Sound, in a small card", "This machine"},
+	{"Super+Alt+d", "The dock, to walk with the arrow keys", "Apps"},
 	{"Super+Alt+n", "The network, in a small card", "This machine"},
 	{"Super+Alt+b", "Power and brightness, in a small card", "This machine"},
 

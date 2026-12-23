@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/link"
@@ -44,6 +45,11 @@ type dockPrefs struct {
 	// Recent is how many apps used lately stay after their windows closed: 3 at first,
 	// below 0 none.
 	Recent int `json:"recent,omitempty"`
+	// Screens is "all", the default (a dock on each, with its own windows), or "main"
+	// (on the first screen only, with all windows).
+	Screens string `json:"screens,omitempty"`
+	// Labels has the apps' names beside their pictures, as a taskbar has them.
+	Labels bool `json:"labels,omitempty"`
 }
 
 func dockFile() string { return filepath.Join(filepath.Dir(panelFile()), "dock.json") }
@@ -72,7 +78,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -105,21 +111,22 @@ const (
 
 // dock is the dock of one screen.
 type dock struct {
-	s      *shell
-	screen talk.Screen
-	prefs  dockPrefs
-	edge   string
-	thin   bool // only the line that brings it back
-	hover  bool
-	win    *ui.Window
-	bar    *dockBar
-	apps   map[string]*tile
-	start  *tile // opens the launcher
-	trash  *tile
-	stack  *tile    // the downloads
-	ids    []string // the apps in their order, as shown
-	order  []string // while an app is dragged, the order it makes
-	held   *time.Timer
+	s       *shell
+	screen  talk.Screen
+	prefs   dockPrefs
+	edge    string
+	thin    bool // only the line that brings it back
+	hover   bool
+	win     *ui.Window
+	bar     *dockBar
+	apps    map[string]*tile
+	start   *tile // opens the launcher
+	trash   *tile
+	stack   *tile    // the downloads
+	ids     []string // the apps in their order, as shown
+	walking bool     // it has the keyboard
+	order   []string // while an app is dragged, the order it makes
+	held    *time.Timer
 }
 
 // thickness is how far it reaches into the screen.
@@ -166,8 +173,11 @@ func (s *shell) dockPlace(x talk.Screen, edge string, thin bool) link.Rect {
 func (s *shell) layDocks(strips map[string]link.Edges) {
 	dp := s.dockPrefs
 	here := map[string]bool{}
-	for _, x := range s.state.Screens {
+	for i, x := range s.state.Screens {
 		if dp.Off || s.state.Locked {
+			break
+		}
+		if dp.Screens == "main" && i > 0 {
 			break
 		}
 		here[x.Name] = true
@@ -288,7 +298,7 @@ func (d *dock) dockApps() (ids []string, windows map[string][]talk.Window) {
 		ids = slices.Clone(d.order)
 	}
 	for _, w := range s.state.Windows {
-		if w.Screen != d.screen.Name && len(s.state.Screens) > 1 {
+		if w.Screen != d.screen.Name && len(s.state.Screens) > 1 && d.prefs.Screens != "main" {
 			continue
 		}
 		id := s.appID(w)
@@ -352,7 +362,11 @@ func (d *dock) update() {
 		if pic != nil {
 			mark = style.IconNone
 		}
-		t.set(mark, "", name)
+		label := ""
+		if d.prefs.Labels && !d.bar.upright() {
+			label, t.widest = name, 200
+		}
+		t.set(mark, label, name)
 		active := slices.ContainsFunc(list, func(w talk.Window) bool { return w.Active })
 		t.flag(&t.on, active)
 		if t.dots != len(list) {
@@ -382,7 +396,7 @@ func (d *dock) update() {
 		order = append(order, t)
 	}
 	for id := range d.apps {
-		if !slices.Contains(ids, id) {
+		if !slices.Contains(ids, id) && !strings.HasPrefix(id, "applet ") && !slices.Contains(s.recentApps, id) {
 			delete(d.apps, id)
 		}
 	}
@@ -392,6 +406,12 @@ func (d *dock) update() {
 		order = append(order, newDockSeparator(d.edge))
 		for _, id := range recent {
 			order = append(order, d.recentTile(id))
+		}
+	}
+	if extra := d.dockApplets(); len(extra) > 0 {
+		order = append(order, newDockSeparator(d.edge))
+		for _, t := range extra {
+			order = append(order, t)
 		}
 	}
 	tail := false
@@ -413,6 +433,11 @@ func (d *dock) update() {
 			order = append(order, newDockSeparator(d.edge))
 		}
 		order = append(order, d.trash)
+	}
+	for _, c := range order {
+		if t, ok := c.(*tile); ok && t.walk == nil {
+			t.walk = func(by int) { d.walk(t, by) }
+		}
 	}
 	d.bar.set(order)
 }
@@ -851,4 +876,71 @@ func (d *dock) hold(id string, t *tile, over bool) {
 			}
 		})
 	})
+}
+
+// walkDock gives the dock the keyboard (Super+Alt+D): the arrows go along it, Enter opens,
+// Escape gives the keyboard back. A dock that hid comes back for it.
+func (s *shell) walkDock() {
+	d := s.docks[s.screen().Name]
+	if d == nil {
+		for _, x := range s.docks {
+			d = x
+		}
+	}
+	if d == nil {
+		return
+	}
+	if d.thin {
+		d.hover = true
+		s.layPanels()
+		d = s.docks[d.screen.Name]
+		d.hover = true
+		var check func()
+		check = func() {
+			if now := s.docks[d.screen.Name]; now == d && !d.win.Closed() {
+				if d.walking || hovered(d.bar) {
+					d.win.AfterFunc(time.Second, check)
+					return
+				}
+				d.hover = false
+				s.layPanels()
+			}
+		}
+		d.win.AfterFunc(2*time.Second, check)
+	}
+	kids := d.bar.line.Children()
+	var first *tile
+	for _, c := range kids {
+		if t, ok := c.(*tile); ok && first == nil {
+			first = t
+		}
+	}
+	if first == nil {
+		return
+	}
+	d.walking = true
+	at := s.dockPlace(d.screen, d.edge, false)
+	s.send(talk.Order{Keys: &link.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}})
+	d.win.SetInitialFocus(first)
+	d.win.RequestFocus(first)
+}
+
+// walk moves the keyboard along the dock, or gives it back.
+func (d *dock) walk(from *tile, by int) {
+	var tiles []*tile
+	for _, c := range d.bar.line.Children() {
+		if t, ok := c.(*tile); ok {
+			tiles = append(tiles, t)
+		}
+	}
+	if by == 0 {
+		d.walking = false
+		d.s.send(talk.Order{NoKeys: true})
+		return
+	}
+	i := slices.Index(tiles, from)
+	if i < 0 || len(tiles) == 0 {
+		return
+	}
+	d.win.RequestFocus(tiles[(i+by+len(tiles))%len(tiles)])
 }

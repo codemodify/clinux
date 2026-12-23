@@ -132,8 +132,9 @@ type tile struct {
 	// dropped takes files dropped on it; dragOver hears them over it, and going.
 	dropped  func(paths []string)
 	dragOver func(over bool)
-	asks     bool       // the app asks for the person, on the dock
-	hover    func(bool) // the pointer came onto it, or left it
+	asks     bool         // the app asks for the person, on the dock
+	walk     func(by int) // on the dock with the keyboard: along it, or 0 to leave it
+	hover    func(bool)   // the pointer came onto it, or left it
 }
 
 func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {
@@ -469,6 +470,25 @@ func (t *tile) MouseWheel(e widget.MouseEvent) bool {
 }
 
 func (t *tile) KeyPress(e widget.KeyEvent) bool {
+	if t.walk != nil {
+		switch e.Key {
+		case platform.KeyRight, platform.KeyDown:
+			t.walk(1)
+			return true
+		case platform.KeyLeft, platform.KeyUp:
+			t.walk(-1)
+			return true
+		case platform.KeyEscape:
+			t.walk(0)
+			return true
+		case platform.KeyReturn, platform.KeySpace:
+			if t.do != nil {
+				t.walk(0)
+				t.do()
+			}
+			return true
+		}
+	}
 	if t.do != nil && t.Enabled() && (e.Key == platform.KeyReturn || e.Key == platform.KeySpace) {
 		t.do()
 		return true

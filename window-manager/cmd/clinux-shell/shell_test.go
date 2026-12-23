@@ -1022,3 +1022,61 @@ func TestDockMore(t *testing.T) {
 		t.Error("the terminal asks and is not lit")
 	}
 }
+
+// An applet placed in the dock is there; with no dock, it is at the panel's end.
+func TestDockApplet(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.applets.on = []*anApplet{{m: applet.Manifest{Name: "weather", Title: "Weather", Place: "dock"}, look: applet.Look{Mark: "cloud", Text: "12°"}}}
+	d.s.dockPrefs = dockPrefs{Edge: "bottom", Hide: "never"}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	w := k.apps["applet weather"]
+	if w == nil || w.badge != "12°" || !slices.Contains(k.bar.line.Children(), widget.Component(w)) {
+		t.Fatal("the applet is not in the dock")
+	}
+	if a := d.s.panels["A"]; a.applets["weather"] != nil && a.applets["weather"].Visible() && slices.Contains(a.appletRows["end"].Children(), widget.Component(a.applets["weather"])) {
+		t.Error("the applet is on the panel too")
+	}
+	d.see(k.win, "dock-applet")
+	d.s.dockPrefs.Off = true
+	d.s.layPanels()
+	if a := d.s.panels["A"]; !slices.Contains(a.appletRows["end"].Children(), widget.Component(a.applets["weather"])) {
+		t.Error("with no dock, the applet is not on the panel")
+	}
+}
+
+// Super+Alt+D gives the dock the keyboard, the arrows go along it and Escape leaves it;
+// names beside the pictures; one dock on the main screen only, with all the windows.
+func TestDockKeysAndChoices(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.dockPrefs = dockPrefs{Edge: "bottom"}
+	d.s.state.Windows[0].Place = link.Rect{X: 0, Y: 0, W: 1280, H: 800}
+	d.s.layPanels()
+	if !d.s.docks["A"].thin {
+		t.Fatal("covered, the dock does not hide")
+	}
+	d.s.do("dock")
+	k := d.s.docks["A"]
+	if k.thin || !k.walking || d.orders[len(d.orders)-1].Keys == nil {
+		t.Fatal("Super+Alt+D does not bring the dock with the keyboard")
+	}
+	d.pump()
+	first := k.start
+	first.walk(1)
+	if first.Focused() {
+		t.Error("the arrow did not move along")
+	}
+	first.walk(0)
+	if k.walking || !d.orders[len(d.orders)-1].NoKeys {
+		t.Error("Escape does not give the keyboard back")
+	}
+	d.s.dockPrefs = dockPrefs{Edge: "bottom", Hide: "never", Labels: true, Screens: "main"}
+	d.s.layPanels()
+	k = d.s.docks["A"]
+	if len(d.s.docks) != 1 || k.apps["clinux-terminal"].text != "Terminal" || k.apps["clinux-terminal"].dots != 3 {
+		t.Fatal("labels, or one dock with every window", len(d.s.docks), k.apps["clinux-terminal"].text, k.apps["clinux-terminal"].dots)
+	}
+	d.see(k.win, "dock-labels")
+}

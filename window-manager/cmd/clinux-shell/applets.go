@@ -5,11 +5,13 @@ import (
 	"log"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/applet"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/style"
+	"goframework.io/desktop-ui/widget"
 	paint2d "goframework.io/graphics-paint2d"
 )
 
@@ -145,7 +147,7 @@ func (p *panel) appletTiles() {
 		show(t, !l.Hidden)
 		here[name] = true
 		place := x.m.Place
-		if place == "" {
+		if place == "" || place == "dock" && !s.dockOn() {
 			place = "end"
 		}
 		order[place] = append(order[place], t)
@@ -174,6 +176,11 @@ func (p *panel) appletTiles() {
 
 // appletMenu opens an applet's menu, and tells it which line was chosen.
 func (p *panel) appletMenu(x *anApplet, from *tile, at paint2d.Point) {
+	p.s.hang(from, at, appletLines(x))
+}
+
+// appletLines are an applet's menu, telling it which line was chosen.
+func appletLines(x *anApplet) []*widgets.MenuItem {
 	var lines []*widgets.MenuItem
 	for _, l := range x.look.Menu {
 		if l.Separator {
@@ -185,5 +192,70 @@ func (p *panel) appletMenu(x *anApplet, from *tile, at paint2d.Point) {
 		lines = append(lines, &widgets.MenuItem{Text: l.Text, Icon: mark, Checked: l.Checked, Disabled: l.Disabled,
 			OnClick: func() { x.run.Send(applet.Event{Do: "menu", ID: id}) }})
 	}
-	p.s.hang(from, at, lines)
+	return lines
+}
+
+// dockApplets are the applets that go in the dock: their mark at the dock's size, their
+// words in a badge when short, else in the tip.
+func (d *dock) dockApplets() []*tile {
+	s := d.s
+	var out []*tile
+	side := float32(d.prefs.size())
+	for _, x := range s.applets.on {
+		if x.m.Place != "dock" || x.look.Hidden {
+			continue
+		}
+		name := "applet " + x.m.Name
+		t := d.apps[name]
+		if t == nil {
+			t = newTile(style.IconDot, "", "", nil)
+			t.side, t.width, t.height, t.docked = side*0.6, side+12, side+12, d.bar
+			d.apps[name] = t
+		}
+		x := x
+		t.do = func() {
+			if l := x.look; l.Clicks || len(l.Menu) == 0 {
+				x.run.Send(applet.Event{Do: "click"})
+			} else {
+				widgets.ShowContextMenu(t, widget.ToWindow(t, t.LocalBounds()).Min, appletLines(x)...)
+			}
+		}
+		t.menu = func(at paint2d.Point) {
+			if len(x.look.Menu) > 0 {
+				widgets.ShowContextMenu(t, widget.ToWindow(t, paint2d.RectPts(at, at)).Min, appletLines(x)...)
+			}
+		}
+		t.middle = func() { x.run.Send(applet.Event{Do: "middle"}) }
+		t.wheel = func(up bool) { x.run.Send(applet.Event{Do: "wheel", Up: up}) }
+		l := x.look
+		mark, ok := style.ToolIconByName(l.Mark)
+		var pic *picture
+		if !ok && l.Icon != "" {
+			pic = s.pictures.of(l.Icon)
+		}
+		if !ok && pic == nil {
+			mark = style.IconDot
+		}
+		t.picture = pic
+		tip := l.Tip
+		if tip == "" {
+			tip = x.m.Title
+		}
+		if l.Text != "" && !strings.Contains(tip, l.Text) {
+			tip = l.Text + ", " + tip
+		}
+		t.set(mark, "", tip)
+		badge := ""
+		if len([]rune(l.Text)) <= 4 {
+			badge = l.Text
+		}
+		if t.badge != badge {
+			t.badge = badge
+			t.Invalidate()
+		}
+		t.flag(&t.alert, l.Alert)
+		t.flag(&t.faded, l.Faded)
+		out = append(out, t)
+	}
+	return out
 }

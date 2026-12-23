@@ -234,6 +234,8 @@ func (s *shell) do(what string) bool {
 		s.toggle(what, s.emojiCard)
 	case "widgets":
 		s.toggle(what, s.board)
+	case "dock":
+		s.walkDock()
 	case "quick":
 		s.toggle(what, s.quick)
 	case "notices":
