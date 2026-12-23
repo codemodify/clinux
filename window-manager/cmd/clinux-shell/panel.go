@@ -43,10 +43,10 @@ type panel struct {
 // layPanels has one panel on each screen.
 func (s *shell) layPanels() {
 	here := map[string]bool{}
-	strips := map[string]int{}
+	strips := map[string]link.Edges{}
 	for _, x := range s.state.Screens {
 		here[x.Name] = true
-		strips[x.Name] = panelHeight
+		strips[x.Name] = link.Edges{Top: panelHeight}
 		if p := s.panels[x.Name]; p != nil {
 			if p.screen == x && !p.win.Closed() {
 				p.update()

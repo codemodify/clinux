@@ -201,3 +201,31 @@ func New(c io.ReadWriter) *Conn { return &Conn{json.NewDecoder(c), json.NewEncod
 func (c *Conn) Send(message any) error { return c.out.Encode(message) }
 
 func (c *Conn) Receive(message any) error { return c.in.Decode(message) }
+
+// Edges is room kept at each edge of a screen, in pixels: the panel's and the dock's,
+// which windows leave free.
+type Edges struct{ Top, Bottom, Left, Right int }
+
+// Inside takes the edges from a rectangle.
+func (e Edges) Inside(r image.Rectangle) image.Rectangle {
+	r.Min.X += e.Left
+	r.Min.Y += e.Top
+	r.Max.X -= e.Right
+	r.Max.Y -= e.Bottom
+	return r
+}
+
+// Fit keeps each edge to at most half of a screen this large.
+func (e Edges) Fit(size image.Point) Edges {
+	c := func(v, most int) int { return min(max(v, 0), most/2) }
+	return Edges{Top: c(e.Top, size.Y), Bottom: c(e.Bottom, size.Y), Left: c(e.Left, size.X), Right: c(e.Right, size.X)}
+}
+
+// Holds says whether r is wholly in the room of one of the edges of the screen at area.
+func (e Edges) Holds(area, r image.Rectangle) bool {
+	in := func(band image.Rectangle) bool { return !band.Empty() && r.In(band) }
+	return in(image.Rect(area.Min.X, area.Min.Y, area.Max.X, area.Min.Y+e.Top)) ||
+		in(image.Rect(area.Min.X, area.Max.Y-e.Bottom, area.Max.X, area.Max.Y)) ||
+		in(image.Rect(area.Min.X, area.Min.Y, area.Min.X+e.Left, area.Max.Y)) ||
+		in(image.Rect(area.Max.X-e.Right, area.Min.Y, area.Max.X, area.Max.Y))
+}

@@ -185,10 +185,11 @@ func (x *layer) after(c *change) {
 	d.settle()
 }
 
-// strip says whether it is the panel, which belongs to a strip that windows leave free.
+// strip says whether it is the panel or the dock, which have room at an edge that
+// windows leave free.
 func (x *layer) strip() bool {
 	s := x.screen()
-	return s != nil && s.strip > 0 && x.area(x.surface.size).Max.Y <= s.area.Min.Y+s.strip
+	return s != nil && s.edges.Holds(s.area, x.area(x.surface.size))
 }
 
 // place is where its corner is, if it is on the screen.
@@ -274,18 +275,16 @@ func (d *Desk) KeysAt(p *image.Point) {
 
 // work is the part of a screen that windows can have.
 func (s *Screen) work() image.Rectangle {
-	r := s.area
-	r.Min.Y += s.strip
-	return r
+	return s.edges.Inside(s.area)
 }
 
-// SetStrips says how much at the top of each screen is the panel's.
-func (d *Desk) SetStrips(heights map[string]int) {
-	d.strips = heights
+// SetStrips says how much room at the edges of each screen is the panel's and the dock's.
+func (d *Desk) SetStrips(edges map[string]link.Edges) {
+	d.strips = edges
 	changed := false
 	for _, s := range d.screens {
-		if h := min(max(heights[s.Name], 0), s.area.Dy()/2); h != s.strip {
-			s.strip, changed = h, true
+		if e := edges[s.Name].Fit(s.area.Size()); e != s.edges {
+			s.edges, changed = e, true
 		}
 	}
 	if changed && d.Report != nil {

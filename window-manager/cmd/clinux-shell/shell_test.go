@@ -108,7 +108,7 @@ func (d *desk) last() talk.Order {
 
 func TestPanel(t *testing.T) {
 	d := begin(t)
-	if len(d.s.panels) != 2 || d.orders[0].Strips["A"] != panelHeight || d.orders[0].Strips["B"] != panelHeight {
+	if len(d.s.panels) != 2 || d.orders[0].Strips["A"].Top != panelHeight || d.orders[0].Strips["B"].Top != panelHeight {
 		t.Fatalf("panels %d, orders %v", len(d.s.panels), d.orders)
 	}
 	a, b := d.s.panels["A"], d.s.panels["B"]

@@ -113,9 +113,9 @@ type Desk struct {
 
 	layers []*layer // of the shell, bottom to top
 	keysAt *image.Point
-	strips map[string]int // by the name of the screen
-	lone   bool           // Super is held, and nothing else was pressed since
-	all    []link.Where   // where windows are, hidden ones too
+	strips map[string]link.Edges // by the name of the screen
+	lone   bool                  // Super is held, and nothing else was pressed since
+	all    []link.Where          // where windows are, hidden ones too
 	space  int
 	// Copies gets text that was copied, for Keep. Without it nothing is read.
 	Copies chan Kept

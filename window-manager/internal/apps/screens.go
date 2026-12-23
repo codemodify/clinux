@@ -22,7 +22,7 @@ type Screen struct {
 	Refresh           int // thousandths of a hertz
 
 	area    image.Rectangle
-	strip   int // how much at the top is the panel's
+	edges   link.Edges // the room kept for the panel and the dock
 	global  *wire.Global
 	outputs []*wire.Object
 	told    []*wire.Object // the apps' questions answered by the picture on its way
@@ -106,7 +106,7 @@ func (d *Desk) SetScreens(list []*Screen) {
 	d.screens = list
 	for _, s := range list {
 		s.area = image.Rectangle{Min: s.Place, Max: s.Place.Add(s.measure())}
-		s.strip = min(d.strips[s.Name], s.area.Dy()/2)
+		s.edges = d.strips[s.Name].Fit(s.area.Size())
 	}
 	for _, o := range old {
 		if slices.Contains(list, o) {

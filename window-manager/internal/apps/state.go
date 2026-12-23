@@ -110,7 +110,7 @@ func (d *Desk) Picture(window uint32, area *link.Rect, screen string) (image.Ima
 
 // upright is the screen as a person sees it, however it is turned.
 func (s *Screen) upright() *Screen {
-	v := &Screen{Name: s.Name, Scale: s.Scale, area: s.area, strip: s.strip, Pixels: s.Pixels}
+	v := &Screen{Name: s.Name, Scale: s.Scale, area: s.area, edges: s.edges, Pixels: s.Pixels}
 	if s.Turn%2 == 1 {
 		v.Pixels.X, v.Pixels.Y = v.Pixels.Y, v.Pixels.X
 	}

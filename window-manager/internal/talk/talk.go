@@ -78,24 +78,24 @@ type Share struct {
 
 // Order is what the program wants. All its parts are carried out.
 type Order struct {
-	Strips   map[string]int `json:",omitempty"` // what the panel has at the top of each screen
-	Keys     *link.Point    `json:",omitempty"` // what we show there gets the keyboard
-	NoKeys   bool           `json:",omitempty"` // the windows get it back
-	Visit    int            `json:",omitempty"` // a workspace
-	Activate uint32         `json:",omitempty"` // a window
-	Minimize uint32         `json:",omitempty"`
-	Close    uint32         `json:",omitempty"`
-	Language *int           `json:",omitempty"`
-	Run      []string       `json:",omitempty"`
-	Copy     *string        `json:",omitempty"`
-	Picture  *Picture       `json:",omitempty"`
-	Share    *Share         `json:",omitempty"`
-	Unshare  uint32         `json:",omitempty"` // a Share's ID
-	Lock     bool           `json:",omitempty"`
-	Leave    bool           `json:",omitempty"` // ends the session
-	Unlock   bool           `json:",omitempty"` // only from the lock screen
-	Key      string         `json:",omitempty"` // a shortcut, as if it was pressed
-	Press    *Press         `json:",omitempty"` // a key of the keyboard on the screen
+	Strips   map[string]link.Edges `json:",omitempty"` // the room the panel and the dock keep at the edges of each screen
+	Keys     *link.Point           `json:",omitempty"` // what we show there gets the keyboard
+	NoKeys   bool                  `json:",omitempty"` // the windows get it back
+	Visit    int                   `json:",omitempty"` // a workspace
+	Activate uint32                `json:",omitempty"` // a window
+	Minimize uint32                `json:",omitempty"`
+	Close    uint32                `json:",omitempty"`
+	Language *int                  `json:",omitempty"`
+	Run      []string              `json:",omitempty"`
+	Copy     *string               `json:",omitempty"`
+	Picture  *Picture              `json:",omitempty"`
+	Share    *Share                `json:",omitempty"`
+	Unshare  uint32                `json:",omitempty"` // a Share's ID
+	Lock     bool                  `json:",omitempty"`
+	Leave    bool                  `json:",omitempty"` // ends the session
+	Unlock   bool                  `json:",omitempty"` // only from the lock screen
+	Key      string                `json:",omitempty"` // a shortcut, as if it was pressed
+	Press    *Press                `json:",omitempty"` // a key of the keyboard on the screen
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.

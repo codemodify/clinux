@@ -43,7 +43,7 @@ type shell struct {
 	applets applets
 
 	panels map[string]*panel
-	strips map[string]int
+	strips map[string]link.Edges
 
 	card       *card // the one that is open
 	keyboard   *screenKeys

@@ -88,7 +88,7 @@ func TestLayer(t *testing.T) {
 
 func TestStrip(t *testing.T) {
 	r := startWith(t, layout.New())
-	r.do(func() { r.SetStrips(map[string]int{"test": 36}) })
+	r.do(func() { r.SetStrips(map[string]link.Edges{"test": {Top: 36}}) })
 	b := r.trusted(t)
 	b.panelled(0, 0, 1000, 36, 2)
 	a := r.raw(t)
