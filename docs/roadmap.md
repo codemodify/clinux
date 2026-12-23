@@ -290,6 +290,10 @@ Desktop (clinux-shell, clinux-display):
     comes with step 17.
 14. Theme everything: one switch for the bar, window frames, terminal and our apps,
     with a live preview.
+    **Done 2026-12-23**: Theme's "Look of everything" sets goframework's look.json
+    (the panel, Settings, the terminal, our apps) and the frames at once, each going
+    to its dark or light sibling with the style; Try is the live preview. Window frames
+    alone had fallen off every page; it is on Theme again.
 15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.
 16. The menus of the app in use in the top bar.
 17. A dock, from [dock-study.md](dock-study.md) (owner, 2026-12-23): the bar and the dock
