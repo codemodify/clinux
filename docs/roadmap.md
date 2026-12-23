@@ -210,7 +210,9 @@ Settings (system-config and its three windows):
    password, and how long an approval still lasts; links between related pages, and
    settings links any app or notice can open. **Done 2026-12-23.**
 2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, but for company cable networks (wired 802.1X).
-3. Keyboard shortcuts: every one in one place, clashes found.
+3. Keyboard shortcuts: every one in one place, clashes found. **Done 2026-12-23**:
+   the Keyboard shortcuts page, your own shortcuts, and the shell's list (Super+/) says
+   what was changed.
 4. Accessibility: zoom, screen reader, sticky, slow and bounce keys, on-screen keyboard,
    colour filters, mono sound.
 5. Privacy by permission: camera, microphone, screen, files, location, and which apps
