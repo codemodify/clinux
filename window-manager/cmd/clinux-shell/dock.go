@@ -39,6 +39,8 @@ type dockPrefs struct {
 	Size int `json:"size,omitempty"`
 	// Parts are those turned off: "launcher", "trash".
 	Parts []string `json:"partsOff,omitempty"`
+	// Magnify has the pictures grow in a wave under the pointer, as macOS's do.
+	Magnify bool `json:"magnify,omitempty"`
 }
 
 func dockFile() string { return filepath.Join(filepath.Dir(panelFile()), "dock.json") }
@@ -67,7 +69,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts)
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -117,6 +119,17 @@ type dock struct {
 // thickness is how far it reaches into the screen.
 func (dp dockPrefs) thickness() int { return dp.size() + 12 + 2*dockPad }
 
+// magnified is how much larger the picture under the pointer is.
+const magnified = 0.7
+
+// reach is how far its window reaches: further than the dock, where pictures grow.
+func (dp dockPrefs) reach() int {
+	if dp.Magnify {
+		return dp.thickness() + int(float32(dp.size()+12)*magnified)
+	}
+	return dp.thickness()
+}
+
 // place is where the dock's window is: all along its edge, between the panel's ends;
 // only the dock itself in the middle of it is there for the pointer.
 func (s *shell) dockPlace(x talk.Screen, edge string, thin bool) link.Rect {
@@ -124,7 +137,7 @@ func (s *shell) dockPlace(x talk.Screen, edge string, thin bool) link.Rect {
 	pp.Hide = false
 	_, e := pp.place(x.Area, false)
 	in := link.From(e.Inside(x.Area.Image()))
-	t := s.dockPrefs.thickness()
+	t := s.dockPrefs.reach()
 	if thin {
 		t = panelThin
 	}
@@ -201,6 +214,7 @@ func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*d
 	d := &dock{s: s, screen: x, prefs: dp, edge: edge, thin: thin, apps: map[string]*tile{}}
 	d.bar = newDockBar(edge)
 	d.bar.thin = thin
+	d.bar.magnify, d.bar.shelf = dp.Magnify, float32(dp.thickness())
 	d.bar.hovered = d.hovered
 	at := s.dockPlace(x, edge, thin)
 	if !thin {
@@ -208,7 +222,7 @@ func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*d
 		d.start = newTile(markApps, "", "Apps (Super)", func() { s.do("launcher") })
 		d.trash = newTile(style.IconTrash, "", "Trash", func() { s.run("clinux-open", trashFolder()) })
 		for _, t := range []*tile{d.start, d.trash} {
-			t.side, t.width, t.height = side*0.6, side+12, side+12
+			t.side, t.width, t.height, t.docked = side*0.6, side+12, side+12, d.bar
 		}
 		d.update()
 	}
@@ -217,14 +231,22 @@ func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*d
 		return nil, err
 	}
 	d.win = w
+	d.bar.later = func(after time.Duration, fn func()) { w.AfterFunc(after, fn) }
 	if !thin {
 		d.bar.shaped = func() {
 			w.AfterFunc(0, func() {
-				island := d.bar.island
+				// The dock, and the pictures grown past it while the pointer is on it.
+				boxes := []paint2d.Rect{d.bar.island}
+				if d.bar.wide {
+					boxes = append(boxes, d.bar.grown()...)
+				}
 				r := float32(14)
 				w.SetShapeFunc(func(size paint2d.Point, scale float32) *platform.Shape {
-					b := paint2d.XYWH(island.Min.X*scale, island.Min.Y*scale, island.Dx()*scale, island.Dy()*scale)
-					return platform.NewShape(paint2d.RoundRectPath(b, r*scale, r*scale))
+					p := &paint2d.Path{}
+					for _, b := range boxes {
+						p.AddRoundRect(paint2d.XYWH(b.Min.X*scale, b.Min.Y*scale, b.Dx()*scale, b.Dy()*scale), r*scale, r*scale)
+					}
+					return platform.NewShape(p)
 				})
 			})
 		}
@@ -283,7 +305,7 @@ func (d *dock) update() {
 		if t == nil {
 			id := id
 			t = newTile(style.IconWindows, "", id, func() { d.click(id) })
-			t.side, t.width, t.height, t.dotsAt = side, side+12, side+12, d.edge
+			t.side, t.width, t.height, t.dotsAt, t.docked = side, side+12, side+12, d.edge, d.bar
 			t.menu = func(at paint2d.Point) { d.menu(t, id, at) }
 			t.middle = func() { d.another(id) }
 			t.wheel = func(up bool) { d.cycle(id, up) }
@@ -459,15 +481,29 @@ type dockBar struct {
 	line    *widgets.FlexBox
 	island  paint2d.Rect // where the dock is drawn, in the window
 	hovered func(in bool)
-	shaped  func() // the dock changed its size
+	shaped  func() // the dock changed its size, or the pointer came or went
+	// magnify has pictures grow under the pointer, past the dock (its shelf, so deep)
+	// while wide.
+	magnify bool
+	shelf   float32
+	wide    bool
+	centers []float32 // of the parts along the dock, as they are at rest
+	later   func(time.Duration, func())
+	// lastGrown are the grown pictures the window's shape has.
+	lastGrown []paint2d.Rect
 }
 
 func newDockBar(edge string) *dockBar {
 	b := &dockBar{edge: edge}
+	// Grown pictures keep to the edge, and grow away from it.
+	align := map[string]layout.Align{"left": layout.AlignStart, "top": layout.AlignStart, "right": layout.AlignEnd}[edge]
+	if edge == "bottom" || edge == "" {
+		align = layout.AlignEnd
+	}
 	if edge == "left" || edge == "right" {
-		b.line = widgets.NewColumn().WithGap(4).WithAlign(layout.AlignCenter)
+		b.line = widgets.NewColumn().WithGap(4).WithAlign(align)
 	} else {
-		b.line = widgets.NewRow().WithGap(4).WithAlign(layout.AlignCenter)
+		b.line = widgets.NewRow().WithGap(4).WithAlign(align)
 	}
 	b.Init(b)
 	b.Add(b.line)
@@ -500,17 +536,50 @@ func (b *dockBar) Arrange(r paint2d.Rect) {
 		return
 	}
 	pad := style.Dip(b.Look(), dockPad)
+	shelf := style.Dip(b.Look(), b.shelf)
 	want := b.line.Measure(layout.Constraints{MaxW: r.Dx(), MaxH: r.Dy()})
-	var at paint2d.Rect
+	var at, island paint2d.Rect
 	if b.upright() {
 		h := min(want.Y, r.Dy()-2*pad)
-		at = paint2d.XYWH((r.Dx()-want.X)/2, (r.Dy()-h)/2, want.X, h)
+		x := pad
+		if b.edge == "right" {
+			x = r.Dx() - pad - want.X
+		}
+		at = paint2d.XYWH(x, (r.Dy()-h)/2, want.X, h)
+		island = paint2d.XYWH(0, at.Min.Y-pad, min(shelf, r.Dx()), at.Dy()+2*pad)
+		if b.edge == "right" {
+			island.Min.X, island.Max.X = r.Dx()-island.Dx(), r.Dx()
+		}
 	} else {
 		w := min(want.X, r.Dx()-2*pad)
-		at = paint2d.XYWH((r.Dx()-w)/2, (r.Dy()-want.Y)/2, w, want.Y)
+		y := r.Dy() - pad - want.Y
+		if b.edge == "top" {
+			y = pad
+		}
+		at = paint2d.XYWH((r.Dx()-w)/2, y, w, want.Y)
+		island = paint2d.XYWH(at.Min.X-pad, r.Dy()-min(shelf, r.Dy()), at.Dx()+2*pad, min(shelf, r.Dy()))
+		if b.edge == "top" {
+			island.Min.Y, island.Max.Y = 0, island.Dy()
+		}
 	}
 	b.line.Arrange(at)
-	island := paint2d.XYWH(at.Min.X-pad, at.Min.Y-pad, at.Dx()+2*pad, at.Dy()+2*pad)
+	if g := b.grown(); b.wide && b.shaped != nil && !slices.Equal(g, b.lastGrown) {
+		b.lastGrown = g
+		b.shaped() // the grown pictures moved
+	}
+	if !b.wide { // where each part is at rest, for the wave
+		b.centers = b.centers[:0]
+		origin := widget.ToWindow(b, paint2d.Rect{}).Min
+		for _, c := range b.line.Children() {
+			cb := widget.ToWindow(c, c.LocalBounds())
+			cb.Min, cb.Max = cb.Min.Sub(origin), cb.Max.Sub(origin)
+			if b.upright() {
+				b.centers = append(b.centers, (cb.Min.Y+cb.Max.Y)/2)
+			} else {
+				b.centers = append(b.centers, (cb.Min.X+cb.Max.X)/2)
+			}
+		}
+	}
 	if island != b.island {
 		b.island = island
 		if b.shaped != nil {
@@ -526,6 +595,102 @@ func (b *dockBar) Paint(ctx *paint2d.Context) {
 	lk := b.Look()
 	r := style.Dip(lk, 14)
 	ctx.DrawRoundRect(b.island, r, r, paint2d.StrokePaint(lk.Palette().Text.WithAlpha(0.12), style.Dip(lk, 1)))
+}
+
+// wave grows the pictures near the pointer, at a place along the dock in the bar's own
+// terms; at rest is all of them at their size.
+func (b *dockBar) wave(along float32, rest bool) {
+	if !b.magnify || b.thin {
+		return
+	}
+	if rest && !b.wide {
+		return
+	}
+	reach := style.Dip(b.Look(), b.shelf) * 2.2
+	changed := false
+	for i, c := range b.line.Children() {
+		t, ok := c.(*tile)
+		if !ok || i >= len(b.centers) {
+			continue
+		}
+		z := float32(1)
+		if !rest {
+			if d := abs32(along - b.centers[i]); d < reach {
+				x := 1 - d/reach
+				z = 1 + magnified*x*x*(3-2*x) // smooth at both ends
+			}
+		}
+		if t.zoom != z {
+			t.zoom, changed = z, true
+		}
+	}
+	if b.wide != !rest {
+		b.wide = !rest
+		if b.shaped != nil {
+			b.shaped()
+		}
+	}
+	if changed {
+		b.line.RequestLayout()
+		b.RequestLayout()
+		b.Invalidate()
+	}
+}
+
+// grown are where the pictures grown past the dock are, in the bar's terms.
+func (b *dockBar) grown() []paint2d.Rect {
+	var out []paint2d.Rect
+	origin := widget.ToWindow(b, paint2d.Rect{}).Min
+	for _, c := range b.line.Children() {
+		if t, ok := c.(*tile); ok && t.zoom > 1 {
+			r := widget.ToWindow(t, t.LocalBounds())
+			r.Min, r.Max = r.Min.Sub(origin), r.Max.Sub(origin)
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// moved is the pointer on the dock or on one of its parts, at a place of the window.
+func (b *dockBar) moved(at paint2d.Point) {
+	at = at.Sub(widget.ToWindow(b, paint2d.Rect{}).Min)
+	if b.upright() {
+		b.wave(at.Y, false)
+	} else {
+		b.wave(at.X, false)
+	}
+}
+
+// left checks, a moment after the pointer left a part, whether it left the dock.
+func (b *dockBar) left() {
+	if !b.magnify {
+		return
+	}
+	if b.later == nil {
+		return
+	}
+	b.later(50*time.Millisecond, func() {
+		if !hovered(b) {
+			b.wave(0, true)
+		}
+	})
+}
+
+func (b *dockBar) MouseMove(e widget.MouseEvent) bool {
+	b.moved(widget.ToWindow(b, paint2d.RectPts(e.Pos, e.Pos)).Min)
+	return false
+}
+
+func (b *dockBar) MouseExit() {
+	b.Base.MouseExit()
+	b.left()
 }
 
 func (b *dockBar) MouseEnter() {

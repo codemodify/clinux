@@ -917,3 +917,30 @@ func TestDock(t *testing.T) {
 		t.Error("the dock turned off stays, or the panel lacks the apps")
 	}
 }
+
+// Magnified: the picture under the pointer grows most, its neighbours less, away from
+// the edge; when the pointer goes, all are as they were.
+func TestDockMagnify(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.panelPrefs.Pinned = []string{"org.example.Mail", "clinux-terminal"}
+	d.s.dockPrefs = dockPrefs{Edge: "bottom", Hide: "never", Magnify: true}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	d.pump()
+	mail, term := k.apps["org.example.Mail"], k.apps["clinux-terminal"]
+	at := widget.ToWindow(mail, mail.LocalBounds())
+	k.bar.moved(paint2d.Pt((at.Min.X+at.Max.X)/2, (at.Min.Y+at.Max.Y)/2))
+	d.pump()
+	if mail.zoom < 1.6 || term.zoom <= 1 || term.zoom >= mail.zoom || k.start.zoom >= mail.zoom {
+		t.Fatalf("the wave: %v %v %v", k.start.zoom, mail.zoom, term.zoom)
+	}
+	if !k.bar.wide {
+		t.Error("grown pictures are cut off")
+	}
+	d.see(k.win, "dock-magnify")
+	k.bar.wave(0, true)
+	if mail.zoom != 1 || term.zoom != 1 || k.bar.wide {
+		t.Error("they stay grown")
+	}
+}

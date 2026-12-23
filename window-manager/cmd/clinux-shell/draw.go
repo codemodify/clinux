@@ -120,6 +120,10 @@ type tile struct {
 	// dots are an app's windows, up to four, drawn on the side of dotsAt, the dock's edge.
 	dots   int
 	dotsAt string
+	// zoom is how much larger it is drawn, under the pointer on a dock that magnifies;
+	// docked tells the dock where the pointer is on it.
+	zoom   float32
+	docked *dockBar
 	hover  func(bool) // the pointer came onto it, or left it
 }
 
@@ -158,6 +162,13 @@ func (t *tile) font() *style.Font {
 	return t.Look().Font()
 }
 
+func (t *tile) zoomed() float32 {
+	if t.zoom <= 0 {
+		return 1
+	}
+	return t.zoom
+}
+
 func (t *tile) icon() float32 {
 	if t.mark == style.IconNone && t.picture == nil {
 		return 0
@@ -166,7 +177,7 @@ func (t *tile) icon() float32 {
 	if side == 0 {
 		side = 16
 	}
-	return style.Dip(t.Look(), side)
+	return style.Dip(t.Look(), side*t.zoomed())
 }
 
 const tilePad, tileGap = 8, 6
@@ -180,7 +191,7 @@ func (t *tile) Measure(c layout.Constraints) paint2d.Point {
 	}
 	h := d(28)
 	if t.height > 0 {
-		h = d(t.height)
+		h = d(t.height * t.zoomed())
 	}
 	w := max(words, icon)
 	if !t.upright {
@@ -193,7 +204,7 @@ func (t *tile) Measure(c layout.Constraints) paint2d.Point {
 	if t.widest > 0 {
 		w = min(w, d(t.widest))
 	}
-	return c.Constrain(paint2d.Pt(max(w, d(t.width)), h))
+	return c.Constrain(paint2d.Pt(max(w, d(t.width*t.zoomed())), h))
 }
 
 func (t *tile) Paint(ctx *paint2d.Context) {
@@ -343,9 +354,19 @@ func (t *tile) MouseExit() {
 	t.Base.MouseExit()
 	t.down = false
 	t.Invalidate()
+	if t.docked != nil {
+		t.docked.left()
+	}
 	if t.hover != nil {
 		t.hover(false)
 	}
+}
+
+func (t *tile) MouseMove(e widget.MouseEvent) bool {
+	if t.docked != nil {
+		t.docked.moved(widget.ToWindow(t, paint2d.RectPts(e.Pos, e.Pos)).Min)
+	}
+	return false
 }
 
 func (t *tile) MousePress(e widget.MouseEvent) bool {
