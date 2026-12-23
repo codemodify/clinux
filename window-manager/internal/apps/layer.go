@@ -20,6 +20,7 @@ type layer struct {
 	output  *wire.Object // of the app's choice, or nil
 	on      string       // the name of the screen it is on
 	host    *shell       // has its menus
+	level   uint32       // the layer it asked for: background and bottom are below the windows
 
 	next, is layerPlace
 	last     image.Point // the size it was told
@@ -51,7 +52,7 @@ func (d *Desk) bindLayers(o *wire.Object) {
 			o.Error(2, "the surface has a picture already") // already_constructed
 			return
 		}
-		x := &layer{desk: d, surface: s, object: made, output: r.Other(2), on: d.used().Name}
+		x := &layer{desk: d, surface: s, object: made, output: r.Other(2), on: d.used().Name, level: min(r.Uint(3), wayland.ZwlrLayerShellV1LayerOverlay)}
 		for _, on := range d.screens {
 			if x.output != nil && slices.Contains(on.outputs, x.output) {
 				x.on = on.Name
@@ -78,6 +79,15 @@ func (x *layer) request(r *wire.Request) {
 		n.anchor = r.Uint(0)
 	case "set_margin":
 		n.margin = [4]int{r.Int(0), r.Int(1), r.Int(2), r.Int(3)}
+	case "set_layer":
+		if r.Uint(0) > wayland.ZwlrLayerShellV1LayerOverlay {
+			x.object.Error(wayland.ZwlrLayerShellV1ErrorInvalidLayer, "there are four layers")
+			return
+		}
+		if x.level != r.Uint(0) {
+			x.level = r.Uint(0)
+			x.desk.damageTree(x.surface)
+		}
 	case "set_keyboard_interactivity":
 		n.keys = r.Uint(0)
 	case "get_popup":
@@ -219,8 +229,20 @@ func (d *Desk) filled(s *Screen) bool {
 	return false
 }
 
-func (d *Desk) eachLayer(fn func(s *Surface, at image.Point)) {
+// below says the layer is under the windows: the desktop's own, on the wallpaper.
+func (x *layer) below() bool { return x.level < wayland.ZwlrLayerShellV1LayerTop }
+
+// eachLayer goes through the layers above the windows, from the bottom.
+func (d *Desk) eachLayer(fn func(s *Surface, at image.Point)) { d.layersOf(false, fn) }
+
+// eachBelow goes through the layers under the windows, from the bottom.
+func (d *Desk) eachBelow(fn func(s *Surface, at image.Point)) { d.layersOf(true, fn) }
+
+func (d *Desk) layersOf(below bool, fn func(s *Surface, at image.Point)) {
 	for _, x := range d.layers {
+		if x.below() != below {
+			continue
+		}
 		if _, ok := x.place(); ok {
 			x.host.each(fn)
 		}
@@ -241,8 +263,16 @@ func layerOf(r role) *layer {
 	return nil
 }
 
-func (d *Desk) layerAt(p image.Point) *Surface {
+func (d *Desk) layerAt(p image.Point) *Surface { return d.layerOf(false, p) }
+
+// belowAt is what a layer under the windows has at a point, or nil.
+func (d *Desk) belowAt(p image.Point) *Surface { return d.layerOf(true, p) }
+
+func (d *Desk) layerOf(below bool, p image.Point) *Surface {
 	for _, x := range slices.Backward(d.layers) {
+		if x.below() != below {
+			continue
+		}
 		if _, ok := x.place(); ok {
 			if s, _ := x.host.at(p); s != nil {
 				return s

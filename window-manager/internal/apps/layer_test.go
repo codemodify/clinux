@@ -14,9 +14,14 @@ import (
 
 // panelled puts up a surface of the shell, in green. It gives the surface and its role.
 func (a *rawApp) panelled(x, y, w, h int, keys int) (s, l uint32, said []string) {
+	return a.layered(3, x, y, w, h, keys)
+}
+
+// layered is panelled on a layer of its choice: 0 and 1 are under the windows.
+func (a *rawApp) layered(level uint32, x, y, w, h int, keys int) (s, l uint32, said []string) {
 	compositor, pixels, viewer := a.bind("wl_compositor"), a.bind("wp_single_pixel_buffer_manager_v1"), a.bind("wp_viewporter")
 	s = a.ask(compositor, "create_surface", nil)
-	l = a.ask(a.bind("zwlr_layer_shell_v1"), "get_layer_surface", nil, s, uint32(0), uint32(3), "test")
+	l = a.ask(a.bind("zwlr_layer_shell_v1"), "get_layer_surface", nil, s, uint32(0), level, "test")
 	a.ask(l, "set_anchor", uint32(1|4))
 	a.ask(l, "set_size", uint32(w), uint32(h))
 	a.ask(l, "set_margin", y, 0, 0, x)
@@ -217,4 +222,28 @@ func TestKept(t *testing.T) {
 	if said := a.trip(); !has(said, "wl_data_offer.offer text/plain") {
 		t.Error("what the shell has copied cannot be pasted", said)
 	}
+}
+
+// A surface on the bottom layer is on the wallpaper: under the windows, there where none is.
+func TestLayerBelow(t *testing.T) {
+	r := startWith(t, layout.New())
+	b := r.trusted(t)
+	b.layered(1, 400, 300, 200, 200, 0)
+	if p := r.middle(); p != [4]byte{0, 255, 0, 255} {
+		t.Fatal("it is not on the wallpaper", p)
+	}
+	a := r.raw(t)
+	a.window()
+	a.trip()
+	if p := r.middle(); p == [4]byte{0, 255, 0, 255} {
+		t.Error("it is above the window", p)
+	}
+	r.do(func() {
+		if at := r.find(image.Pt(510, 400)); at.window == nil {
+			t.Error("the window is not found over it", at)
+		}
+		if at := r.find(image.Pt(410, 310)); at.surface == nil || at.window != nil {
+			t.Error("it is not found beside the window", at)
+		}
+	})
 }

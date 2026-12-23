@@ -114,6 +114,9 @@ func (d *Desk) find(p image.Point) spot {
 			return at
 		}
 	}
+	if s := d.belowAt(p); s != nil {
+		return spot{surface: s}
+	}
 	for i, s := range d.stages {
 		if p.In(s.area) {
 			return spot{stage: i + 1}
@@ -266,6 +269,7 @@ func (d *Desk) blurred(fn func(image.Rectangle)) {
 		d.eachLayer(part)
 		return
 	}
+	d.eachBelow(part)
 	for _, w := range d.windows {
 		if !w.visible {
 			continue
@@ -384,6 +388,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 		if d.lowest(area) < 0 {
 			back(c)
 			d.drawStages(c, area)
+			d.eachBelow(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 		}
 		d.drawWindows(c, area)
 	}
