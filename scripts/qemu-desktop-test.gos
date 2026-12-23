@@ -1042,12 +1042,13 @@ func (d *desktop) inputs() {
 		require(false, "no mouse that scrolls among the peripherals: %s", out)
 		return "", nil
 	}
-	key, _ := mouse()
-	d.session("system-config set peripherals/mice/" + key + " natural=on")
+	key, was := mouse()
+	natural := map[string]string{"on": "off", "off": "on"}[was["natural"]]
+	d.session("system-config set peripherals/mice/" + key + " natural=" + natural)
 	taken := try(func() bool {
 		d.until("the mouse set up from both files", 30*time.Second, func() bool {
 			_, v := mouse()
-			return v["left"] == "on" && v["natural"] == "on"
+			return v["left"] == "on" && v["natural"] == natural
 		})
 		return true
 	})
@@ -1059,10 +1060,10 @@ func (d *desktop) inputs() {
 		require(false, "the mouse was not set up from both files")
 	}
 	d.guest("rm /etc/system-config/devices/mouse.device")
-	d.session("system-config set peripherals/mice/" + key + " natural=off")
+	d.session("system-config set peripherals/mice/" + key + " natural=" + was["natural"])
 	d.until("the mouse as it was", 30*time.Second, func() bool {
 		_, v := mouse()
-		return v["left"] == "off" && v["natural"] == "off"
+		return v["left"] == "off" && v["natural"] == was["natural"]
 	})
 }
 
