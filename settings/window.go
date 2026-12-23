@@ -21,6 +21,7 @@ import (
 
 // window is the areas at the left and the chosen one's page at the right.
 type window struct {
+	closed  chan struct{} // closed with the window: what follows the service stops
 	service rpc.Service
 	post    func(func()) // runs work on the window's thread
 	root    *widgets.FlexBox
@@ -93,7 +94,7 @@ func sidebar(areas []settings.Area) []row {
 const pageWidth = 960
 
 func newWindow(post func(func())) *window {
-	w := &window{post: post, title: widgets.NewTitle("Settings"), help: widgets.NewLabel(""), status: widgets.NewLabel("")}
+	w := &window{closed: make(chan struct{}), post: post, title: widgets.NewTitle("Settings"), help: widgets.NewLabel(""), status: widgets.NewLabel("")}
 	w.list = widgets.NewListView(0, func(i int) string { return w.rows[i].title }, func(i int) {
 		if a := w.rows[i].area; a >= 0 {
 			w.leaving(func() { w.show(w.areas[a].ID) })
@@ -203,7 +204,11 @@ var pagesEvery = 3 * time.Second
 // followPages reads the list of pages again and again, and shows it where it changed.
 func (w *window) followPages(every time.Duration) {
 	for {
-		time.Sleep(every)
+		select {
+		case <-w.closed:
+			return
+		case <-time.After(every):
+		}
 		areas, err := w.service.Areas(context.Background())
 		if err != nil {
 			continue
@@ -426,6 +431,15 @@ func (w *window) draw(a settings.Area) {
 // update draws only the sections that changed, so that news does not take the
 // keyboard or the chosen row from somebody at work on the page.
 func (w *window) update(a settings.Area) {
+	if a.ID == w.shown.ID {
+		came, went := settings.DevicesChanged(w.shown.Sections, a.Sections)
+		for _, d := range came {
+			widgets.ShowToast(w.root, "Connected: "+d, widgets.ToastInfo, 0)
+		}
+		for _, d := range went {
+			widgets.ShowToast(w.root, "Removed: "+d, widgets.ToastInfo, 0)
+		}
+	}
 	old, boxes := w.shown.Sections, w.page.Children()
 	same := func(x, y settings.Section) bool { return x.ID == y.ID }
 	if a.ID != w.shown.ID || len(a.Sections) == 0 || len(boxes) != len(old) || !slices.EqualFunc(old, a.Sections, same) {
@@ -1251,4 +1265,16 @@ var pageIcons = map[string]style.ToolIcon{
 	"graphics": style.IconDisplay, "encryption": style.IconSafe,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
+}
+
+// close stops what follows the service.
+func (w *window) close() {
+	select {
+	case <-w.closed:
+	default:
+		close(w.closed)
+	}
+	if w.leave != nil {
+		w.leave()
+	}
 }

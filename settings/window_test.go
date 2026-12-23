@@ -171,7 +171,9 @@ func TestPagesComeAndGo(t *testing.T) {
 	defer func() { wrap = nil }()
 	_, s := start(t, 0)
 	go s.w.followPages(20 * time.Millisecond) // sooner than the window's own
-	shown := func() bool { return slices.ContainsFunc(s.w.rows, func(r row) bool { return r.title == "Drawing tablet" }) }
+	shown := func() bool {
+		return slices.ContainsFunc(s.w.rows, func(r row) bool { return r.title == "Drawing tablet" })
+	}
 	in.Store(true)
 	s.until("the tablet's page", shown)
 	in.Store(false)
@@ -199,6 +201,7 @@ func start(t *testing.T, guard int) (*machine, *screen) {
 	}
 	win.SetContent(w.root)
 	w.start()
+	t.Cleanup(w.close)
 	s := &screen{t, app, win, w}
 	s.see("Time zone", "UTC")
 	return m, s
