@@ -304,7 +304,11 @@ func (d *desktop) sessionStep() {
 	dark := strings.TrimSpace(d.session("busctl --user call " + portal + "Settings ReadOne ss org.freedesktop.appearance color-scheme"))
 	require(dark == "v u 1", "not dark: %q", dark)
 	require(strings.TrimSpace(string(d.run("pgrep -f '^/usr/lib/xdg-desktop-portal$'", 90*time.Second).Stdout)) == "", "xdg-desktop-portal runs beside ours")
-	require(d.session("systemctl --user --failed --plain --no-legend") == "", "a failed unit in the session")
+	failed, journal := d.session("systemctl --user --failed --plain --no-legend"), ""
+	if failed != "" {
+		journal = d.session("journalctl --user -b --no-pager -p warning -n 60")
+	}
+	require(failed == "", "a failed unit in the session: %s\n%s", failed, journal)
 	d.same("systemctl --failed --plain --no-legend", "")
 	d.same("systemctl is-active getty@tty1", "active")
 	require(d.guest("pacman -Qq thunar tumbler gvfs 2>/dev/null; true") == "", "a GTK file manager is installed")
