@@ -44,6 +44,16 @@ type Look struct {
 	Menu []Line `json:"menu,omitempty"`
 	// Clicks says the applet does something on a click (Event "click").
 	Clicks bool `json:"clicks,omitempty"`
+	// Card is what it shows as a widget, on the board (Super+B): larger than on the
+	// panel. Without one, the board shows its mark and words.
+	Card *Card `json:"card,omitempty"`
+}
+
+// Card is an applet's widget.
+type Card struct {
+	Title string   `json:"title,omitempty"`
+	Big   string   `json:"big,omitempty"`   // in large letters: "12°", "64%"
+	Lines []string `json:"lines,omitempty"` // up to 8 lines under it
 }
 
 // Line is one line of an applet's menu.
@@ -179,6 +189,9 @@ func Read(r io.Reader, show func(Look)) error {
 		if json.Unmarshal(in.Bytes(), &l) == nil {
 			if len(l.Menu) > 50 {
 				l.Menu = l.Menu[:50]
+			}
+			if l.Card != nil && len(l.Card.Lines) > 8 {
+				l.Card.Lines = l.Card.Lines[:8]
 			}
 			show(l)
 		}

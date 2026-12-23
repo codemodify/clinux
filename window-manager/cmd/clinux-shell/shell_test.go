@@ -830,3 +830,25 @@ func TestTopics(t *testing.T) {
 		t.Error("the panel's sound does not open its card")
 	}
 }
+
+// The board (Super+B): the time, the calendar, a time of focus, and an applet's card.
+func TestBoard(t *testing.T) {
+	d := begin(t)
+	d.s.applets.on = []*anApplet{
+		{m: applet.Manifest{Title: "Weather"}, look: applet.Look{Mark: "cloud", Text: "12°",
+			Card: &applet.Card{Title: "Weather here", Big: "12°", Lines: []string{"Cloudy, light wind", "Rain from 16:00"}}}},
+		{m: applet.Manifest{Title: "Load"}, look: applet.Look{Text: "8%", Tip: "Processors 8%, memory 41%"}},
+	}
+	defer func() { d.s.applets.on = nil }()
+	d.s.startFocus(25)
+	defer d.s.startFocus(0)
+	d.s.do("widgets")
+	if d.s.card == nil || d.s.card.name != "widgets" {
+		t.Fatal("no board")
+	}
+	d.see(d.s.card.win, "board")
+	d.s.do("widgets")
+	if d.s.card != nil {
+		t.Error("Super+B again does not close it")
+	}
+}

@@ -96,7 +96,9 @@ func used(meminfo string) int {
 func look(cpu, memory int, both bool) applet.Look {
 	l := applet.Look{Mark: "chart-column", Text: fmt.Sprintf("%d%%", cpu), Clicks: true, Alert: cpu >= 90,
 		Tip:  fmt.Sprintf("Processor %d%% busy, memory %d%% in use", cpu, memory),
-		Menu: []applet.Line{{ID: "memory", Text: "Show the memory too", Checked: both}}}
+		Menu: []applet.Line{{ID: "memory", Text: "Show the memory too", Checked: both}},
+		Card: &applet.Card{Title: "Load", Big: fmt.Sprintf("%d%%", cpu),
+			Lines: []string{"of the processors is busy", fmt.Sprintf("Memory: %d%% in use", memory)}}}
 	if both {
 		l.Text += fmt.Sprintf("  %d%%", memory)
 	}
