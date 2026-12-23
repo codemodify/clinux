@@ -25,6 +25,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"flag"
@@ -681,20 +682,29 @@ func (d *desktop) rdp() {
 	folder, err := os.MkdirTemp("", "rdp-look-")
 	check(err)
 	defer os.RemoveAll(folder)
-	x := exec.Command("Xvfb", ":93", "-screen", "0", "2000x1200x24", "-nolisten", "tcp")
+	// Xvfb picks a free display and says which, so that tests run side by side do not
+	// share one.
+	said, tell, err := os.Pipe()
+	check(err)
+	x := exec.Command("Xvfb", "-displayfd", "3", "-screen", "0", "2000x1200x24", "-nolisten", "tcp")
+	x.ExtraFiles = []*os.File{tell}
 	check(x.Start())
 	defer x.Process.Kill()
-	time.Sleep(time.Second)
+	tell.Close()
+	number, err := bufio.NewReader(said).ReadString('\n')
+	said.Close()
+	require(err == nil, "Xvfb did not start: %v", err)
+	display := ":" + strings.TrimSpace(number)
 	var out bytes.Buffer
 	viewer := exec.Command("xfreerdp3", fmt.Sprintf("/v:127.0.0.1:%d", d.rdpPort), "/u:"+user, "/p:look-1", "/cert:ignore", "/sec:tls", "-clipboard", "/audio-mode:2")
-	viewer.Env, viewer.Stdout, viewer.Stderr = []string{"HOME=" + folder, "PATH=" + os.Getenv("PATH"), "DISPLAY=:93"}, &out, &out
+	viewer.Env, viewer.Stdout, viewer.Stderr = []string{"HOME=" + folder, "PATH=" + os.Getenv("PATH"), "DISPLAY=" + display}, &out, &out
 	check(viewer.Start())
 	defer viewer.Process.Kill()
 	shot := filepath.Join(folder, "rdp.png")
 	plain := 0
 	for deadline := time.Now().Add(90 * time.Second); plain < 50000; time.Sleep(2 * time.Second) {
 		require(time.Now().Before(deadline), "FreeRDP does not show the desktop (%d pixels of the wallpaper):\n%s", plain, out.String())
-		if exec.Command("import", "-display", ":93", "-window", "root", shot).Run() != nil {
+		if exec.Command("import", "-display", display, "-window", "root", shot).Run() != nil {
 			continue
 		}
 		f, err := os.Open(shot)
