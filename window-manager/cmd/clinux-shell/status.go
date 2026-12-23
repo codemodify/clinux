@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	batteries "github.com/codemodify/clinux/window-manager/internal/battery"
 	"log"
 	"net/netip"
 	"os"
@@ -139,7 +140,7 @@ func (m *machine) read(what string) {
 		s.Filming = strings.Join(slices.Compact(slices.Sorted(slices.Values(slices.Concat(m.piped, m.v4l2)))), ", ")
 	}
 	if what == "" || what == "power" {
-		s.Battery, s.Charging = battery0("/sys/class/power_supply")
+		s.Battery, s.Charging = batteries.Read(batteries.Folder)
 		s.Light, _, _ = light("/sys/class/backlight")
 	}
 	if what == "" || what == "net" {
@@ -169,31 +170,6 @@ func number(path string) (int, bool) {
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
 	return n, err == nil
-}
-
-// battery0 is how full the batteries of the machine are, not those of a mouse.
-func battery0(folder string) (percent int, charging bool) {
-	all, _ := os.ReadDir(folder)
-	total, n := 0, 0
-	for _, e := range all {
-		dir := filepath.Join(folder, e.Name())
-		kind, _ := os.ReadFile(filepath.Join(dir, "type"))
-		scope, _ := os.ReadFile(filepath.Join(dir, "scope"))
-		if strings.TrimSpace(string(kind)) != "Battery" || strings.TrimSpace(string(scope)) == "Device" {
-			continue
-		}
-		if v, ok := number(filepath.Join(dir, "capacity")); ok {
-			total, n = total+min(max(v, 0), 100), n+1
-			state, _ := os.ReadFile(filepath.Join(dir, "status"))
-			if s := strings.TrimSpace(string(state)); s == "Charging" || s == "Full" || s == "Not charging" {
-				charging = true
-			}
-		}
-	}
-	if n == 0 {
-		return -1, false
-	}
-	return total / n, charging
 }
 
 // light is how bright the screen is, and the name and the most of what makes it so.

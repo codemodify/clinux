@@ -14,6 +14,7 @@ import (
 	"github.com/codemodify/clinux/window-manager/internal/entries"
 	"github.com/codemodify/clinux/window-manager/internal/language"
 	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/players"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	ui "goframework.io/desktop-ui"
 	"goframework.io/desktop-ui/platform"
@@ -43,7 +44,7 @@ type shell struct {
 
 	applets    applets
 	launchers  map[string]launcher // what apps tell of themselves, by app
-	media      media               // players of music and video
+	media      players.All         // players of music and video
 	previewing *preview            // a window's picture by the panel
 	focus      *focus              // a time of work, if one runs
 
@@ -72,7 +73,7 @@ type shell struct {
 }
 
 func newShell(app *ui.Application, send func(talk.Order)) *shell {
-	s := &shell{media: media{}, app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, used: map[string]int{}}
+	s := &shell{media: players.All{}, app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, used: map[string]int{}}
 	s.status = status{Light: -1, Battery: -1}
 	s.machine = &machine{again: make(chan string, 64), tell: func(st status) { app.Post(func() { s.status = st; s.statusChanged() }) }}
 	if data, err := os.ReadFile(usedFile()); err == nil {

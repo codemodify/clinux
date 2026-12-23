@@ -16,9 +16,12 @@ import (
 	"strings"
 	"time"
 
+	batteries "github.com/codemodify/clinux/window-manager/internal/battery"
+	"github.com/codemodify/clinux/window-manager/internal/board"
 	"github.com/codemodify/clinux/window-manager/internal/language"
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/own"
+	"github.com/codemodify/clinux/window-manager/internal/players"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-wayland"
@@ -59,7 +62,7 @@ func run(login bool, session []string) error {
 	}
 	theme := style.ThemeOverride{Pack: "breeze6-night"} // readable on any wallpaper
 	app := ui.New(ui.Options{AppID: "clinux-lock", Theme: theme})
-	s := &screen{app: app, login: login, people: people("/etc/passwd"), send: func(o talk.Order) {
+	s := &screen{app: app, login: login, people: people("/etc/passwd"), lockWidgets: lockWidgets{prefs: board.Read(), media: players.All{}, power: batteries.Folder}, send: func(o talk.Order) {
 		if err := conn.Send(o); err != nil {
 			log.Print(err)
 		}
@@ -85,6 +88,7 @@ func run(login bool, session []string) error {
 		return err
 	}
 	own.Let()
+	s.follow()
 	go func() {
 		for {
 			var n talk.News
@@ -117,6 +121,7 @@ type screen struct {
 	field                          *widgets.SecretField
 	enter                          *widgets.IconButton
 	busy, done                     bool
+	lockWidgets
 }
 
 const width, height = 420, 420
@@ -148,6 +153,10 @@ func (s *screen) hear(st talk.State) {
 func (s *screen) open(on link.Rect) error {
 	old := s.win
 	s.on = on
+	height := height
+	if s.shows(board.Media) {
+		height += 48 // room for what plays
+	}
 	w, err := s.app.NewWindow(platform.WindowOptions{Title: "Password", X: on.X + (on.W-width)/2, Y: on.Y + (on.H-height)/2, Width: width, Height: height,
 		MinWidth: 1, MinHeight: 1, Place: platform.PlaceAtScreen, Decorations: platform.DecorationsNone, Headless: s.headless})
 	if err != nil {
@@ -195,8 +204,11 @@ func (s *screen) content() widget.Component {
 			s.send(talk.Order{Language: &i})
 		}
 	})
+	s.widgetRows()
 	last.Add(next)
 	last.Add(s.tongue)
+	last.Add(widgets.NewSpacerSize(8, 1))
+	last.Add(s.battery)
 	last.AddFlex(widgets.NewSpacer(), 1)
 	power := func(mark style.ToolIcon, name, what string) {
 		last.Add(widgets.NewFlatIconButton(mark, name, func() {
@@ -222,6 +234,7 @@ func (s *screen) content() widget.Component {
 	}
 	all.Add(password)
 	all.AddFlex(s.said, 1)
+	all.Add(s.playing)
 	all.Add(last)
 	return widgets.NewPad(28, all)
 }
@@ -242,6 +255,7 @@ func (s *screen) tick(w *ui.Window) {
 	now := time.Now()
 	s.clock.Text, s.day.Text = now.Format("15:04"), now.Format("Monday, 2 January")
 	s.clock.RequestLayout()
+	s.charge()
 	w.AfterFunc(now.Truncate(time.Minute).Add(time.Minute+20*time.Millisecond).Sub(now), func() { s.tick(w) })
 }
 

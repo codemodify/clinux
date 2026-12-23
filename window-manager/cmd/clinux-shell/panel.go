@@ -224,10 +224,10 @@ func (p *panel) update() {
 		}
 		p.focus.set(style.IconClock, text, "Focus until "+s.focus.until.Format("15:04")+": notifications wait")
 	}
-	pl := s.media.now()
+	pl := s.media.Now()
 	show(p.media, on("media") && pl != nil)
 	if pl != nil {
-		mark, text, tip := pl.look()
+		mark, text, tip := look(pl)
 		if p.prefs.upright() {
 			text = ""
 		}

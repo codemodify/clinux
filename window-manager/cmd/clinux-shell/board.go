@@ -20,10 +20,9 @@ func (s *shell) board() *card {
 	days := widgets.NewCalendar(now, nil)
 	all := column(12, column(2, clock, date), days)
 
-	if pl := s.media.now(); pl != nil {
-		_, _, tip := pl.look()
+	if pl := s.media.Now(); pl != nil {
+		mark, _, tip := look(pl)
 		play := newTile(style.IconPlay, "", "Play or pause", func() { s.control("PlayPause") })
-		mark, _, _ := pl.look()
 		play.set(mark, "", "Play or pause")
 		row := line(6, newTile(style.IconPrevious, "", "Back", func() { s.control("Previous") }), play,
 			newTile(style.IconNext, "", "Next", func() { s.control("Next") }))

@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"github.com/codemodify/clinux/window-manager/internal/applet"
+	batteries "github.com/codemodify/clinux/window-manager/internal/battery"
+	"github.com/codemodify/clinux/window-manager/internal/players"
 	"image"
 	"image/color"
 	"image/png"
@@ -342,10 +344,10 @@ func TestMachine(t *testing.T) {
 	put("power/mouse/type", "Battery\n")
 	put("power/mouse/scope", "Device\n")
 	put("power/mouse/capacity", "90\n")
-	if n, c := battery0(filepath.Join(dir, "power")); n != 40 || !c {
+	if n, c := batteries.Read(filepath.Join(dir, "power")); n != 40 || !c {
 		t.Errorf("battery %d %v", n, c)
 	}
-	if n, _ := battery0(filepath.Join(dir, "none")); n != -1 {
+	if n, _ := batteries.Read(filepath.Join(dir, "none")); n != -1 {
 		t.Errorf("battery %d where there is none", n)
 	}
 	put("light/x/brightness", "50")
@@ -673,15 +675,15 @@ func TestPinned(t *testing.T) {
 // What a player plays shows on the panel; the one playing is shown before one paused.
 func TestMedia(t *testing.T) {
 	d := begin(t)
-	paused, playing := &mediaPlayer{name: mprisPrefix + "a"}, &mediaPlayer{name: mprisPrefix + "b"}
-	takePlayer(paused, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Paused")})
-	takePlayer(playing, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing"), "CanGoNext": dbus.MakeVariant(true),
+	paused, playing := &players.Player{Name: players.Prefix + "a"}, &players.Player{Name: players.Prefix + "b"}
+	players.Take(paused, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Paused")})
+	players.Take(playing, map[string]dbus.Variant{"PlaybackStatus": dbus.MakeVariant("Playing"), "CanGoNext": dbus.MakeVariant(true),
 		"Metadata": dbus.MakeVariant(map[string]dbus.Variant{"xesam:title": dbus.MakeVariant("Blue in Green"), "xesam:artist": dbus.MakeVariant([]string{"Miles Davis"})})})
 	a := d.s.panels["A"]
 	if a.media.Visible() {
 		t.Fatal("media shown with no player")
 	}
-	d.s.media[paused.name], d.s.media[playing.name] = paused, playing
+	d.s.media[paused.Name], d.s.media[playing.Name] = paused, playing
 	d.s.statusChanged()
 	if !a.media.Visible() || a.media.text != "Blue in Green" || a.media.tip != "Blue in Green — Miles Davis" || a.media.mark != style.IconPause {
 		t.Fatalf("the panel shows %q, %q", a.media.text, a.media.tip)

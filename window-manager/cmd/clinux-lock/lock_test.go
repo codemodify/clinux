@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codemodify/clinux/window-manager/internal/board"
 	"github.com/codemodify/clinux/window-manager/internal/link"
+	"github.com/codemodify/clinux/window-manager/internal/players"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	ui "goframework.io/desktop-ui"
 	"goframework.io/desktop-ui/platform"
@@ -138,5 +140,39 @@ func TestScreen(t *testing.T) {
 	s.hear(st)
 	if s.win == old || !old.Closed() || s.win.Closed() {
 		t.Error("the window is not on the new screen")
+	}
+}
+
+// The lock screen shows what plays, with its controls, and the battery, unless the person
+// turned them off.
+func TestLockWidgets(t *testing.T) {
+	power := filepath.Join(t.TempDir(), "power")
+	os.MkdirAll(filepath.Join(power, "BAT0"), 0o755)
+	for name, text := range map[string]string{"type": "Battery", "capacity": "64", "status": "Discharging"} {
+		os.WriteFile(filepath.Join(power, "BAT0", name), []byte(text+"\n"), 0o644)
+	}
+	app := ui.New(ui.Options{Headless: true, Theme: style.ThemeOverride{Pack: "breeze6-night"}})
+	pl := &players.Player{Name: players.Prefix + "music", Status: "Playing", Title: "Blue in Green", Artist: "Miles Davis", Next: true}
+	s := &screen{app: app, headless: true, people: []person{{"ann", "Ann Lee"}}, send: func(talk.Order) {},
+		lockWidgets: lockWidgets{media: players.All{pl.Name: pl}, power: power}}
+	s.who = s.people[0]
+	s.hear(talk.State{Screens: []talk.Screen{{Name: "A", Area: link.Rect{W: 1280, H: 800}, Scale: 1}}, Used: "A", Locked: true})
+	app.PumpOnce()
+	if !s.playing.Visible() || s.what.Text != "Blue in Green — Miles Davis" || s.battery.Text != "64%" || !s.battery.Visible() {
+		t.Fatalf("it shows %q and %q", s.what.Text, s.battery.Text)
+	}
+	if to := os.Getenv("CLINUX_SHOTS"); to != "" {
+		app.PumpOnce()
+		s.win.WritePNG(filepath.Join(to, "lock-widgets.png"))
+	}
+	delete(s.media, pl.Name)
+	s.played()
+	if s.playing.Visible() {
+		t.Error("it shows a player that is gone")
+	}
+	s.prefs.LockOff = []string{board.Battery}
+	s.charge()
+	if s.battery.Visible() {
+		t.Error("the battery shows though turned off")
 	}
 }
