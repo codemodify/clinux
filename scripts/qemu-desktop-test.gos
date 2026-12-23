@@ -1019,12 +1019,41 @@ func (d *desktop) inputs() {
 	listing := d.session("system-config devices")
 	require(strings.Contains(listing, "mouse ps2 ") && strings.Contains(listing, "files: mouse") && strings.Contains(listing, "LeftHanded=yes"),
 		"system-config devices does not show the mouse with its file: %s", listing)
-	d.session("system-config set input/mouse speed=10")
-	d.until("the mouse set up from its file", 30*time.Second, func() bool {
-		return d.succeeds("journalctl -b --no-pager | grep -q 'device files say map\\[LeftHanded:yes\\]'")
+	// The mouse as its settings page shows it: set by itself, from what the display says.
+	mouse := func() (key string, v map[string]string) {
+		var area struct {
+			Sections []struct {
+				ID      string `json:"id"`
+				Records []struct {
+					Key    string            `json:"key"`
+					Values map[string]string `json:"values"`
+				} `json:"records"`
+			} `json:"sections"`
+		}
+		out := d.session("system-config --json show peripherals")
+		require(json.Unmarshal([]byte(out), &area) == nil, "system-config show peripherals: %s", out)
+		for _, s := range area.Sections {
+			for _, r := range s.Records {
+				if s.ID == "mice" && r.Values["speed"] != "" {
+					return r.Key, r.Values
+				}
+			}
+		}
+		require(false, "no mouse with settings among the peripherals: %s", out)
+		return "", nil
+	}
+	key, _ := mouse()
+	d.session("system-config set peripherals/mice/" + key + " speed=10")
+	d.until("the mouse set up from both files", 30*time.Second, func() bool {
+		_, v := mouse()
+		return v["left"] == "on" && v["speed"] == "10"
 	})
 	d.guest("rm /etc/system-config/devices/mouse.device")
-	d.session("system-config set input/mouse speed=0")
+	d.session("system-config set peripherals/mice/" + key + " speed=0")
+	d.until("the mouse as it was", 30*time.Second, func() bool {
+		_, v := mouse()
+		return v["left"] == "off" && v["speed"] == "0"
+	})
 }
 
 // sounds gives the speakers a device file in the person's own folder: their settings
