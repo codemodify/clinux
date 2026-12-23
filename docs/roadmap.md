@@ -246,16 +246,19 @@ Settings (system-config and its three windows):
    backup of files and settings. **In part 2026-12-23**: Health shows the device's
    security (Secure Boot, the TPM, disk encryption, the firewall, signing in); Users
    names one person signed in by itself once after each start (clinux-login, its own
-   pam.d service). **Done 2026-12-23** as the owner chose: firmware updates by fwupd
-   (Settings, Firmware); fingerprint by fprintd at the lock screen (clinux-lock-finger,
-   checked while the password can be typed; Settings, Sign-in options, enrols); a PIN for
-   the lock screen (internal/pin, goframework's auth-password). Backup is skipped for
-   now (the owner, 2026-12-23: not sure yet that it belongs in the desktop); the
-   system-backup built that day was taken out (alinux a64931e). Their choices: firmware updates by fwupd;
-   fingerprint by fprintd; a PIN for the lock screen only (the first login after a
-   start still needs the password; a few wrong PINs, and only the password works);
-   backup by our own Go tool, the person's files to a drive or a network folder,
-   encrypted, kept by day, week and month.
+   pam.d service). A PIN for the lock screen only is **done 2026-12-23** (internal/pin,
+   goframework's auth-password; the first login after a start still needs the password;
+   after 5 wrong PINs only the password works). Backup is skipped for now (the owner,
+   2026-12-23: not sure yet that it belongs in the desktop; alinux a64931e took out the
+   system-backup built that day). **Open:** firmware updates and fingerprint sign-in are
+   our own in Go (the owner, 2026-12-23), since fwupd and fprintd brought back polkit,
+   udisks2 and duktape (clinux da67abc took them out). system-firmware reads the
+   machine's firmware (UEFI ESRT), checks LVFS metadata and payloads, and hands capsules
+   to the firmware; it waits on goframework R999 (CAB reader) and R1000 (CMS signature
+   check), and installs nothing unchecked. system-fingerprint drives the readers and
+   answers the lock screen; it waits on R1001 (USB access) and on real hardware. The
+   Settings pages (Firmware, Sign-in options) and clinux-lock's finger check move to
+   them; until then those parts stay hidden.
 
 Desktop (clinux-shell, clinux-display):
 
