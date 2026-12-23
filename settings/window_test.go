@@ -921,3 +921,23 @@ func TestLinks(t *testing.T) {
 	link.Open()
 	s.until("the page again", func() bool { return s.w.current == "time" })
 }
+
+func TestFileField(t *testing.T) {
+	e := newEntry(Field{ID: "config", Title: "WireGuard file", Kind: File}, "", nil)
+	if v, err := e.value(); v != "" || err != nil {
+		t.Fatal(v, err)
+	}
+	path := filepath.Join(t.TempDir(), "office.conf")
+	if err := os.WriteFile(path, []byte("[Interface]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := readSmall(path); text != "[Interface]\n" || err != nil {
+		t.Fatal(text, err)
+	}
+	if err := os.WriteFile(path, make([]byte, MaxFile+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSmall(path); err == nil {
+		t.Fatal("a large file is read")
+	}
+}

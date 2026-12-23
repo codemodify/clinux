@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -104,6 +107,31 @@ func newEntry(f settings.Field, value string, changed func()) *entry {
 		s.PreferredWidth = 320
 		s.OnChange = func(*widgets.SecretField) { edited() }
 		e.shown, e.value = s, func() (string, error) { return string(s.Bytes()), nil }
+	case f.Kind == settings.File:
+		// A file the person picks; the window reads it with their rights, and sends what
+		// it holds.
+		name := widgets.NewTextField("", "No file chosen", nil)
+		name.ReadOnly = true
+		name.SetAccessibleName(f.Title)
+		held := ""
+		var choose *widgets.Button
+		choose = widgets.NewButton("Choose…", func() {
+			widgets.ShowFileDialog(choose, widgets.FileDialogOptions{Title: f.Title, Mode: widgets.FileOpen, OnPick: func(path string) {
+				text, err := readSmall(path)
+				e.wrong.SetVisible(err != nil)
+				if err != nil {
+					e.wrong.SetText(sentence(err.Error()))
+					return
+				}
+				held = text
+				name.SetText(filepath.Base(path))
+				edited()
+			}})
+		})
+		row := widgets.NewRow().WithGap(8).WithAlign(layout.AlignCenter)
+		row.AddFlex(name, 1)
+		row.Add(choose)
+		e.shown, e.value = widgets.NewWidthBox(320, row), func() (string, error) { return held, nil }
 	case f.Kind == settings.Number && f.Required && f.Max > f.Min && f.Slide:
 		// A level: a slider, and what it reads beside it.
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -364,4 +392,17 @@ func (w *window) askPassword(ctx context.Context, question string) ([]byte, bool
 		w.post(func() { (<-opened).close() })
 		return nil, false
 	}
+}
+
+// readSmall reads a file no larger than a settings file may be.
+func readSmall(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > settings.MaxFile {
+		return "", fmt.Errorf("%s is too large for a settings file", filepath.Base(path))
+	}
+	text, err := os.ReadFile(path)
+	return string(text), err
 }

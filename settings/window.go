@@ -858,7 +858,7 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 			line = nil
 			continue
 		case field.ReadOnly:
-			if value := r.Values[field.ID]; value != "" && field.Kind != settings.Secret {
+			if value := r.Values[field.ID]; value != "" && !field.Kind.Private() {
 				l := widgets.NewLabel(field.Show(value))
 				l.Wrap = true
 				grid.AddRow(field.Title, l)
@@ -867,7 +867,7 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 			continue
 		}
 		start := field.Start(r.Values)
-		if field.Kind == settings.Secret {
+		if field.Kind.Private() {
 			start = "" // never shown; left empty, it stays as it is
 		}
 		if v, ok := w.held[key][field.ID]; ok {
@@ -911,7 +911,7 @@ func (w *window) edited(f *form, e *entry) {
 	key := formKey(f.a, f.s, f.r)
 	value, _ := e.value()
 	was := f.r.Values[e.field.ID]
-	if e.field.Kind == settings.Secret {
+	if e.field.Kind.Private() {
 		was = ""
 	}
 	held := w.held[key]
@@ -1191,7 +1191,7 @@ func summary(s settings.Section, r settings.Record) string {
 	for _, f := range r.Fields(s.Fields) {
 		value := r.Values[f.ID]
 		switch {
-		case value == "" || f.Kind == settings.Secret || f.Show(value) == r.Title:
+		case value == "" || f.Kind.Private() || f.Show(value) == r.Title:
 		case f.Kind == settings.Switch:
 			if value == settings.On {
 				parts = append(parts, f.Title)
@@ -1219,7 +1219,7 @@ func (w *window) table(a settings.Area, s settings.Section) widget.Component {
 	columns := []widgets.TableColumn{{Title: "Name", MinWidth: 160}}
 	var fields []settings.Field
 	for _, f := range s.Fields {
-		if f.Kind != settings.Secret {
+		if !f.Kind.Private() {
 			fields = append(fields, f)
 			columns = append(columns, widgets.TableColumn{Title: f.Title, MinWidth: 70})
 		}
@@ -1530,7 +1530,7 @@ var pageIcons = map[string]style.ToolIcon{
 	"lock": style.IconLock, "permissions": style.IconKey, "install": style.IconDownload, "defaults": style.IconStar,
 	"login": style.IconPlay, "accessibility": style.IconAccessibility, "language": style.IconLanguage, "time": style.IconClock,
 	"users": style.IconUser, "groups": style.IconUsers, "firewall": style.IconShield, "remote": style.IconTerminal,
-	"graphics": style.IconDisplay, "encryption": style.IconSafe,
+	"graphics": style.IconDisplay, "encryption": style.IconSafe, "vpn": style.IconGlobe,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }
