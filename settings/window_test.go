@@ -195,6 +195,30 @@ func TestPagesComeAndGo(t *testing.T) {
 	s.until("the tablet's page to go", func() bool { return !shown() })
 }
 
+// waited counts the changes still on their way, which the end of a test waits for.
+type waited struct {
+	rpc.Service
+	busy *sync.WaitGroup
+}
+
+func (w waited) Apply(ctx context.Context, r Request, progress func(string)) (*engine.Pending, error) {
+	w.busy.Add(1)
+	defer w.busy.Done()
+	return w.Service.Apply(ctx, r, progress)
+}
+
+func (w waited) Undo(ctx context.Context, id int, replace bool) error {
+	w.busy.Add(1)
+	defer w.busy.Done()
+	return w.Service.Undo(ctx, id, replace)
+}
+
+func (w waited) Keep(ctx context.Context) error {
+	w.busy.Add(1)
+	defer w.busy.Done()
+	return w.Service.Keep(ctx)
+}
+
 func start(t *testing.T, guard int) (*machine, *screen) {
 	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
 		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"},
@@ -212,12 +236,16 @@ func start(t *testing.T, guard int) (*machine, *screen) {
 		t.Fatal(err)
 	}
 	w := newWindow(app.Post)
-	w.service = rpc.Local{Engine: e}
+	busy := &sync.WaitGroup{}
+	w.service = waited{rpc.Local{Engine: e}, busy}
 	if wrap != nil {
 		w.service = wrap(w.service)
 	}
 	win.SetContent(w.root)
 	w.start()
+	// The engine's folder goes once what still writes to it is done; cleanups run in the
+	// other order.
+	t.Cleanup(busy.Wait)
 	t.Cleanup(w.close)
 	s := &screen{t, app, win, w}
 	s.see("Time zone", "UTC")
