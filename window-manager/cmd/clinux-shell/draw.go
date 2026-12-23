@@ -20,7 +20,9 @@ import (
 type picture struct {
 	image  *paint2d.Image
 	vector *svg.Picture
-	plain  bool // one colour, that of the words
+	plain  bool                     // one colour, that of the words
+	kept   map[lookKey]*lookPicture // painted for the dock's looks
+	main   paint2d.Color            // its main colour, once painted so
 }
 
 // pictures keeps what was read.
@@ -111,6 +113,7 @@ type tile struct {
 	middle  func()
 	wheel   func(up bool)
 	shift   func() // a click with Shift held
+	looks   *dockLooks
 	down    bool
 	turned  float32
 	// What an app tells of itself on its picture: a count, and how far a task is (0 to 1,
@@ -324,6 +327,9 @@ func (t *tile) paintDots(ctx *paint2d.Context, b paint2d.Rect) {
 	if t.on {
 		ink = lk.Palette().Accent
 	}
+	if t.looks != nil && t.looks.Glow && t.picture != nil && t.picture.main.A > 0 {
+		ink = t.picture.main // in the app's own colour
+	}
 	r, step := d(2), d(6)
 	all := step * float32(n-1)
 	for i := range n {
@@ -347,7 +353,9 @@ func (t *tile) paintMark(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Col
 	switch {
 	case box.Empty():
 	case t.picture != nil:
-		t.picture.draw(ctx, box, ink)
+		if !t.paintDocked(ctx, box, ink) {
+			t.picture.draw(ctx, box, ink)
+		}
 	case t.mark != style.IconNone:
 		style.DrawIcon(t.Look(), ctx, box, t.mark, ink)
 	}

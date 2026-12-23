@@ -59,6 +59,8 @@ type dockPrefs struct {
 	Buttons map[string]string `json:"buttons,omitempty"`
 	// Groups are sub-docks: apps behind one picture.
 	Groups []dockGroup `json:"groups,omitempty"`
+	// Looks are reflections, glow and tint.
+	Looks dockLooks `json:"looks,omitempty"`
 }
 
 // dockButtons are what each button can do on an app, the first as at first.
@@ -104,7 +106,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons) && sameGroups(dp.Groups, o.Groups)
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons) && sameGroups(dp.Groups, o.Groups) && dp.Looks == o.Looks
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -400,6 +402,7 @@ func (d *dock) update() {
 			t.picture = pic
 			t.Invalidate()
 		}
+		t.looks = &d.prefs.Looks
 		mark := style.IconWindows
 		if pic != nil {
 			mark = style.IconNone

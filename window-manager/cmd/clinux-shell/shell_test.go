@@ -1292,3 +1292,41 @@ func TestDockGroups(t *testing.T) {
 		t.Error("an empty group stays", d.s.dockPrefs.Groups)
 	}
 }
+
+// The dock's looks: an open app glows in its picture's colour, pictures can be tinted,
+// and on a dock at the bottom mirrored below.
+func TestDockLooks(t *testing.T) {
+	red := paint2d.NewImage(32, 32)
+	for i := 0; i < len(red.Pix); i += 4 {
+		red.Pix[i], red.Pix[i+3] = 220, 255
+	}
+	pic := &picture{image: red}
+	k := pic.at(32, "", paint2d.Color{A: 1}, paint2d.Color{B: 1, A: 1})
+	if k.main.R < .8 || k.main.G > .1 {
+		t.Error("the main colour of red", k.main)
+	}
+	if k.flip.Pix[3] == 0 || k.flip.Pix[(31*k.flip.RowStride())+3] != 0 {
+		t.Error("the reflection does not fade")
+	}
+	blue := pic.at(32, "accent", paint2d.Color{A: 1}, paint2d.Color{B: 1, A: 1})
+	if p := blue.img.Pix; p[0] != 0 || p[2] == 0 {
+		t.Error("not tinted", p[:4])
+	}
+	grey := pic.at(32, "grey", paint2d.Color{A: 1}, paint2d.Color{B: 1, A: 1})
+	if p := grey.img.Pix; p[0] != p[1] || p[1] != p[2] {
+		t.Error("not grey", p[:4])
+	}
+
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.dockPrefs = dockPrefs{Hide: "never", Edge: "bottom", Looks: dockLooks{Reflect: true, Glow: true}}
+	d.s.layPanels()
+	dk := d.s.docks["A"]
+	term := dk.apps["clinux-terminal"]
+	term.picture = pic
+	term.Invalidate()
+	d.see(dk.win, "dock-looks")
+	if term.looks == nil || !term.looks.Glow || pic.main.R < .8 {
+		t.Error("the terminal does not glow red", pic.main)
+	}
+}
