@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"goframework.io/desktop-ui/layout"
 	"goframework.io/desktop-ui/style"
 	"goframework.io/desktop-ui/widget"
+	paint2d "goframework.io/graphics-paint2d"
 	dbus "goframework.io/system-dbus"
 )
 
@@ -32,7 +35,16 @@ func (s *shell) quick() *card {
 	quiet := big(style.IconBellOff, func() { s.setQuiet(!s.quiet) })
 	keys := big(style.IconKeyboard, nil)
 	keys.do = func() { s.toggleScreenKeys(); keys.flag(&keys.on, s.keyboard != nil) }
-	tiles := widgets.NewWrap(net, wifi, blue, quiet, keys)
+	focusing := big(style.IconClock, nil)
+	focusing.do = func() {
+		if s.focus != nil {
+			s.startFocus(0)
+		} else {
+			s.startFocus(25)
+		}
+	}
+	focusing.menu = func(at paint2d.Point) { s.focusMenu(focusing, at) }
+	tiles := s.quickTiles(map[string]*tile{"network": net, "wifi": wifi, "bluetooth": blue, "quiet": quiet, "keyboard": keys, "focus": focusing})
 
 	sound := newTile(style.IconVolume, "", "Sound on or off", func() { go s.machine.mute() })
 	// Programs are asked one after the other, and only for where the slider is in the end.
@@ -73,6 +85,12 @@ func (s *shell) quick() *card {
 		quiet.flag(&quiet.on, s.quiet)
 		keys.set(style.IconKeyboard, "Keyboard on the screen", "Type with the pointer or a touch")
 		keys.flag(&keys.on, s.keyboard != nil)
+		focusText := "Focus"
+		if s.focus != nil {
+			focusText = "Focus, " + s.focus.left(time.Now())
+		}
+		focusing.set(style.IconClock, focusText, "Notifications wait for 25 minutes; a right click for other times")
+		focusing.flag(&focusing.on, s.focus != nil)
 		if soundLine.Visible() != st.Sound {
 			soundLine.SetVisible(st.Sound)
 			soundLine.RequestLayout()
@@ -240,4 +258,80 @@ func (s *shell) louder(up bool) {
 	s.status.Volume = to
 	s.statusChanged()
 	go s.machine.setVolume(to)
+}
+
+// quickParts are the tiles of quick settings, in their first order.
+var quickParts = []struct{ id, title string }{
+	{"network", "Network"}, {"wifi", "Wi-Fi"}, {"bluetooth", "Bluetooth"}, {"quiet", "Do not disturb"},
+	{"keyboard", "Keyboard on the screen"}, {"focus", "Focus"},
+}
+
+// quickOrder is the tiles shown, in the person's order.
+func (pp panelPrefs) quickOrder() []string {
+	if pp.Quick != nil {
+		return pp.Quick
+	}
+	var all []string
+	for _, q := range quickParts {
+		all = append(all, q.id)
+	}
+	return all
+}
+
+// quickTiles lays the tiles out in the person's order. A right click moves one or takes
+// it away; the last tile brings back those taken away.
+func (s *shell) quickTiles(tiles map[string]*tile) *widgets.Wrap {
+	order := s.panelPrefs.quickOrder()
+	wrap := widgets.NewWrap()
+	arrange := func(change func([]string) []string) {
+		pp := s.panelPrefs
+		pp.Quick = change(slices.Clone(order))
+		if err := s.savePanelPrefs(pp); err != nil {
+			log.Printf("the panel's settings: %v", err)
+			return
+		}
+		s.close()
+		s.toggle("quick", s.quick)
+	}
+	for i, id := range order {
+		t := tiles[id]
+		if t == nil {
+			continue
+		}
+		i, keep := i, t.menu
+		t.menu = func(at paint2d.Point) {
+			lines := []*widgets.MenuItem{
+				{Text: "Earlier", Icon: style.IconArrowLeft, Disabled: i == 0, OnClick: func() {
+					arrange(func(o []string) []string { o[i-1], o[i] = o[i], o[i-1]; return o })
+				}},
+				{Text: "Later", Icon: style.IconArrowRight, Disabled: i == len(order)-1, OnClick: func() {
+					arrange(func(o []string) []string { o[i+1], o[i] = o[i], o[i+1]; return o })
+				}},
+				{Text: "Take away", Icon: style.IconMinus, OnClick: func() {
+					arrange(func(o []string) []string { return slices.Delete(o, i, i+1) })
+				}},
+			}
+			if keep != nil {
+				lines = append([]*widgets.MenuItem{{Text: "More…", OnClick: func() { keep(at) }}, {Separator: true}}, lines...)
+			}
+			s.hang(t, at, lines)
+		}
+		wrap.Add(t)
+	}
+	var away []*widgets.MenuItem
+	for _, q := range quickParts {
+		if !slices.Contains(order, q.id) && tiles[q.id] != nil {
+			id := q.id
+			away = append(away, &widgets.MenuItem{Text: q.title, OnClick: func() {
+				arrange(func(o []string) []string { return append(o, id) })
+			}})
+		}
+	}
+	if len(away) > 0 {
+		add := newTile(style.IconPlus, "", "Bring back a tile", nil)
+		add.height, add.width = 44, 44
+		add.do = func() { s.hang(add, paint2d.Pt(0, add.LocalBounds().Max.Y), away) }
+		wrap.Add(add)
+	}
+	return wrap
 }

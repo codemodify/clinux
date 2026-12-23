@@ -45,6 +45,7 @@ type shell struct {
 	launchers  map[string]launcher // what apps tell of themselves, by app
 	media      media               // players of music and video
 	previewing *preview            // a window's picture by the panel
+	focus      *focus              // a time of work, if one runs
 
 	panelPrefs panelPrefs
 	panelAt    time.Time // when the file of the panel's settings was changed, as read

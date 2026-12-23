@@ -45,6 +45,7 @@ type panel struct {
 	clock, film, language, network, bluetooth, sound, battery, bell, quick *tile
 	media                                                                  *tile // what plays, and a click pauses it
 	fold                                                                   *tile // opens the folded tray
+	focus                                                                  *tile // the minutes of focus left
 	recording, filming                                                     *tile // the microphone and a camera in use
 }
 
@@ -140,6 +141,10 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.media = newTile(style.IconPlay, "", "", func() { s.control("PlayPause") })
 	p.media.widest = 200
 	p.media.menu = func(at paint2d.Point) { p.mediaMenu(at) }
+	p.focus = newTile(style.IconClock, "", "Focus: notifications wait", nil)
+	p.focus.on = true
+	p.focus.do = func() { s.focusMenu(p.focus, paint2d.Pt(0, p.focus.LocalBounds().Max.Y)) }
+	p.bar.end.Add(p.focus)
 	p.bar.end.Add(p.media)
 	p.fold = newTile(style.IconArrowUp, "", "Icons of apps", func() { s.toggle("tray", s.trayCard) })
 	p.bar.end.Add(p.fold)
@@ -167,6 +172,9 @@ func (p *panel) tick() {
 		text = now.Format("15:04")
 	}
 	p.clock.set(0, text, now.Format("Monday, 2 January 2006"))
+	if p.s.focus != nil {
+		p.update()
+	}
 	p.win.AfterFunc(now.Truncate(time.Minute).Add(time.Minute+20*time.Millisecond).Sub(now), p.tick)
 }
 
@@ -207,6 +215,14 @@ func (p *panel) update() {
 			c.box.SetVisible(on(c.part))
 			p.bar.RequestLayout()
 		}
+	}
+	show(p.focus, s.focus != nil)
+	if s.focus != nil {
+		text := s.focus.left(time.Now())
+		if p.prefs.upright() {
+			text = ""
+		}
+		p.focus.set(style.IconClock, text, "Focus until "+s.focus.until.Format("15:04")+": notifications wait")
 	}
 	pl := s.media.now()
 	show(p.media, on("media") && pl != nil)

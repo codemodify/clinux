@@ -745,3 +745,36 @@ func TestPreview(t *testing.T) {
 		t.Error("the picture stays after the pointer left")
 	}
 }
+
+// A time of focus keeps notifications back and counts down on the panel; quick settings'
+// tiles show in the person's order, with a way back for those taken away.
+func TestFocusAndQuick(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.startFocus(25)
+	a := d.s.panels["A"]
+	if !d.s.quiet || !a.focus.Visible() || a.focus.text != "25 min" {
+		t.Fatalf("focus: quiet %v, panel %q", d.s.quiet, a.focus.text)
+	}
+	d.s.startFocus(0)
+	if d.s.quiet || a.focus.Visible() {
+		t.Fatal("focus ended, but notifications still wait")
+	}
+	if err := d.s.savePanelPrefs(panelPrefs{Quick: []string{"focus", "network"}}); err != nil {
+		t.Fatal(err)
+	}
+	tiles := map[string]*tile{}
+	for _, q := range quickParts {
+		tiles[q.id] = newTile(0, q.title, "", nil)
+	}
+	wrap := d.s.quickTiles(tiles)
+	kids := wrap.Children()
+	if len(kids) != 3 || kids[0] != tiles["focus"] || kids[1] != tiles["network"] {
+		t.Fatalf("quick settings has %d tiles", len(kids))
+	}
+	d.s.do("quick")
+	if d.s.card == nil {
+		t.Fatal("quick settings did not open")
+	}
+	d.see(d.s.card.win, "quick-arranged")
+}
