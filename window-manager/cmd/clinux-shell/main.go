@@ -19,8 +19,8 @@ import (
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-freedesktop"
 	_ "goframework.io/desktop-ui-platform-wayland"
-	_ "goframework.io/desktop-ui-themes-desktop"
 	_ "goframework.io/desktop-ui-text-complex" // colour emoji, and scripts that join
+	_ "goframework.io/desktop-ui-themes-desktop"
 	"goframework.io/desktop-ui/platform"
 )
 

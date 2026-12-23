@@ -199,6 +199,10 @@ func (s *shell) do(what string) bool {
 		s.startWindowApp(id)
 		return true
 	}
+	if topic, ok := strings.CutPrefix(what, "quick "); ok {
+		s.toggle("topic "+topic, func() *card { return s.topic(topic) })
+		return true
+	}
 	if n, ok := strings.CutPrefix(what, "panel app "); ok {
 		if i, err := strconv.Atoi(n); err == nil {
 			s.panelApp(i)

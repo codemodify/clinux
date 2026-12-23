@@ -276,6 +276,11 @@ Desktop (clinux-shell, clinux-display):
     the calendar were there already.
 12. Quick settings that can be arranged; a small panel per topic by key; a searchable
     menu of system commands; emoji picker; screen recording; focus timer.
+    **Done 2026-12-23**, but for screen recording: quick settings' tiles arranged,
+    taken away and brought back; small cards for sound, the network and power, from the
+    panel or Super+Alt+V, N, B; the launcher finds the system's commands and Settings'
+    pages; an emoji picker (Super+.) that pastes; a focus timer. Recording needs a video
+    encoder, which goframework does not have: the owner's choice.
 13. Experiences to pick from, each a set of settings: today's bar, Familiar (Windows),
     Studio (macOS, with a dock), Workbench (KDE and GNOME), Keyboard (Omarchy).
 14. Theme everything: one switch for the bar, window frames, terminal and our apps,

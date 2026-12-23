@@ -125,14 +125,14 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.film.alert = true
 	p.language = newTile(0, "", "", nil)
 	p.language.do = func() { p.languages(paint2d.Pt(0, p.language.LocalBounds().Max.Y)) }
-	p.network = newTile(markOffline, "", "", func() { s.do("quick") })
+	p.network = newTile(markOffline, "", "", func() { s.do("quick network") })
 	p.network.menu = func(paint2d.Point) { settings("network")() }
 	p.bluetooth = newTile(markBluetooth, "", "", func() { s.do("quick") })
 	p.bluetooth.menu = func(paint2d.Point) { settings("bluetooth")() }
-	p.sound = newTile(style.IconVolume, "", "", func() { s.do("quick") })
+	p.sound = newTile(style.IconVolume, "", "", func() { s.do("quick sound") })
 	p.sound.middle = func() { go s.machine.mute() }
 	p.sound.wheel = func(up bool) { s.louder(up) }
-	p.battery = newTile(markBattery[10], "", "", func() { s.do("quick") })
+	p.battery = newTile(markBattery[10], "", "", func() { s.do("quick power") })
 	p.recording = newTile(markMicrophone, "", "", settings("privacy"))
 	p.filming = newTile(style.IconVideo, "", "", settings("privacy"))
 	p.recording.on, p.filming.on = true, true

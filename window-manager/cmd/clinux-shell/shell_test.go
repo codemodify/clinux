@@ -813,3 +813,20 @@ func TestCommandsAndEmoji(t *testing.T) {
 		t.Errorf("pasted with %v", keys)
 	}
 }
+
+// Each topic has a small card of its own, from the panel or its keys.
+func TestTopics(t *testing.T) {
+	d := begin(t)
+	for _, topic := range []string{"sound", "network", "power"} {
+		d.s.do("quick " + topic)
+		if d.s.card == nil || d.s.card.name != "topic "+topic {
+			t.Fatalf("no card for %s", topic)
+		}
+		d.see(d.s.card.win, "topic-"+topic)
+		d.s.close()
+	}
+	a := d.s.panels["A"]
+	if !a.win.ClickComponent(a.sound) || d.s.card == nil || d.s.card.name != "topic sound" {
+		t.Error("the panel's sound does not open its card")
+	}
+}
