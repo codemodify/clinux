@@ -225,7 +225,11 @@ Settings (system-config and its three windows):
    each; the panel shows when an app uses the microphone or a camera. The screen is not
    gatekept (the owner's rule), and no app knows the location: there is no location
    service.
-6. A health page first, and each service's logs.
+6. A health page first, and each service's logs. **Done 2026-12-23**: Health, after
+   About, says what has failed, the room on the disk, errors since the start, the
+   battery's wear and the warmth, each plainly, with the errors and the whole log a
+   click away; every service has "Its log". Showing a log is an action that changes
+   nothing: never recorded, and free to an administrator.
 7. Region formats; firewall per network; Wi-Fi hotspot and paid connections; disk
    clean-up.
 8. Firmware updates and device security; sign-in by fingerprint, PIN or automatically;
