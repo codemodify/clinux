@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -85,9 +86,9 @@ func run(login bool, session []string) error {
 		s.who = called(s.people, me.Username)
 		s.try = lockTry(me.Username, check)
 		s.pin = pin.Usable()
-		// A finger, where a reader's service is installed (our own is to come).
-		if _, err := os.Stat("/usr/lib/pam.d/" + fingerService); err == nil {
-			go s.finger(me.Username)
+		// A finger, where the reader service runs.
+		if _, err := os.Stat(fingerSocket); err == nil {
+			go s.finger()
 		}
 	}
 	// It goes on when there is no screen for a while, and its window with it.
@@ -365,14 +366,10 @@ func (s *screen) keep(login string) {
 	}
 }
 
-// fingerService is the file in pam.d for a finger on the reader. None is installed now:
-// fprintd brought polkit and udisks2 back, and our own reader service is to come (the
-// owner, 2026-12-23).
-const fingerService = "clinux-lock-finger"
-
-// finger unlocks with a finger on the reader, while the password can be typed too. With
-// no reader, or no finger enrolled, PAM says so at once and nothing shows.
-func (s *screen) finger(login string) {
+// finger unlocks with a finger on the reader, while the password can be typed too:
+// alinux's system-fingerprint checks it, for this person only (it knows who asks). With
+// no reader, or no finger enrolled, it says so at once and nothing shows.
+func (s *screen) finger() {
 	tell := func(text string) {
 		s.app.Post(func() {
 			s.hint = text
@@ -381,27 +378,14 @@ func (s *screen) finger(login string) {
 			}
 		})
 	}
-	for wrong := 0; wrong < 3; {
-		said, err := checkWith(fingerService, login, nil, tell)
-		if err != nil && strings.Contains(strings.ToLower(said), "timed out") {
-			continue // nobody touched it for a while: wait again
-		}
-		if err == nil {
-			s.app.Post(func() {
-				if !s.done {
-					pin.Forgive()
-					s.tried("", nil)
-				}
-			})
-			return
-		}
-		if !strings.Contains(err.Error(), "uthentication failure") {
-			tell("")
-			return
-		}
-		wrong++
-	}
-	tell("The finger was not known: type the password.")
+	fingerLoop(context.Background(), fingerSocket, tell, func() {
+		s.app.Post(func() {
+			if !s.done {
+				pin.Forgive()
+				s.tried("", nil)
+			}
+		})
+	})
 }
 
 // lockTry checks what was typed at the lock: a PIN unlocks the screen of the person who
