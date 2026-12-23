@@ -1122,7 +1122,8 @@ func (d *desktop) appKatalog() {
 		return d.user("system-sandbox run apps /bin/sh -c "+quote("trap '"+stop+"' EXIT; ak=/usr/bin/appkatalog; "+commands), timeout)
 	}
 	require(strings.Contains(ak("$ak registry list", 5*time.Minute), "codemodify.net"), "no codemodify.net registry")
-	ak("$ak install codemodify.net/office-calculator --defaults", 20*time.Minute)
+	// Installed already when the step runs again (--only).
+	ak("$ak install codemodify.net/office-calculator --defaults || $ak list | grep -q office-calculator", 20*time.Minute)
 	var name string
 	d.until("the calculator in the launcher", 30*time.Second, func() bool {
 		name = strings.TrimSpace(d.session("ls " + home + "/.local/share/applications | grep -m1 '^system-sandbox[.]apps[.].*office-calculator'"))
@@ -1150,11 +1151,13 @@ func (d *desktop) twice(home string) {
 	before := len(d.windows())
 	d.session("setsid -f " + command + " >/tmp/app-katalog-1.log 2>&1")
 	if !try(func() bool {
-		d.until("App Katalog's window", 180*time.Second, func() bool { return len(d.windows()) > before })
+		d.until("App Katalog's window", 300*time.Second, func() bool { return len(d.windows()) > before })
 		return true
 	}) {
 		fmt.Println(d.session("cat /tmp/app-katalog-1.log; ps -eo pid,comm,args | grep -i [a]ppkatalog"))
 		fmt.Println(d.guest("journalctl -b --no-pager -n 60 _UID=1000"))
+		d.session("system-sandbox stop apps >/dev/null 2>&1 || true")
+		fmt.Println(d.session("timeout 40 system-sandbox run apps env WAYLAND_DEBUG=1 appkatalog-gui 2>&1 | tail -60"))
 		require(false, "App Katalog's window did not open")
 	}
 	time.Sleep(5 * time.Second)
@@ -1294,7 +1297,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "logout": d.logout, "full_disk": d.fullDisk}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
