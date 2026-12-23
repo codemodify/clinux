@@ -250,15 +250,14 @@ Settings (system-config and its three windows):
    goframework's auth-password; the first login after a start still needs the password;
    after 5 wrong PINs only the password works). Backup is skipped for now (the owner,
    2026-12-23: not sure yet that it belongs in the desktop; alinux a64931e took out the
-   system-backup built that day). **Open:** firmware updates and fingerprint sign-in are
-   our own in Go (the owner, 2026-12-23), since fwupd and fprintd brought back polkit,
-   udisks2 and duktape (clinux da67abc took them out). system-firmware reads the
-   machine's firmware (UEFI ESRT), checks LVFS metadata and payloads, and hands capsules
-   to the firmware; it waits on goframework R999 (CAB reader) and R1000 (CMS signature
-   check), and installs nothing unchecked. system-fingerprint drives the readers and
-   answers the lock screen; it waits on R1001 (USB access) and on real hardware. The
-   Settings pages (Firmware, Sign-in options) and clinux-lock's finger check move to
-   them; until then those parts stay hidden.
+   system-backup built that day). Firmware updates are our own in Go (the owner, 2026-12-23;
+   fwupd brought back polkit, udisks2 and duktape): **done 2026-12-23**, alinux
+   system-firmware reads the firmware's table (ESRT), LVFS's signed metadata (checked
+   under the LVFS CA with goframework's cryptography-cms), release requirements as fwupd
+   reads them (hardware ids from SMBIOS, vendor, versions), and hands checked capsules
+   to the firmware (archives by goframework's CAB reader); Settings, Firmware looks and
+   installs. Not yet tried on real hardware. **Open:** fingerprint sign-in, our own
+   system-fingerprint on goframework's system-usb (R1001), needs a real reader to test.
 
 Desktop (clinux-shell, clinux-display):
 
