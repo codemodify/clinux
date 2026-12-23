@@ -56,7 +56,6 @@ type screen struct {
 	coloured bool // warmth and filter are on the screen
 	tint     *[3][256]byte
 	mix      *[3][3][256]int32 // each colour's part in each, times 256
-	warned   bool
 }
 
 // colour makes the screen's colours as warm as the gains say, through the filter, from
@@ -161,10 +160,19 @@ func (s *screen) damageAll() {
 	s.damage = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
 }
 
+// errColoursCopied ends showing the painter's own buffers, for night light or a colour
+// filter the card can not do.
+var errColoursCopied = errors.New("colours are changed as pictures are copied")
+
 // PresentBuffer shows a frame that is already in the card's memory.
 func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence int) error {
 	if fence >= 0 {
 		defer syscall.Close(fence)
+	}
+	if s.tint != nil || s.mix != nil {
+		// The card can not change the colours itself: they change as pictures are copied.
+		log.Printf("%s: the card can not change colours itself; copying pictures instead", s.Name)
+		return errColoursCopied
 	}
 	p := s.pictures[b.ID]
 	if p == nil {
@@ -174,10 +182,6 @@ func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence i
 			return err
 		}
 		s.pictures[b.ID] = p
-	}
-	if (s.tint != nil || s.mix != nil) && !s.warned {
-		s.warned = true
-		log.Printf("%s: the card has no gamma table: night light and colour filters show only where pictures are copied", s.Name)
 	}
 	lit := s.Lit()
 	if err := s.Show(p, fence); err != nil {
