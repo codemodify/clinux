@@ -383,6 +383,21 @@ func (d *desktop) sessionStep() {
 	d.until("a picture of the screen", 40*time.Second, func() bool { return pictures() == "1" })
 	d.key("alt", "print")
 	d.until("a picture of a window", 40*time.Second, func() bool { return pictures() == "2" })
+	// Ctrl+Print records the screen into a WebM of VP9 pictures; again, it stops and the
+	// file is finished (its cues, element 1C53BB6B, written last).
+	recordings := `"/home/` + user + `/Videos/Screen recordings"`
+	d.key("ctrl", "print")
+	d.until("a recording begun", 40*time.Second, func() bool {
+		return strings.TrimSpace(d.guest("ls " + recordings + " 2>/dev/null | wc -l")) == "1"
+	})
+	d.key("meta_l", "a") // something changes on the screen while it records
+	time.Sleep(3 * time.Second)
+	d.key("esc")
+	time.Sleep(time.Second)
+	d.key("ctrl", "print")
+	d.until("a recording finished", 60*time.Second, func() bool {
+		return strings.TrimSpace(d.guest(`f=$(ls -d ` + recordings + `/*.webm); [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = 1a45dfa3 ] && grep -q V_VP9 "$f" && grep -qaP '\x1c\x53\xbb\x6b' "$f" && echo ok || echo no`)) == "ok"
+	})
 	d.key("volumedown")
 	d.until("the volume", 40*time.Second, func() bool { return num(d.state(), "Machine", "Volume") < 100 })
 
