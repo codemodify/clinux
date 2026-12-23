@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 
@@ -74,6 +75,8 @@ type entry struct {
 	shown widget.Component
 	wrong *widgets.Label
 	value func() (string, error)
+	// slider is the level, where the field is one: what is said beside it holds the unit.
+	slider *widgets.Slider
 }
 
 // Choices of more options than this can be typed, to find one.
@@ -101,6 +104,25 @@ func newEntry(f settings.Field, value string, changed func()) *entry {
 		s.PreferredWidth = 320
 		s.OnChange = func(*widgets.SecretField) { edited() }
 		e.shown, e.value = s, func() (string, error) { return string(s.Bytes()), nil }
+	case f.Kind == settings.Number && f.Required && f.Max > f.Min && f.Slide:
+		// A level: a slider, and what it reads beside it.
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			n = f.Min
+		}
+		reading := func(v float32) string { return strconv.Itoa(int(math.Round(float64(v)))) + f.Unit }
+		s := widgets.NewSlider(float32(f.Min), float32(f.Max), float32(n), nil)
+		s.Step, s.Page, s.Format = 1, float32(max((f.Max-f.Min)/10, 1)), reading
+		s.SetAccessibleName(f.Title)
+		s.SetPreferred(260, 28)
+		shows := widgets.NewLabel(reading(s.Value))
+		s.OnInput = func(float32) {
+			shows.SetText(reading(s.Value))
+			edited()
+		}
+		e.shown = widgets.NewRow(s, widgets.NewWidthBox(56, shows)).WithGap(10).WithAlign(layout.AlignCenter)
+		e.slider = s
+		e.value = func() (string, error) { return strconv.Itoa(int(math.Round(float64(s.Value)))), nil }
 	case f.Kind == settings.Number && f.Required && f.Max > f.Min:
 		// A number that is always there, from its least to its most: a spinner.
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -174,7 +196,7 @@ func (e *entry) component() widget.Component {
 	if _, spins := shown.(*widgets.NumberField); spins {
 		shown = widgets.NewWidthBox(140, shown)
 	}
-	if e.field.Unit != "" {
+	if e.field.Unit != "" && e.slider == nil {
 		shown = widgets.NewRow(shown, widgets.NewLabel(e.field.Unit)).WithGap(6).WithAlign(layout.AlignCenter)
 	}
 	c := widgets.NewColumn(shown).WithGap(3).WithAlign(layout.AlignStart)

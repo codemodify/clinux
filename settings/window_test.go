@@ -82,7 +82,7 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 		mice.Records = append(mice.Records, r)
 	}
 	apps := Section{ID: "playing", Title: "Apps playing", List: true, Each: true, Instant: true, Fields: []Field{
-		{ID: "volume", Title: "Volume", Kind: Number, Unit: "%", Max: 150, Required: true},
+		{ID: "volume", Title: "Volume", Kind: Number, Unit: "%", Max: 150, Required: true, Slide: true},
 		{ID: "out", Title: "Plays on", Kind: Choice, Required: true},
 	}}
 	for _, key := range []string{"music", "film"} {
@@ -623,12 +623,13 @@ func TestDevicesOneAtATime(t *testing.T) {
 func TestSoundChangesAtOnce(t *testing.T) {
 	m, s := start(t, 0)
 	s.see("music player", "film player", "music-speakers", "film-speakers")
-	var volume *widgets.NumberField // the film player's
+	var volume *widgets.Slider // the film player's
 	for _, c := range s.all() {
-		if n, ok := c.(*widgets.NumberField); ok && n.AccessibleName() == "Volume" {
+		if n, ok := c.(*widgets.Slider); ok && n.AccessibleName() == "Volume" {
 			volume = n
 		}
 	}
+	s.see("80%", "50%")
 	volume.SetValue(20)
 	volume.OnInput(20)
 	s.until("the volume to apply without Apply", func() bool {
