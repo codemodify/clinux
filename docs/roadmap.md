@@ -314,6 +314,21 @@ Desktop (clinux-shell, clinux-display):
     features: apps and indicators, the window list on click, menus and dropping files,
     placement and hiding per screen; macOS's magnification, genie, stacks, recent apps
     and bin; panel mode; applets in the dock; its looks.
+    **Most of it done 2026-12-23**: at first on the left, never on the panel's edge
+    (on it, it goes across); the apps kept and open, one picture each, a dot per window,
+    the one in front marked, counts and progress, apps that ask lit up; a click starts,
+    brings forward or puts away, and lists several windows with their pictures and close
+    buttons; middle click for a new window, the wheel goes through them; right click for
+    the app's actions, its windows, keeping it, closing; dragged into place or off it;
+    files dropped on an app open with it, held there bring its window; Super+Alt+1..9
+    and Super+Alt+D (the arrows walk it); apps used lately; the Downloads stack and the
+    trash; applets in it; names beside the pictures (panel mode); on each screen or the
+    first; going when covered or keeping its room; magnification; a window put away goes
+    into its picture, shrinking or as a genie (Effects). Settings has Dock, and each
+    experience sets it (Studio's at the bottom, magnified; none in Familiar, Workbench and
+    Keyboard). While the dock is there, the panel does not show the apps.
+    Left: peek and App Exposé, "open on workspace", windows of this workspace only, per-
+    button choices, sub-docks, and the looks (reflections, per-icon glow, tint).
 
 ## C. Real machines, when the owner says it is close
 
