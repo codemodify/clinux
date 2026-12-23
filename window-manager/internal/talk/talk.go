@@ -95,6 +95,7 @@ type Order struct {
 	Leave    bool           `json:",omitempty"` // ends the session
 	Unlock   bool           `json:",omitempty"` // only from the lock screen
 	Key      string         `json:",omitempty"` // a shortcut, as if it was pressed
+	Press    *Press         `json:",omitempty"` // a key of the keyboard on the screen
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.
@@ -129,4 +130,11 @@ func Dial() (*Conn, error) {
 		return nil, err
 	}
 	return New(f), nil
+}
+
+// Press is a key pressed or let go on the keyboard the shell shows, by its Linux code. It
+// goes where a real key would.
+type Press struct {
+	Code uint32
+	Down bool
 }

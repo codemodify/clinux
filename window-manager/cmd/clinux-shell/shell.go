@@ -44,6 +44,7 @@ type shell struct {
 	strips map[string]int
 
 	card       *card // the one that is open
+	keyboard   *screenKeys
 	cardGone   string
 	cardGoneAt time.Time
 

@@ -30,7 +30,9 @@ func (s *shell) quick() *card {
 		go s.machine.power("net.connman.iwd", "net.connman.iwd.Device", on)
 	})
 	quiet := big(style.IconBellOff, func() { s.setQuiet(!s.quiet) })
-	tiles := widgets.NewWrap(net, wifi, blue, quiet)
+	keys := big(style.IconKeyboard, nil)
+	keys.do = func() { s.toggleScreenKeys(); keys.flag(&keys.on, s.keyboard != nil) }
+	tiles := widgets.NewWrap(net, wifi, blue, quiet, keys)
 
 	sound := newTile(style.IconVolume, "", "Sound on or off", func() { go s.machine.mute() })
 	// Programs are asked one after the other, and only for where the slider is in the end.
@@ -69,6 +71,8 @@ func (s *shell) quick() *card {
 		blue.flag(&blue.on, st.BlueOn)
 		quiet.set(style.IconBellOff, "Do not disturb", "Keep notifications for later")
 		quiet.flag(&quiet.on, s.quiet)
+		keys.set(style.IconKeyboard, "Keyboard on the screen", "Type with the pointer or a touch")
+		keys.flag(&keys.on, s.keyboard != nil)
 		if soundLine.Visible() != st.Sound {
 			soundLine.SetVisible(st.Sound)
 			soundLine.RequestLayout()

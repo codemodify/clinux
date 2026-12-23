@@ -468,3 +468,38 @@ func TestChangedKeys(t *testing.T) {
 		t.Error("nothing changed, yet", gone, rows)
 	}
 }
+
+func TestScreenKeys(t *testing.T) {
+	d := begin(t)
+	d.s.do("quick")
+	c := d.s.card
+	c.win.ClickComponent(d.tile(c.root, "Keyboard on the screen"))
+	k := d.s.keyboard
+	if k == nil {
+		t.Fatal("no keyboard on the screen")
+	}
+	d.see(k.win, "screen-keys")
+	d.orders = nil
+	k.win.ClickComponent(k.tiles[42][0]) // Shift
+	if k.tiles[30][0].text != "A" {
+		t.Error("Shift shows no capitals:", k.tiles[30][0].text)
+	}
+	k.win.ClickComponent(k.tiles[30][0]) // a
+	var pressed []talk.Press
+	for _, o := range d.orders {
+		if o.Press != nil {
+			pressed = append(pressed, *o.Press)
+		}
+	}
+	want := []talk.Press{{Code: 42, Down: true}, {Code: 30, Down: true}, {Code: 30}, {Code: 42}}
+	if !slices.Equal(pressed, want) {
+		t.Errorf("pressed %v, not %v", pressed, want)
+	}
+	if k.tiles[30][0].text != "a" || k.tiles[42][0].on {
+		t.Error("Shift is still held")
+	}
+	d.s.toggleScreenKeys()
+	if d.s.keyboard != nil {
+		t.Error("the keyboard stays")
+	}
+}

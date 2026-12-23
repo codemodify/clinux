@@ -100,6 +100,7 @@ type tile struct {
 	on      bool // in use
 	alert   bool
 	faded   bool
+	raised  bool    // drawn as a key, on a face of its own
 	upright bool    // the mark above the words
 	height  float32 // 0 is the panel's
 	width   float32 // at least
@@ -197,6 +198,8 @@ func (t *tile) Paint(ctx *paint2d.Context) {
 		face, ink = p.Danger, style.Contrast(p.Danger)
 	case t.on:
 		face = p.Accent.WithAlpha(0.30)
+	case t.raised:
+		face = p.Text.WithAlpha(0.07)
 	}
 	if t.Hovered() && t.Enabled() && t.do != nil {
 		f := float32(0.10)

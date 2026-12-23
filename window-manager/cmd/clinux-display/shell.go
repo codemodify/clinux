@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/codemodify/clinux/window-manager/internal/input"
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 )
@@ -226,6 +227,9 @@ func (d *display) obey(o talk.Order) {
 		if o.Key != "" && !d.desk.Locked() {
 			d.desk.Report(link.Report{Key: o.Key})
 		}
+	}
+	if p := o.Press; p != nil && p.Code < 0x300 {
+		d.key(input.Event{Kind: input.Key, Time: uint32(now() / 1000), Code: p.Code, Pressed: p.Down})
 	}
 	if o.Close != 0 {
 		d.desk.CloseWindow(o.Close)
