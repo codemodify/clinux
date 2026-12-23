@@ -314,6 +314,9 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 		}
 		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: text, Icon: style.IconPin, OnClick: func() { s.setPinned(id, !pinned) }},
 			s.opensOnMenu(id))
+		if s.dockOn() {
+			lines = append(lines, s.groupMenu(id))
+		}
 	}
 	if w != nil {
 		wid := w.ID

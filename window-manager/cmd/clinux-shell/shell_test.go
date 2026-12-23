@@ -1249,3 +1249,46 @@ func TestDockButtons(t *testing.T) {
 		t.Error("an unknown choice is not the first")
 	}
 }
+
+// Sub-docks: apps put in a group are behind one picture, which opens a small dock of
+// them; an app of a group with a window open shows on the dock too.
+func TestDockGroups(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.panelPrefs.Pinned = []string{"org.example.Mail", "clinux-terminal", "org.example.Notes"}
+	d.s.dockPrefs = dockPrefs{Hide: "never"}
+	d.s.layPanels()
+	d.s.putInGroup("org.example.Notes", -1)
+	d.s.putInGroup("org.example.Mail", 0)
+	if g := d.s.dockPrefs.Groups; len(g) != 1 || g[0].Name != "Group" || !slices.Equal(g[0].Apps, []string{"org.example.Notes", "org.example.Mail"}) {
+		t.Fatal(g)
+	}
+	if data, _ := os.ReadFile(dockFile()); !strings.Contains(string(data), "org.example.Notes") {
+		t.Fatal("not written", string(data))
+	}
+	k := d.s.docks["A"]
+	if slices.Contains(k.ids, "org.example.Notes") {
+		t.Error("Notes, in a group with no window, is on the dock")
+	}
+	if !slices.Contains(k.ids, "org.example.Mail") {
+		t.Error("Mail, in a group with a window, is not on the dock")
+	}
+	g := k.groups["group Group"]
+	if g == nil || !slices.Contains(k.bar.line.Children(), widget.Component(g)) {
+		t.Fatal("no picture of the group")
+	}
+	g.do()
+	if d.s.card == nil || d.s.card.name != "group Group" {
+		t.Fatal("the group does not open")
+	}
+	d.see(d.s.card.win, "dock-group")
+	if n := len(tiles(d.s.card.root)); n != 2 {
+		t.Errorf("%d apps in the group", n)
+	}
+	d.s.close()
+	d.s.putInGroup("org.example.Notes", -2)
+	d.s.putInGroup("org.example.Mail", -2)
+	if d.s.dockPrefs.Groups != nil || len(d.s.docks["A"].groups) != 0 {
+		t.Error("an empty group stays", d.s.dockPrefs.Groups)
+	}
+}

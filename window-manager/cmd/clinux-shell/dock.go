@@ -57,6 +57,8 @@ type dockPrefs struct {
 	// Buttons are what a click, a middle click, Shift with a click and the wheel do on an
 	// app, where not as at first (dockButtons).
 	Buttons map[string]string `json:"buttons,omitempty"`
+	// Groups are sub-docks: apps behind one picture.
+	Groups []dockGroup `json:"groups,omitempty"`
 }
 
 // dockButtons are what each button can do on an app, the first as at first.
@@ -102,7 +104,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons)
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons) && sameGroups(dp.Groups, o.Groups)
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -144,7 +146,8 @@ type dock struct {
 	win     *ui.Window
 	bar     *dockBar
 	apps    map[string]*tile
-	start   *tile // opens the launcher
+	groups  map[string]*tile // the sub-docks' pictures, by "group " and name
+	start   *tile            // opens the launcher
 	trash   *tile
 	stack   *tile    // the downloads
 	ids     []string // the apps in their order, as shown
@@ -251,7 +254,7 @@ func (s *shell) layDocks(strips map[string]link.Edges) {
 }
 
 func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*dock, error) {
-	d := &dock{s: s, screen: x, prefs: dp, edge: edge, thin: thin, apps: map[string]*tile{}}
+	d := &dock{s: s, screen: x, prefs: dp, edge: edge, thin: thin, apps: map[string]*tile{}, groups: map[string]*tile{}}
 	d.bar = newDockBar(edge)
 	d.bar.thin = thin
 	d.bar.magnify, d.bar.shelf = dp.Magnify, float32(dp.thickness())
@@ -351,7 +354,12 @@ func (d *dock) update() {
 	if d.prefs.shows("launcher") {
 		order = append(order, d.start)
 	}
+	var shown []string
 	for _, id := range ids {
+		if d.prefs.groupOf(id) >= 0 && len(windows[id]) == 0 {
+			continue // behind its group's picture
+		}
+		shown = append(shown, id)
 		t := d.apps[id]
 		if t == nil {
 			id := id
@@ -434,7 +442,16 @@ func (d *dock) update() {
 			delete(d.apps, id)
 		}
 	}
-	d.ids = ids
+	d.ids = shown
+	// The sub-docks.
+	for i, g := range d.prefs.Groups {
+		order = append(order, d.groupTile(i, g))
+	}
+	for key := range d.groups {
+		if !slices.ContainsFunc(d.prefs.Groups, func(g dockGroup) bool { return "group "+g.Name == key }) {
+			delete(d.groups, key)
+		}
+	}
 	// Apps used lately, after their windows closed.
 	if recent := d.recent(ids, windows); len(recent) > 0 {
 		order = append(order, newDockSeparator(d.edge))
