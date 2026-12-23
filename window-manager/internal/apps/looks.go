@@ -174,34 +174,26 @@ func (d *Desk) lookAt(w *Window, p image.Point) (spot, bool) {
 	return spot{window: w, bar: true}, true // the caption, its menu, the border
 }
 
-// framePicture is a framed window's frame, painted for a screen's scale: under the content
-// the look's ground, border and caption; round it the shadow.
+// framePicture is a framed window's frame in the look, for a screen's scale, with its
+// geometry: kept while the frame stays the same, painted straight into the scene
+// (windowframe's PaintScene) each time the window is drawn.
 type framePicture struct {
 	frame windowframe.Frame
-	img   *paint2d.Image
-	// content is where the content lies in the picture, in its pixels.
-	content paint2d.Point
-	window  paint2d.Rect // and the visible window
-	radius  float32
+	g     windowframe.Geometry
 }
 
-// picture is the window's frame for the screen being painted, painted again when it changed.
+// picture is the window's frame for the screen being painted, laid out again when it
+// changed.
 func (d *Desk) picture(w *Window) *framePicture {
 	f := d.lookFrame(w, d.scale())
 	if p := w.picture; p != nil && sameFrame(p.frame, f) {
 		return p
 	}
 	g := f.Geometry()
-	wide, high := int(math.Ceil(float64(g.Outer.Dx()))), int(math.Ceil(float64(g.Outer.Dy())))
-	if wide <= 0 || high <= 0 {
+	if g.Outer.Dx() <= 0 || g.Outer.Dy() <= 0 {
 		return nil
 	}
-	img := paint2d.NewImage(wide, high)
-	c := paint2d.NewContext(img)
-	f.Paint(c)
-	f.PaintOver(c)
-	img.Touch()
-	w.picture = &framePicture{frame: f, img: img, content: g.Content.Min, window: g.Window, radius: g.Radius[0]}
+	w.picture = &framePicture{frame: f, g: g}
 	return w.picture
 }
 
@@ -210,7 +202,8 @@ func sameFrame(a, b windowframe.Frame) bool {
 		a.Hover == b.Hover && a.Pressed == b.Pressed && a.Fixed == b.Fixed && a.Look == b.Look
 }
 
-// drawFramed draws a window framed by the look: the frame's picture, then the content in it.
+// drawFramed draws a window framed by the look: the frame into the scene, then the
+// content inside the window's outline, then what the look puts over the content.
 func (d *Desk) drawFramed(c *paint2d.Context, w *Window, area image.Rectangle, draw func(*Surface, image.Point)) {
 	p := d.picture(w)
 	if p == nil {
@@ -219,16 +212,22 @@ func (d *Desk) drawFramed(c *paint2d.Context, w *Window, area image.Rectangle, d
 	}
 	k := p.frame.Scale
 	at := w.content().Min
-	ox, oy := float32(at.X)-p.content.X/k, float32(at.Y)-p.content.Y/k
-	dst := paint2d.XYWH(ox, oy, float32(p.img.Width)/k, float32(p.img.Height)/k)
-	c.DrawImageRectPaint(p.img, paint2d.XYWH(0, 0, float32(p.img.Width), float32(p.img.Height)), dst, paint2d.Paint{Opacity: 1})
+	ox, oy := float32(at.X)-p.g.Content.Min.X/k, float32(at.Y)-p.g.Content.Min.Y/k
 	c.Save()
-	window := paint2d.XYWH(ox+p.window.Min.X/k, oy+p.window.Min.Y/k, p.window.Dx()/k, p.window.Dy()/k)
-	if r := p.radius / k; r > 0 {
-		c.ClipRoundRect(window, r, r)
-	} else {
-		c.ClipRect(window)
+	screen := c.Matrix()
+	c.Translate(ox, oy)
+	c.Scale(1/k, 1/k)
+	p.frame.PaintScene(c)
+	c.Save()
+	c.ClipRect(p.g.Window)
+	if p.g.Clip != nil {
+		c.ClipPathRule(p.g.Clip, p.g.ClipRule)
 	}
+	frame := c.Matrix()
+	c.SetMatrix(screen)
 	w.surface.each(w.origin(), draw)
+	c.SetMatrix(frame)
+	c.Restore()
+	p.frame.PaintSceneOver(c)
 	c.Restore()
 }
