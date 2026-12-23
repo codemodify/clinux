@@ -102,6 +102,60 @@ type Wanted struct {
 	Frames *Frames `json:"frames,omitempty"`
 	// Keys are the shortcuts changed; nil is the desktop's own.
 	Keys *link.Keys `json:"keys,omitempty"`
+	// Colours change every colour on the screens, for those who see some badly; nil is
+	// as they are.
+	Colours *Colours `json:"colours,omitempty"`
+}
+
+// Colours is a colour filter: one of Filters, by name.
+type Colours struct {
+	Filter string `json:"filter,omitempty"`
+}
+
+// Filters are the colour filters there are: greys, the colours turned round, and those
+// that move the colours a kind of colour blindness mixes up to ones it tells apart.
+var Filters = []string{"grey", "invert", "protanopia", "deuteranopia", "tritanopia"}
+
+// seen is how each kind of colour blindness sees red, green and blue: Machado, Oliveira
+// and Fernandes, 2009, at full severity.
+var seen = map[string][9]float64{
+	"protanopia":   {0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998},
+	"deuteranopia": {0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881},
+	"tritanopia":   {1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900},
+}
+
+// Matrix is what the filter makes of red, green and blue, by rows, and whether the
+// colours are then turned round (1 - each).
+func (c Colours) Matrix() (m [9]float64, invert bool) {
+	m = [9]float64{1, 0, 0, 0, 1, 0, 0, 0, 1}
+	switch c.Filter {
+	case "grey": // as bright as each colour looks
+		for row := range 3 {
+			m[row*3], m[row*3+1], m[row*3+2] = 0.2126, 0.7152, 0.0722
+		}
+	case "invert":
+		invert = true
+	default:
+		s, ok := seen[c.Filter]
+		if !ok {
+			break
+		}
+		// What is lost, moved to where it is seen: the lost red into green and
+		// blue (daltonising).
+		shift := [9]float64{0, 0, 0, 0.7, 1, 0, 0.7, 0, 1}
+		var lost [9]float64
+		for i := range 9 {
+			lost[i] = m[i] - s[i]
+		}
+		for row := range 3 {
+			for col := range 3 {
+				for k := range 3 {
+					m[row*3+col] += shift[row*3+k] * lost[k*3+col]
+				}
+			}
+		}
+	}
+	return m, invert
 }
 
 // Frames are the look of the frames round windows: their border, title bar and buttons.
@@ -206,6 +260,9 @@ func (w Wanted) Check() error {
 	}
 	if i := w.Input; i != nil && (i.SlowKeys < 0 || i.SlowKeys > 5000 || i.BounceKeys < 0 || i.BounceKeys > 5000) {
 		return fmt.Errorf("slow keys of %d ms, bounce keys of %d: each from 0 to 5000", i.SlowKeys, i.BounceKeys)
+	}
+	if c := w.Colours; c != nil && c.Filter != "" && !slices.Contains(Filters, c.Filter) {
+		return fmt.Errorf("there is no colour filter %q", c.Filter)
 	}
 	if r := w.Remote; r != nil && (r.VNC || r.RDP) && r.Password == "" {
 		return errors.New("showing the desktop needs a password")

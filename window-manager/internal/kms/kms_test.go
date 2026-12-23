@@ -88,3 +88,11 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestFixed(t *testing.T) {
+	for v, want := range map[float64]uint64{1: 1 << 32, 0: 0, -0.5: 1<<63 | 1<<31, 0.25: 1 << 30} {
+		if got := fixed(v); got != want {
+			t.Errorf("%v: %#x, not %#x", v, got, want)
+		}
+	}
+}

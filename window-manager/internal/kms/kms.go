@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,6 +45,8 @@ type Screen struct {
 	gammaSize              uint64 // entries in the card's gamma table, 0 if it has none
 	gammaBlob              uint32 // the table shown, or waiting to be
 	gammaDue               bool   // the next picture brings the table with it
+	ctm                    bool   // the card mixes colours by a matrix
+	ctmBlob                uint32 // the matrix shown, or waiting to be; 0 for none
 	lit                    bool
 	number                 uint64 // flips carry it
 	told                   []byte // what the monitor says about itself
@@ -164,6 +167,7 @@ func (c *Card) Screens(now []*Screen) ([]*Screen, error) {
 		if _, ok := s.crtcProps["GAMMA_LUT"]; ok {
 			s.gammaSize = values["GAMMA_LUT_SIZE"]
 		}
+		_, s.ctm = s.crtcProps["CTM"]
 		screens = append(screens, s)
 	}
 	return screens, nil
@@ -516,9 +520,15 @@ func (s *Screen) Show(p *Picture, fence int) error {
 		if s.gammaBlob != 0 {
 			c.set(s.crtcProps, "GAMMA_LUT", uint64(s.gammaBlob))
 		}
+		if s.ctmBlob != 0 {
+			c.set(s.crtcProps, "CTM", uint64(s.ctmBlob))
+		}
 	} else if s.gammaDue {
 		c.object(s.crtc)
 		c.set(s.crtcProps, "GAMMA_LUT", uint64(s.gammaBlob))
+		if s.ctm {
+			c.set(s.crtcProps, "CTM", uint64(s.ctmBlob))
+		}
 	}
 	c.object(s.plane)
 	c.set(s.planeProps, "FB_ID", uint64(p.fb))
@@ -549,31 +559,80 @@ type colourLUT struct{ red, green, blue, _ uint16 }
 // with its next picture: night light. It says false when the card has no gamma table to
 // do it with, and the painter must.
 func (s *Screen) Gains(r, g, b float64) bool {
-	if s.gammaSize < 2 || s.gammaSize > 1<<16 {
+	return s.Colours([3]float64{r, g, b}, false, Identity)
+}
+
+// Identity is the matrix that leaves colours as they are.
+var Identity = [9]float64{1, 0, 0, 0, 1, 0, 0, 0, 1}
+
+// Colours changes the screen's colours with its next picture: first mixed by the matrix
+// (by rows: red, green, blue), then turned round (1 - each) if invert says, then as
+// bright as the gains say. It says false, changing nothing, when the card can not do it
+// all, and the painter must.
+func (s *Screen) Colours(gains [3]float64, invert bool, matrix [9]float64) bool {
+	curve := gains != [3]float64{1, 1, 1} || invert
+	if curve && (s.gammaSize < 2 || s.gammaSize > 1<<16) || matrix != Identity && !s.ctm {
 		return false
 	}
-	old := s.gammaBlob
-	s.gammaBlob = 0
-	if r < 1 || g < 1 || b < 1 {
+	gamma, ctm := uint32(0), uint32(0)
+	if curve {
 		table := make([]colourLUT, s.gammaSize)
 		for i := range table {
-			v := float64(i) / float64(s.gammaSize-1) * 0xffff
-			table[i] = colourLUT{red: uint16(v * r), green: uint16(v * g), blue: uint16(v * b)}
+			v := float64(i) / float64(s.gammaSize-1)
+			if invert {
+				v = 1 - v
+			}
+			v *= 0xffff
+			table[i] = colourLUT{red: uint16(v * gains[0]), green: uint16(v * gains[1]), blue: uint16(v * gains[2])}
 		}
-		blob := createBlob{data: address(table), length: uint32(len(table) * int(unsafe.Sizeof(table[0])))}
-		err := ioctl(s.card.fd, read|write, 0xbd, &blob)
-		runtime.KeepAlive(table)
-		if err != nil {
-			s.gammaBlob = old
+		var ok bool
+		if gamma, ok = s.blob(address(table), len(table)*int(unsafe.Sizeof(table[0]))); !ok {
 			return false
 		}
-		s.gammaBlob = blob.id
+		runtime.KeepAlive(table)
 	}
-	if old != 0 {
-		ioctl(s.card.fd, read|write, 0xbe, &old)
+	if matrix != Identity {
+		var m [9]uint64
+		for i, v := range matrix {
+			m[i] = fixed(v)
+		}
+		var ok bool
+		ctm, ok = s.blob(address(m[:]), len(m)*8)
+		runtime.KeepAlive(&m)
+		if !ok {
+			s.drop(gamma)
+			return false
+		}
 	}
-	s.gammaDue = true
+	s.drop(s.gammaBlob)
+	s.drop(s.ctmBlob)
+	s.gammaBlob, s.ctmBlob, s.gammaDue = gamma, ctm, true
 	return true
+}
+
+// fixed is a number as DRM's colour matrix has it: S31.32, its sign apart.
+func fixed(v float64) uint64 {
+	n := uint64(math.Round(math.Abs(v) * (1 << 32)))
+	if v < 0 {
+		n |= 1 << 63
+	}
+	return n
+}
+
+// blob gives the card data to keep, by its id.
+func (s *Screen) blob(data uint64, length int) (uint32, bool) {
+	b := createBlob{data: data, length: uint32(length)}
+	if err := ioctl(s.card.fd, read|write, 0xbd, &b); err != nil {
+		return 0, false
+	}
+	return b.id, true
+}
+
+// drop lets the card forget a blob; 0 is none.
+func (s *Screen) drop(id uint32) {
+	if id != 0 {
+		ioctl(s.card.fd, read|write, 0xbe, &id)
+	}
 }
 
 // Forget makes the next Show set the screen up anew, after another program used it.

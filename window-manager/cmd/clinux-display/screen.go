@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"math"
 	"os"
 	"strconv"
 	"syscall"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/codemodify/clinux/window-manager/internal/apps"
 	"github.com/codemodify/clinux/window-manager/internal/kms"
+	"github.com/codemodify/clinux/window-manager/internal/setup"
 	paint2d "goframework.io/graphics-paint2d"
 	gles "goframework.io/graphics-paint2d-gpu-gles"
 )
@@ -47,36 +49,76 @@ type screen struct {
 	missed   [2][]paint2d.Rect
 	frames   int
 
-	// Night light: the gains of red, green and blue, made by the card's gamma table when
-	// it has one, else by tint as pictures are copied.
-	warmth [3]float64
-	tint   *[3][256]byte
-	warned bool
+	// Night light, the gains of red, green and blue, and a colour filter: made by the
+	// card when it can, else by mix and tint as pictures are copied.
+	warmth   [3]float64
+	filter   setup.Colours
+	coloured bool // warmth and filter are on the screen
+	tint     *[3][256]byte
+	mix      *[3][3][256]int32 // each colour's part in each, times 256
+	warned   bool
 }
 
-// warm makes the screen's colours as warm as the gains say, from its next picture.
-func (s *screen) warm(r, g, b float64) {
-	want := [3]float64{r, g, b}
-	if s.warmth == [3]float64{} {
-		s.warmth = [3]float64{1, 1, 1}
-	}
-	if want == s.warmth {
+// colour makes the screen's colours as warm as the gains say, through the filter, from
+// its next picture.
+func (s *screen) colour(gains [3]float64, filter setup.Colours) {
+	if s.coloured && gains == s.warmth && filter == s.filter {
 		return
 	}
-	s.warmth, s.tint = want, nil
-	if !s.Gains(r, g, b) && want != [3]float64{1, 1, 1} {
-		t := new([3][256]byte)
-		for c, gain := range want {
-			for v := range 256 {
-				t[c][v] = byte(float64(v)*gain + .5)
-			}
-		}
-		s.tint = t
+	s.warmth, s.filter, s.coloured, s.tint, s.mix = gains, filter, true, nil, nil
+	matrix, invert := filter.Matrix()
+	if !s.Colours(gains, invert, matrix) {
+		s.Colours([3]float64{1, 1, 1}, false, kms.Identity) // all of it in the copying
+		s.tint, s.mix = tints(gains, invert), mixes(matrix)
 	}
 	s.damageAll()
 	for i := range s.missed {
 		s.missed[i] = []paint2d.Rect{paint2d.XYWH(0, 0, float32(s.w), float32(s.h))}
 	}
+}
+
+// tints are the gains, after turning round if invert says, as tables; nil for none.
+func tints(gains [3]float64, invert bool) *[3][256]byte {
+	if gains == [3]float64{1, 1, 1} && !invert {
+		return nil
+	}
+	t := new([3][256]byte)
+	for c, gain := range gains {
+		for v := range 256 {
+			in := v
+			if invert {
+				in = 255 - v
+			}
+			t[c][v] = byte(float64(in)*gain + .5)
+		}
+	}
+	return t
+}
+
+// mixes are the matrix as tables; nil for the identity.
+func mixes(matrix [9]float64) *[3][3][256]int32 {
+	if matrix == kms.Identity {
+		return nil
+	}
+	m := new([3][3][256]int32)
+	for row := range 3 {
+		for col := range 3 {
+			for v := range 256 {
+				m[row][col][v] = int32(math.Round(matrix[row*3+col] * float64(v) * 256))
+			}
+		}
+	}
+	return m
+}
+
+// mixed is a pixel's red, green and blue mixed by the tables.
+func mixed(m *[3][3][256]int32, r, g, b byte) (byte, byte, byte) {
+	var out [3]byte
+	for row := range 3 {
+		v := (m[row][0][r] + m[row][1][g] + m[row][2][b] + 128) >> 8
+		out[row] = byte(min(max(v, 0), 255))
+	}
+	return out[0], out[1], out[2]
 }
 
 func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
@@ -133,9 +175,9 @@ func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence i
 		}
 		s.pictures[b.ID] = p
 	}
-	if s.tint != nil && !s.warned {
+	if (s.tint != nil || s.mix != nil) && !s.warned {
 		s.warned = true
-		log.Printf("%s: the card has no gamma table: night light shows only where pictures are copied", s.Name)
+		log.Printf("%s: the card has no gamma table: night light and colour filters show only where pictures are copied", s.Name)
 	}
 	lit := s.Lit()
 	if err := s.Show(p, fence); err != nil {
@@ -175,6 +217,17 @@ func (s *screen) PresentImage(img *paint2d.Image, damage []paint2d.Rect) error {
 		x1, y1 := min(s.w, int(r.Max.X+.999)), min(s.h, int(r.Max.Y+.999))
 		for y := y0; y < y1; y++ {
 			from, to := img.Pix[y*stride+x0*4:y*stride+x1*4], p.Pix[y*p.Stride+x0*4:]
+			if m := s.mix; m != nil {
+				t := s.tint
+				for i := 0; i+3 < len(from); i += 4 {
+					r, g, b := mixed(m, from[i], from[i+1], from[i+2])
+					if t != nil {
+						r, g, b = t[0][r], t[1][g], t[2][b]
+					}
+					to[i], to[i+1], to[i+2], to[i+3] = b, g, r, 255
+				}
+				continue
+			}
 			if t := s.tint; t != nil {
 				for i := 0; i+3 < len(from); i += 4 {
 					to[i], to[i+1], to[i+2], to[i+3] = t[2][from[i+2]], t[1][from[i+1]], t[0][from[i]], 255

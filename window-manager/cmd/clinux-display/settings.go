@@ -271,14 +271,18 @@ func (d *display) applyInput() {
 }
 
 // applyNight makes the screens warmer while night light is on, and as they were when it
-// is not: when it is set, as screens come, and every minute.
+// is not, through the colour filter: when either is set, as screens come, and every minute.
 func (d *display) applyNight() {
 	r, g, b := 1.0, 1.0, 1.0
 	if n := d.settings.Night; n != nil && n.On(time.Now()) {
 		r, g, b = setup.Gains(n.Warmth)
 	}
+	filter := setup.Colours{}
+	if c := d.settings.Colours; c != nil {
+		filter = *c
+	}
 	for _, s := range d.screens {
-		s.warm(r, g, b)
+		s.colour([3]float64{r, g, b}, filter)
 	}
 }
 
