@@ -87,13 +87,14 @@ func (s *shell) shows(n *notice) bool {
 func (s *shell) watchPrefs() {
 	s.readPrefs()
 	s.readPanelPrefs()
+	s.readDockPrefs()
 	s.readApplets(true)
 	go func() {
 		for i := 1; ; i++ {
 			time.Sleep(2 * time.Second)
 			// What is installed is looked at again each minute.
 			installed := i%30 == 0
-			s.app.Post(func() { s.readPrefs(); s.readPanelPrefs(); s.readApplets(installed) })
+			s.app.Post(func() { s.readPrefs(); s.readPanelPrefs(); s.readDockPrefs(); s.readApplets(installed) })
 		}
 	}()
 }

@@ -54,7 +54,11 @@ type shell struct {
 	panelAt    time.Time // when the file of the panel's settings was changed, as read
 
 	panels map[string]*panel
-	strips map[string]link.Edges
+	docks  map[string]*dock
+	// dockPrefs are how the person wants the dock; dockAt is when its file changed.
+	dockPrefs dockPrefs
+	dockAt    time.Time
+	strips    map[string]link.Edges
 
 	card       *card // the one that is open
 	keyboard   *screenKeys
@@ -75,7 +79,7 @@ type shell struct {
 }
 
 func newShell(app *ui.Application, send func(talk.Order)) *shell {
-	s := &shell{media: players.All{}, app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, used: map[string]int{}}
+	s := &shell{media: players.All{}, app: app, send: send, headless: app.Headless(), panels: map[string]*panel{}, docks: map[string]*dock{}, used: map[string]int{}}
 	s.status = status{Light: -1, Battery: -1}
 	s.machine = &machine{again: make(chan string, 64), tell: func(st status) { app.Post(func() { s.status = st; s.statusChanged() }) }}
 	if data, err := os.ReadFile(usedFile()); err == nil {

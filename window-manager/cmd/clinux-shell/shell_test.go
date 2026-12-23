@@ -39,6 +39,7 @@ func begin(t *testing.T) *desk {
 	d := &desk{T: t}
 	app := ui.New(ui.Options{Headless: true, Theme: style.ThemeOverride{Pack: "breeze6-night"}})
 	d.s = newShell(app, func(o talk.Order) { d.orders = append(d.orders, o) })
+	d.s.dockPrefs.Off = true // the panel's tests; the dock's turn it on
 	d.s.apps = []entries.App{{ID: "org.example.Mail", Name: "Mail", Comment: "Read and write letters", Icon: "mail", Exec: []string{"mail"}},
 		{ID: "clinux-terminal", Name: "Terminal", Generic: "Terminal", Exec: []string{"clinux-terminal"}}}
 	d.s.status = status{Sound: true, Volume: 40, Light: 70, Battery: 55, Net: "wifi", Wifi: "Home", Bars: 2, HasWifi: true, WifiOn: true, Bluetooth: true, BlueOn: true}
@@ -852,5 +853,67 @@ func TestBoard(t *testing.T) {
 	d.s.do("widgets")
 	if d.s.card != nil {
 		t.Error("Super+B again does not close it")
+	}
+}
+
+// The dock: at the left under the top panel, the apps kept and those open, one picture
+// each, with a dot for each window; a click on an app with several windows lists them;
+// it is never on the panel's edge, and goes when a window covers it.
+func TestDock(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.panelPrefs.Pinned = []string{"org.example.Mail", "clinux-terminal"}
+	d.s.dockPrefs = dockPrefs{Hide: "never"}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	if k == nil || k.edge != "left" || k.thin {
+		t.Fatal("no dock at the left", k)
+	}
+	if got := d.s.strips["A"]; got.Left != d.s.dockPrefs.thickness()+dockGap || got.Top == 0 {
+		t.Error("no room kept for it", got)
+	}
+	if !slices.Equal(k.ids, []string{"org.example.Mail", "clinux-terminal"}) {
+		t.Fatal(k.ids)
+	}
+	if term := k.apps["clinux-terminal"]; term.dots != 2 || !term.on || k.apps["org.example.Mail"].dots != 1 {
+		t.Error("the dots", term.dots, term.on)
+	}
+	if a := d.s.panels["A"]; len(a.bar.tasks.Children()) != 0 {
+		t.Error("the panel shows the apps too")
+	}
+	d.see(k.win, "dock")
+	// The one window of Mail comes forward; the terminal's three are listed.
+	k.click("org.example.Mail")
+	if o := d.orders[len(d.orders)-1]; o.Activate != 2 {
+		t.Errorf("%+v", o)
+	}
+	k.click("clinux-terminal")
+	if d.s.card == nil || d.s.card.name != "windows clinux-terminal" {
+		t.Fatal("no list of windows")
+	}
+	d.see(d.s.card.win, "dock-windows")
+	d.s.close()
+	k.cycle("clinux-terminal", false)
+	if o := d.orders[len(d.orders)-1]; o.Activate == 0 || o.Activate == 1 {
+		t.Errorf("the wheel: %+v", o)
+	}
+	// On the panel's edge, it goes across from it.
+	d.s.panelPrefs.Edge = "left"
+	d.s.layPanels()
+	if k := d.s.docks["A"]; k.edge != "right" {
+		t.Error("the dock is on the panel's edge", k.edge)
+	}
+	// Covered by a window, a dock that hides is only a line.
+	d.s.panelPrefs.Edge = ""
+	d.s.dockPrefs = dockPrefs{Edge: "bottom"}
+	d.s.state.Windows[0].Place = link.Rect{X: 0, Y: 0, W: 1280, H: 800}
+	d.s.layPanels()
+	if k := d.s.docks["A"]; !k.thin || d.s.strips["A"].Bottom != 0 {
+		t.Error("a covered dock stays", k.thin)
+	}
+	d.s.dockPrefs.Off = true
+	d.s.layPanels()
+	if len(d.s.docks) != 0 || len(d.s.panels["A"].bar.tasks.Children()) == 0 {
+		t.Error("the dock turned off stays, or the panel lacks the apps")
 	}
 }

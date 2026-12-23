@@ -116,8 +116,11 @@ type tile struct {
 	// or below 0 for none).
 	badge    string
 	progress float32
-	pinned   bool       // an app kept on the panel with no window open
-	hover    func(bool) // the pointer came onto it, or left it
+	pinned   bool // an app kept on the panel with no window open
+	// dots are an app's windows, up to four, drawn on the side of dotsAt, the dock's edge.
+	dots   int
+	dotsAt string
+	hover  func(bool) // the pointer came onto it, or left it
 }
 
 func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {
@@ -257,6 +260,7 @@ func (t *tile) Paint(ctx *paint2d.Context) {
 		f.Draw(ctx, text, paint2d.Pt(x, (b.Dy()-f.Height())/2), ink)
 	}
 	t.paintBadge(ctx, b)
+	t.paintDots(ctx, b)
 	if t.Focused() && t.KeyNav() {
 		lk.DrawFocusRing(ctx, b)
 	}
@@ -284,6 +288,37 @@ func (t *tile) paintBadge(ctx *paint2d.Context, b paint2d.Rect) {
 	box := paint2d.XYWH(min(x, b.Dx()-w), 0, w, tall)
 	ctx.DrawRoundRect(box, tall/2, tall/2, paint2d.Fill(p.Danger))
 	f.Draw(ctx, t.badge, paint2d.Pt(box.Min.X+(w-f.Advance(t.badge))/2, box.Min.Y), style.Contrast(p.Danger))
+}
+
+// paintDots draws a dot for each window of the app, by the edge the dock is on.
+func (t *tile) paintDots(ctx *paint2d.Context, b paint2d.Rect) {
+	n := min(t.dots, 4)
+	if n == 0 {
+		return
+	}
+	lk := t.Look()
+	d := func(v float32) float32 { return style.Dip(lk, v) }
+	ink := lk.Palette().Text.WithAlpha(0.8)
+	if t.on {
+		ink = lk.Palette().Accent
+	}
+	r, step := d(2), d(6)
+	all := step * float32(n-1)
+	for i := range n {
+		along := float32(i)*step - all/2
+		var c paint2d.Point
+		switch t.dotsAt {
+		case "left":
+			c = paint2d.Pt(d(2.5), b.Dy()/2+along)
+		case "right":
+			c = paint2d.Pt(b.Dx()-d(2.5), b.Dy()/2+along)
+		case "top":
+			c = paint2d.Pt(b.Dx()/2+along, d(2.5))
+		default:
+			c = paint2d.Pt(b.Dx()/2+along, b.Dy()-d(2.5))
+		}
+		ctx.DrawCircle(c, r, paint2d.Fill(ink))
+	}
 }
 
 func (t *tile) paintMark(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Color) {

@@ -1531,7 +1531,7 @@ var pageIcons = map[string]style.ToolIcon{
 	"login": style.IconPlay, "accessibility": style.IconAccessibility, "language": style.IconLanguage, "time": style.IconClock,
 	"users": style.IconUser, "groups": style.IconUsers, "firewall": style.IconShield, "remote": style.IconTerminal,
 	"graphics": style.IconDisplay, "encryption": style.IconSafe, "vpn": style.IconGlobe,
-	"shortcuts": style.IconKeyboard, "privacy": style.IconEye, "health": style.IconCheckCircle, "applets": style.IconLayout, "widgets": style.IconGrid, "panel": style.IconSidebar, "experience": style.IconStyles,
+	"shortcuts": style.IconKeyboard, "privacy": style.IconEye, "health": style.IconCheckCircle, "applets": style.IconLayout, "widgets": style.IconGrid, "panel": style.IconSidebar, "dock": style.IconLayout, "experience": style.IconStyles,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }

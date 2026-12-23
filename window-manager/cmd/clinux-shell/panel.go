@@ -82,6 +82,7 @@ func (s *shell) layPanels() {
 			delete(s.panels, name)
 		}
 	}
+	s.layDocks(strips)
 	if !maps.Equal(strips, s.strips) {
 		s.strips = strips
 		s.send(talk.Order{Strips: strips})

@@ -55,6 +55,9 @@ func (p *panel) panelApps() (ids []string, windows map[string][]talk.Window) {
 func (p *panel) windows() {
 	s := p.s
 	ids, windows := p.panelApps()
+	if s.dockOn() { // the dock shows them
+		ids, windows = nil, nil
+	}
 	var order []*tile
 	here := map[uint32]bool{}
 	pins := map[string]bool{}
@@ -222,13 +225,25 @@ func (s *shell) panelApp(n int) {
 		return
 	}
 	ids, windows := p.panelApps()
+	k := s.docks[p.screen.Name]
+	if k != nil {
+		ids, windows = k.dockApps()
+	}
 	if n < 1 || n > len(ids) {
 		return
 	}
 	id := ids[n-1]
 	list := windows[id]
 	if len(list) == 0 {
-		p.startApp(id)
+		if k != nil {
+			k.launch(id)
+		} else {
+			p.startApp(id)
+		}
+		return
+	}
+	if k != nil && len(list) > 1 && !slices.ContainsFunc(list, func(w talk.Window) bool { return w.Active }) {
+		s.send(talk.Order{Activate: list[0].ID})
 		return
 	}
 	for i, w := range list {
@@ -257,10 +272,16 @@ func (s *shell) setPinned(id string, on bool) {
 	}
 }
 
-// appMenu is a right click on an app of the panel, pinned or a window: what the app
-// offers, pinning, and for a window, what can be done to it.
+// appMenu is a right click on an app of the panel, pinned or a window.
 func (p *panel) appMenu(t *tile, id string, window uint32, at paint2d.Point) {
-	s := p.s
+	if lines := p.s.appLines(id, window); len(lines) > 0 {
+		p.s.hang(t, at, lines)
+	}
+}
+
+// appLines are what a right click on an app shows, on the panel or the dock: what the app
+// offers, keeping it, and for a window, what can be done to it.
+func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 	var w *talk.Window
 	for i := range s.state.Windows {
 		if s.state.Windows[i].ID == window {
@@ -271,7 +292,7 @@ func (p *panel) appMenu(t *tile, id string, window uint32, at paint2d.Point) {
 	var lines []*widgets.MenuItem
 	if a := s.appByID(id); a != nil {
 		app := *a
-		if w != nil {
+		if w != nil || len(s.windowsOf(id)) > 0 {
 			lines = append(lines, &widgets.MenuItem{Text: "New window", Icon: style.IconNew, OnClick: func() { s.run(app.NewWindowCommand()...) }})
 		} else {
 			lines = append(lines, &widgets.MenuItem{Text: "Open " + app.Name, Icon: style.IconOpen, OnClick: func() { s.start(app) }})
@@ -280,10 +301,14 @@ func (p *panel) appMenu(t *tile, id string, window uint32, at paint2d.Point) {
 			act := act
 			lines = append(lines, &widgets.MenuItem{Text: act.Name, OnClick: func() { s.run(app.ActionCommand(act)...) }})
 		}
-		pinned := slices.Contains(p.prefs.Pinned, id)
-		text := "Keep on the panel"
+		pinned := slices.Contains(s.panelPrefs.Pinned, id)
+		where := "the panel"
+		if s.dockOn() {
+			where = "the dock"
+		}
+		text := "Keep on " + where
 		if pinned {
-			text = "Take off the panel"
+			text = "Take off " + where
 		}
 		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: text, Icon: style.IconPin, OnClick: func() { s.setPinned(id, !pinned) }})
 	}
@@ -295,8 +320,28 @@ func (p *panel) appMenu(t *tile, id string, window uint32, at paint2d.Point) {
 			&widgets.MenuItem{Separator: true},
 			&widgets.MenuItem{Text: "End task", Icon: style.IconStop, OnClick: func() { s.send(talk.Order{End: wid}) }},
 			&widgets.MenuItem{Text: "Close", Icon: style.IconClose, OnClick: func() { s.send(talk.Order{Close: wid}) }})
+	} else if list := s.windowsOf(id); len(list) > 0 {
+		lines = append(lines, &widgets.MenuItem{Separator: true})
+		for _, w := range list {
+			wid := w.ID
+			lines = append(lines, &widgets.MenuItem{Text: s.title(w), Icon: style.IconWindows, OnClick: func() { s.send(talk.Order{Activate: wid}) }})
+		}
+		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: "Close all", Icon: style.IconClose, OnClick: func() {
+			for _, w := range list {
+				s.send(talk.Order{Close: w.ID})
+			}
+		}})
 	}
-	if len(lines) > 0 {
-		s.hang(t, at, lines)
+	return lines
+}
+
+// windowsOf are an app's windows, on every workspace.
+func (s *shell) windowsOf(id string) []talk.Window {
+	var out []talk.Window
+	for _, w := range s.state.Windows {
+		if s.appID(w) == id {
+			out = append(out, w)
+		}
 	}
+	return out
 }
