@@ -178,6 +178,24 @@ packages, 3.2 GiB). In this order, each tried in virtual machines. 12 to 16 are 
     settings writes the person's files for the mice, sound devices and drives there
     (2026-12-19): 17 is done.
 
+## B+++. Every peripheral, and polish (2026-12-22)
+
+The owner asked for a Settings that reports and sets every peripheral, the services doing
+the work and the three windows only drawing it. Done, each with tests:
+
+- Sliders for levels; pages with nothing to show are hidden; a notice when a device is
+  plugged in or out.
+- Screens drawn as boxes to drag, snapping beside each other; the main screen; Identify.
+- Bluetooth looks for devices in place, and pairs them from a Nearby list.
+- Num Lock on, off, or as it was; a language for each keyboard.
+- A tablet pen's pressure and buttons; the battery of any input device that has one.
+- Apps that ask for touch get every finger (wl_touch).
+- Settings in a web browser (system-config-wui).
+
+Left: level meters that move live (needs a quick feed from the services); pictures of
+every Settings page in the desktop test; window frame looks from goframework (R985, being
+built by the framework).
+
 ## C. Real machines, when the owner says it is close
 
 9. The owner's Intel or AMD machine: the real graphics card with pictures shown
