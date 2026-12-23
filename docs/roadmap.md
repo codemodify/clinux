@@ -209,7 +209,7 @@ Settings (system-config and its three windows):
    setting tried for this session only, then kept or dropped; a lock mark on what needs a
    password, and how long an approval still lasts; links between related pages, and
    settings links any app or notice can open. **Done 2026-12-23.**
-2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X).
+2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, but for company cable networks (wired 802.1X).
 3. Keyboard shortcuts: every one in one place, clashes found.
 4. Accessibility: zoom, screen reader, sticky, slow and bounce keys, on-screen keyboard,
    colour filters, mono sound.
