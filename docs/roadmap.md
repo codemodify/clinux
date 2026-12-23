@@ -327,8 +327,15 @@ Desktop (clinux-shell, clinux-display):
     into its picture, shrinking or as a genie (Effects). Settings has Dock, and each
     experience sets it (Studio's at the bottom, magnified; none in Familiar, Workbench and
     Keyboard). While the dock is there, the panel does not show the apps.
-    Left: peek and App Exposé, "open on workspace", windows of this workspace only, per-
-    button choices, sub-docks, and the looks (reflections, per-icon glow, tint).
+    **The rest done 2026-12-23**: peek (pointing at a window in the list shows it alone,
+    the others faint); App Exposé ("Show all its windows", the overview of one app);
+    "Move to" a workspace and "Opens on" (the window manager's rules: where the person
+    is, every workspace, or one); the windows of this workspace only; what a click, a
+    middle click, Shift with a click and the wheel do; sub-docks (apps put in a group,
+    behind one picture that opens a small dock of them); and the looks (an open app
+    glowing in its picture's colour, the pictures tinted in the accent or grey, mirrored
+    on a dock at the bottom). Settings has each. A window put away goes into the dock on
+    its own screen. 17 is done.
 
 ## C. Real machines, when the owner says it is close
 
