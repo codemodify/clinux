@@ -231,7 +231,13 @@ Settings (system-config and its three windows):
    click away; every service has "Its log". Showing a log is an action that changes
    nothing: never recorded, and free to an administrator.
 7. Region formats; firewall per network; Wi-Fi hotspot and paid connections; disk
-   clean-up.
+   clean-up. **Done 2026-12-23**: formats of a country apart from the language, with an
+   example; a Wi-Fi network is public (nothing gets in) or not, open ones public until
+   said otherwise, the daemon following the networks joined; a network paid by the
+   amount is marked in /run/system-config/metered (App Katalog is to heed it); a
+   hotspot by iwd's access point, sharing the other connection; clean-up of downloaded
+   packages, old logs, crash reports, the Trash and small pictures. Checked in tests
+   only: the VMs have no Wi-Fi.
 8. Firmware updates and device security; sign-in by fingerprint, PIN or automatically;
    backup of files and settings.
 
