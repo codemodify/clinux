@@ -401,14 +401,20 @@ func (d *display) event(e input.Event) {
 		// A tablet, or the mouse of a virtual machine: the screen it is set to.
 		d.place(e)
 	case input.Touch:
-		// The first finger points and clicks, until windows are told of touches.
-		if e.Slot != 0 || len(d.screens) == 0 {
+		// Apps that take touches are told of each finger; elsewhere one finger is the
+		// mouse: it points, and holds the left button while down.
+		s := d.screenOf(e.Screen)
+		if s == nil {
+			break
+		}
+		x, y := s.is.Onto(e.X, e.Y)
+		if !d.desk.Touch(e, x, y) {
 			break
 		}
 		if e.Phase != input.End {
 			d.place(e)
 		}
-		if e.Phase != input.Update {
+		if e.Phase != input.Update || e.Cancelled {
 			d.desk.Button(e.Time, btnLeft, e.Phase == input.Begin)
 		}
 	case input.Button:

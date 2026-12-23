@@ -76,6 +76,7 @@ type Desk struct {
 	point   pointer
 	gesture gestures
 	pen     pens
+	touch   touches
 	grabs   []*Menu
 	copies  board
 	marks   board

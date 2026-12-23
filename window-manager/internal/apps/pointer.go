@@ -26,7 +26,7 @@ type pointer struct {
 }
 
 func (d *Desk) bindSeat(o *wire.Object) {
-	o.Send("capabilities", uint32(wayland.WlSeatCapabilityPointer|wayland.WlSeatCapabilityKeyboard))
+	o.Send("capabilities", uint32(wayland.WlSeatCapabilityPointer|wayland.WlSeatCapabilityKeyboard|wayland.WlSeatCapabilityTouch))
 	o.Send("name", "seat0")
 	o.Handle = func(r *wire.Request) {
 		switch r.Name {
@@ -42,6 +42,8 @@ func (d *Desk) bindSeat(o *wire.Object) {
 			}
 		case "get_keyboard":
 			d.newKeys(r.Made(0))
+		case "get_touch":
+			d.newTouch(r.Made(0))
 		}
 	}
 }
