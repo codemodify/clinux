@@ -654,8 +654,8 @@ func (w *window) edited(f *form, e *entry) {
 	}
 	e.say("")
 	delete(w.wrongs, key)
-	if f.s.Instant && len(held) > 0 {
-		w.applyHeld(key, nil) // as a volume is: at once
+	if f.s.Instant && len(held) > 0 && !typed(f.r.Fields(f.s.Fields), held) {
+		w.applyHeld(key, nil) // as a volume is: at once; a name typed waits for Apply
 		return
 	}
 	w.marks()
@@ -666,7 +666,7 @@ func (w *window) edited(f *form, e *entry) {
 func (w *window) marks() {
 	some := false
 	for _, f := range w.forms {
-		some = some || !f.s.Instant
+		some = some || !f.s.Instant || slices.ContainsFunc(f.entries, func(e *entry) bool { return typed(f.s.Fields, settings.Values{e.field.ID: ""}) })
 	}
 	w.bar.SetVisible(some)
 	changed := w.changed()
@@ -803,6 +803,16 @@ func (w *window) applyHeld(only string, next func()) {
 	one(0)
 }
 
+// typed tells whether some of the values are typed, and so may be half done.
+func typed(fields []settings.Field, values settings.Values) bool {
+	for id := range values {
+		if f, ok := settings.FindField(fields, id); ok && (f.Kind == settings.Text || f.Kind == settings.Secret) {
+			return true
+		}
+	}
+	return false
+}
+
 // applyInstant applies what is set and not applied yet in sections that take changes
 // at once.
 func (w *window) applyInstant() {
@@ -811,7 +821,7 @@ func (w *window) applyInstant() {
 	}
 	for _, s := range w.shown.Sections {
 		for _, r := range s.Records {
-			if key := formKey(w.shown, s, r); s.Instant && len(w.held[key]) > 0 && w.wrongs[key] == nil {
+			if key := formKey(w.shown, s, r); s.Instant && len(w.held[key]) > 0 && w.wrongs[key] == nil && !typed(s.Fields, w.held[key]) {
 				w.applyHeld(key, nil)
 				return
 			}
