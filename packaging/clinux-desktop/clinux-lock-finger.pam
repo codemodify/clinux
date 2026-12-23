@@ -1,6 +1,0 @@
-#%PAM-1.0
-# A finger on the reader unlocks the screen (fprintd), while the password can be typed
-# too (clinux-lock). With no reader or no finger enrolled, it says so at once. The
-# first login after a start always needs the password.
-auth     required pam_fprintd.so max-tries=3 timeout=600
-account  include system-auth

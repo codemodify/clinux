@@ -41,10 +41,6 @@ depends=(
   cups cups-filters ghostscript ipp-usb
   # VPN: Settings adds OpenVPN connections; WireGuard needs only systemd-networkd
   openvpn
-  # Firmware updates from the makers (Settings, Firmware), and sign-in by fingerprint at
-  # the lock screen (the owner, 2026-12-23). fwupd brings udisks2 for itself only: it
-  # finds the EFI partition through it; drives stay system-config's
-  fwupd fprintd
   # Look
   fontconfig adwaita-icon-theme ttf-liberation ttf-dejavu noto-fonts noto-fonts-emoji
 )
@@ -88,7 +84,6 @@ package() {
   install -d "$lib/systemd/system/graphical.target.wants"
   ln -s ../clinux-login.service "$lib/systemd/system/graphical.target.wants/clinux-login.service"
   install -Dm644 "$here/clinux-lock.pam" "$lib/pam.d/clinux-lock"
-  install -Dm644 "$here/clinux-lock-finger.pam" "$lib/pam.d/clinux-lock-finger"
   install -Dm644 "$here/tmpfiles.conf" "$lib/tmpfiles.d/clinux.conf"
 
   install -Dm644 -t "$lib/systemd/user" "$here/clinux-session.target"

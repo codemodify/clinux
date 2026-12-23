@@ -85,7 +85,10 @@ func run(login bool, session []string) error {
 		s.who = called(s.people, me.Username)
 		s.try = lockTry(me.Username, check)
 		s.pin = pin.Usable()
-		go s.finger(me.Username)
+		// A finger, where a reader's service is installed (our own is to come).
+		if _, err := os.Stat("/usr/lib/pam.d/" + fingerService); err == nil {
+			go s.finger(me.Username)
+		}
 	}
 	// It goes on when there is no screen for a while, and its window with it.
 	if _, err := app.NewWindow(platform.WindowOptions{Title: "lock", Width: 1, Height: 1, Hidden: true}); err != nil {
@@ -362,7 +365,9 @@ func (s *screen) keep(login string) {
 	}
 }
 
-// fingerService is the file in pam.d for a finger on the reader (fprintd).
+// fingerService is the file in pam.d for a finger on the reader. None is installed now:
+// fprintd brought polkit and udisks2 back, and our own reader service is to come (the
+// owner, 2026-12-23).
 const fingerService = "clinux-lock-finger"
 
 // finger unlocks with a finger on the reader, while the password can be typed too. With
