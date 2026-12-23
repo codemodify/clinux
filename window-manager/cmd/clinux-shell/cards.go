@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	wm "github.com/codemodify/clinux/window-manager/internal/layout"
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	widgets "goframework.io/desktop-ui-widgets"
@@ -121,15 +124,9 @@ var shortcuts = []struct {
 func (s *shell) keys() *card {
 	// Three columns, each about as long: the long groups get one of their own.
 	cols := []*widgets.FlexBox{column(12), column(12), column(12)}
+	gone, changed := changedKeys(readKeys())
 	for _, part := range shortcuts {
-		g := widgets.NewGrid()
-		g.ColGap, g.RowGap = 12, 4
-		for r, k := range part.keys {
-			key := label(k[0])
-			key.Bold = true
-			g.Place(key, r, 0)
-			g.Place(label(k[1]), r, 1)
-		}
+		rows := slices.DeleteFunc(slices.Clone(part.keys), func(k [2]string) bool { return gone[k[0]] })
 		at := 0
 		switch part.title {
 		case "Arranging":
@@ -137,7 +134,10 @@ func (s *shell) keys() *card {
 		case "Ways around", "Pictures":
 			at = 2
 		}
-		cols[at].Add(column(6, muted(part.title), g))
+		cols[at].Add(column(6, muted(part.title), grid(rows)))
+	}
+	if len(changed) > 0 {
+		cols[2].Add(column(6, muted("Changed in Settings"), grid(changed)))
 	}
 	root := widgets.NewRow(cols[0], cols[1], cols[2]).WithGap(32).WithAlign(layout.AlignStart)
 	// As large as what it holds, so nothing is cut off.
@@ -145,6 +145,76 @@ func (s *shell) keys() *card {
 	need := root.Measure(layout.Constraints{MaxW: float32(on.W - 16), MaxH: float32(on.H - 16)})
 	pad := 2*framePad + 2
 	return s.show(int(need.X)+pad, min(int(need.Y)+pad, on.H-16), inMiddle, root, nil)
+}
+
+// grid lays out keys and what they do.
+func grid(rows [][2]string) *widgets.Grid {
+	g := widgets.NewGrid()
+	g.ColGap, g.RowGap = 12, 4
+	for r, k := range rows {
+		key := label(k[0])
+		key.Bold = true
+		g.Place(key, r, 0)
+		g.Place(label(k[1]), r, 1)
+	}
+	return g
+}
+
+// readKeys are the shortcuts changed in Settings, as the display keeps them; nil for none.
+func readKeys() *link.Keys {
+	folder := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(folder) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil
+		}
+		folder = filepath.Join(home, ".local/state")
+	}
+	text, err := os.ReadFile(filepath.Join(folder, "clinux-display", "settings.json"))
+	if err != nil {
+		return nil
+	}
+	var kept struct {
+		Keys *link.Keys `json:"keys"`
+	}
+	if json.Unmarshal(text, &kept) != nil {
+		return nil
+	}
+	return kept.Keys
+}
+
+// changedKeys are the rows of the list whose keys do something else now, and the rows
+// that tell what was changed: other keys, and the person's own.
+func changedKeys(k *link.Keys) (gone map[string]bool, rows [][2]string) {
+	if k == nil {
+		return nil, nil
+	}
+	gone = map[string]bool{}
+	for _, b := range wm.Catalog(k) {
+		if _, changed := k.Changed[b.Name]; !changed {
+			continue
+		}
+		keys := b.Keys
+		if keys == "" {
+			keys = "None"
+		}
+		rows = append(rows, [2]string{keys, b.Title})
+		if n, ok := wm.Normalize(b.Name); ok {
+			gone[n] = true
+		}
+	}
+	for _, o := range k.Own {
+		rows = append(rows, [2]string{o.Keys, o.Title})
+	}
+	// The list's own rows go by what their keys are.
+	for _, part := range shortcuts {
+		for _, row := range part.keys {
+			if n, ok := wm.Normalize(row[0]); ok && gone[n] {
+				gone[row[0]] = true
+			}
+		}
+	}
+	return gone, rows
 }
 
 // leave has the ways to end the day.

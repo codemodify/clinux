@@ -453,3 +453,18 @@ func TestNoticePrefs(t *testing.T) {
 		t.Fatal("Settings' change was not followed")
 	}
 }
+
+func TestChangedKeys(t *testing.T) {
+	gone, rows := changedKeys(&link.Keys{Changed: map[string]string{"Super+e": "Super+x", "Super+q": ""},
+		Own: []link.OwnKey{{Title: "Notes", Keys: "Super+n", Command: []string{"editor"}}}})
+	if !gone["Super+E"] || !gone["Super+Q"] || gone["Super+F"] {
+		t.Errorf("gone from the list: %v", gone)
+	}
+	want := [][2]string{{"Super+x", "Files"}, {"None", "Close"}, {"Super+n", "Notes"}}
+	if !slices.Equal(rows, want) {
+		t.Errorf("rows %q", rows)
+	}
+	if gone, rows := changedKeys(nil); gone != nil || rows != nil {
+		t.Error("nothing changed, yet", gone, rows)
+	}
+}
