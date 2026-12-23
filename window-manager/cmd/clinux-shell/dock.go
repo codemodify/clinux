@@ -41,6 +41,9 @@ type dockPrefs struct {
 	Parts []string `json:"partsOff,omitempty"`
 	// Magnify has the pictures grow in a wave under the pointer, as macOS's do.
 	Magnify bool `json:"magnify,omitempty"`
+	// Recent is how many apps used lately stay after their windows closed: 3 at first,
+	// below 0 none.
+	Recent int `json:"recent,omitempty"`
 }
 
 func dockFile() string { return filepath.Join(filepath.Dir(panelFile()), "dock.json") }
@@ -69,7 +72,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -113,6 +116,7 @@ type dock struct {
 	apps   map[string]*tile
 	start  *tile // opens the launcher
 	trash  *tile
+	stack  *tile    // the downloads
 	ids    []string // the apps in their order, as shown
 	order  []string // while an app is dragged, the order it makes
 	held   *time.Timer
@@ -223,7 +227,10 @@ func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*d
 		side := float32(dp.size())
 		d.start = newTile(markApps, "", "Apps (Super)", func() { s.do("launcher") })
 		d.trash = newTile(style.IconTrash, "", "Trash", func() { s.run("clinux-open", trashFolder()) })
-		for _, t := range []*tile{d.start, d.trash} {
+		d.stack = newTile(style.IconDownload, "", "Downloads", nil)
+		d.stack.do = func() { s.toggle("downloads", func() *card { return d.downloads() }) }
+		d.stack.dropped = func(paths []string) { d.s.run(append([]string{"clinux-open"}, paths...)...) }
+		for _, t := range []*tile{d.start, d.trash, d.stack} {
 			t.side, t.width, t.height, t.docked = side*0.6, side+12, side+12, d.bar
 		}
 		d.update()
@@ -364,7 +371,14 @@ func (d *dock) update() {
 			t.badge, t.progress = badge, progress
 			t.Invalidate()
 		}
-		t.flag(&t.alert, info.urgent && !active)
+		if want := info.urgent && !active; want != t.asks {
+			t.asks = want
+			if want {
+				d.flash(t, 6)
+			} else {
+				t.flag(&t.alert, false)
+			}
+		}
 		order = append(order, t)
 	}
 	for id := range d.apps {
@@ -373,6 +387,18 @@ func (d *dock) update() {
 		}
 	}
 	d.ids = ids
+	// Apps used lately, after their windows closed.
+	if recent := d.recent(ids, windows); len(recent) > 0 {
+		order = append(order, newDockSeparator(d.edge))
+		for _, id := range recent {
+			order = append(order, d.recentTile(id))
+		}
+	}
+	tail := false
+	if d.prefs.shows("downloads") {
+		order = append(order, newDockSeparator(d.edge), d.stack)
+		tail = true
+	}
 	if d.prefs.shows("trash") {
 		mark := style.IconTrash
 		tip := "Trash: empty"
@@ -383,7 +409,10 @@ func (d *dock) update() {
 			f.Close()
 		}
 		d.trash.set(mark, "", tip)
-		order = append(order, newDockSeparator(d.edge), d.trash)
+		if !tail {
+			order = append(order, newDockSeparator(d.edge))
+		}
+		order = append(order, d.trash)
 	}
 	d.bar.set(order)
 }

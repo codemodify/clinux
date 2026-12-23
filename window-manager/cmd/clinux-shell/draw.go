@@ -132,7 +132,8 @@ type tile struct {
 	// dropped takes files dropped on it; dragOver hears them over it, and going.
 	dropped  func(paths []string)
 	dragOver func(over bool)
-	hover  func(bool) // the pointer came onto it, or left it
+	asks     bool       // the app asks for the person, on the dock
+	hover    func(bool) // the pointer came onto it, or left it
 }
 
 func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {

@@ -56,9 +56,10 @@ type shell struct {
 	panels map[string]*panel
 	docks  map[string]*dock
 	// dockPrefs are how the person wants the dock; dockAt is when its file changed.
-	dockPrefs dockPrefs
-	dockAt    time.Time
-	strips    map[string]link.Edges
+	dockPrefs  dockPrefs
+	dockAt     time.Time
+	recentApps []string // used lately, newest first, for the dock
+	strips     map[string]link.Edges
 
 	card       *card // the one that is open
 	keyboard   *screenKeys

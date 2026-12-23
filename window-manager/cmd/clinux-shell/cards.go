@@ -292,7 +292,11 @@ func (s *shell) stillOpen(what string, do func()) *card {
 }
 
 // folder is where pictures of the screen go.
-func folder() string {
+func folder() string { return filepath.Join(userDir("PICTURES", "Pictures"), "Screenshots") }
+
+// userDir is one of the person's folders, as user-dirs.dirs names it ("DOWNLOAD"), or
+// the one of that name in the home folder.
+func userDir(key, otherwise string) string {
 	home := os.Getenv("HOME")
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if config == "" {
@@ -300,14 +304,14 @@ func folder() string {
 	}
 	data, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
 	for _, l := range strings.Split(string(data), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "XDG_PICTURES_DIR="); ok {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "XDG_"+key+"_DIR="); ok {
 			v = strings.ReplaceAll(strings.Trim(v, `"`), "$HOME", home)
-			if filepath.IsAbs(v) && v != home+"/" {
-				return filepath.Join(v, "Screenshots")
+			if filepath.IsAbs(v) && filepath.Clean(v) != filepath.Clean(home) {
+				return filepath.Clean(v)
 			}
 		}
 	}
-	return filepath.Join(home, "Pictures/Screenshots")
+	return filepath.Join(home, otherwise)
 }
 
 // shoot takes a picture into the pictures folder, and tells done where it is.

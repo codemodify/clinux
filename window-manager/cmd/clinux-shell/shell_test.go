@@ -978,3 +978,47 @@ func TestDockDrag(t *testing.T) {
 		t.Errorf("%+v", o)
 	}
 }
+
+// Apps used lately stay on the dock after their windows closed; the Downloads stack lists
+// the newest first; an app that asks for the person is lit.
+func TestDockMore(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	downloads := filepath.Join(os.Getenv("HOME"), "Downloads")
+	os.MkdirAll(downloads, 0o755)
+	for i, name := range []string{"old.pdf", "new.png"} {
+		f := filepath.Join(downloads, name)
+		os.WriteFile(f, nil, 0o644)
+		at := time.Now().Add(time.Duration(i-2) * time.Hour)
+		os.Chtimes(f, at, at)
+	}
+	d.s.dockPrefs = dockPrefs{Edge: "bottom", Hide: "never"}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	if !slices.Contains(k.ids, "org.example.Mail") {
+		t.Fatal(k.ids)
+	}
+	d.s.state.Windows = slices.DeleteFunc(d.s.state.Windows, func(w talk.Window) bool { return w.App == "org.example.Mail" })
+	d.s.layPanels()
+	k = d.s.docks["A"]
+	if slices.Contains(k.ids, "org.example.Mail") || !slices.Contains(k.bar.line.Children(), widget.Component(k.apps["org.example.Mail"])) {
+		t.Fatal("Mail, used lately, is not on the dock")
+	}
+	d.see(k.win, "dock-recent")
+	k.stack.do()
+	if d.s.card == nil || d.s.card.name != "downloads" {
+		t.Fatal("no Downloads")
+	}
+	d.see(d.s.card.win, "dock-downloads")
+	d.s.close()
+	if d.s.launchers == nil {
+		d.s.launchers = map[string]launcher{}
+	}
+	d.s.launchers["clinux-terminal"] = launcher{urgent: true}
+	d.s.state.Windows[0].Active = false
+	d.s.layPanels()
+	k = d.s.docks["A"]
+	if term := k.apps["clinux-terminal"]; !term.asks {
+		t.Error("the terminal asks and is not lit")
+	}
+}
