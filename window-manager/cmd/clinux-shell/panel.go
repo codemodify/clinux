@@ -47,6 +47,7 @@ type panel struct {
 	fold                                                                   *tile // opens the folded tray
 	focus                                                                  *tile // the minutes of focus left
 	recording, filming                                                     *tile // the microphone and a camera in use
+	appMenus                                                                     // of the window in use
 }
 
 // layPanels has one panel on each screen.
@@ -115,6 +116,9 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.start = start
 	p.bar.start.Add(start)
 	p.bar.start.Add(p.appletRows["start"])
+	p.appMenus.row = p.bar.line()
+	p.appMenus.row.SetVisible(false)
+	p.bar.start.Add(p.appMenus.row)
 	p.clock = newTile(0, "", "", func() { s.do("notices") })
 	p.clock.strong = true
 	p.bar.middle.Add(p.clock)
@@ -226,6 +230,7 @@ func (p *panel) update() {
 	}
 	pl := s.media.Now()
 	show(p.media, on("media") && pl != nil)
+	p.menus(on("menus"))
 	if pl != nil {
 		mark, text, tip := look(pl)
 		if p.prefs.upright() {

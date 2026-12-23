@@ -173,6 +173,7 @@ func New(folder string, screens []*Screen) (*Desk, error) {
 	s.Add("zwp_pointer_constraints_v1", 1, d.bindHolds)
 	s.Add("wp_single_pixel_buffer_manager_v1", 1, bindPixels)
 	s.Add("org_kde_kwin_server_decoration_manager", 1, d.bindBarsKDE)
+	s.Add("org_kde_kwin_appmenu_manager", 2, d.bindMenus)
 	d.SetScreens(screens)
 	return d, nil
 }

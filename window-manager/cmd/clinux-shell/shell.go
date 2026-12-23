@@ -45,6 +45,8 @@ type shell struct {
 	applets    applets
 	launchers  map[string]launcher // what apps tell of themselves, by app
 	media      players.All         // players of music and video
+	registered bool                // has the name of the registrar of menus
+	exported   bool                // the registrar is on the bus
 	previewing *preview            // a window's picture by the panel
 	focus      *focus              // a time of work, if one runs
 

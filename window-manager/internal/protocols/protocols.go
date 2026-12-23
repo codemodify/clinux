@@ -32,3 +32,18 @@ func init() {
 }
 
 const KdeModeNone, KdeModeClient, KdeModeServer = 0, 1, 2
+
+// KDE's way for an app to say where the menus of a window are, on the session bus as
+// com.canonical.dbusmenu has them, so that the panel can show them. Qt uses it. It has no
+// XML file in wayland-protocols.
+func init() {
+	const manager, one = "org_kde_kwin_appmenu_manager", "org_kde_kwin_appmenu"
+	add(&wayland.Interface{Name: manager, Version: 2,
+		Requests: []wayland.Message{{Name: "create", Since: 1, Args: []wayland.Arg{
+			{Name: "id", Type: wayland.ArgNewID, Interface: one}, {Name: "surface", Type: wayland.ArgObject, Interface: "wl_surface"}}},
+			{Name: "release", Since: 2, Destructor: true}}})
+	add(&wayland.Interface{Name: one, Version: 2,
+		Requests: []wayland.Message{{Name: "set_address", Since: 1, Args: []wayland.Arg{
+			{Name: "service_name", Type: wayland.ArgString}, {Name: "object_path", Type: wayland.ArgString}}},
+			{Name: "release", Since: 2, Destructor: true}}})
+}

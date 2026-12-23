@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codemodify/clinux/window-manager/internal/layout"
 	"github.com/codemodify/clinux/window-manager/internal/protocols"
 	wayland "goframework.io/system-wayland"
 )
@@ -338,5 +339,37 @@ func TestBarsKDE(t *testing.T) {
 	a.ask(bar, "request_mode", protocols.KdeModeClient)
 	if said := a.trip(); !has(said, "org_kde_kwin_server_decoration.mode 1") || ours() {
 		t.Error("two title bars", said)
+	}
+}
+
+// An app says where a window's menus are; the shell is told, and told when they go.
+func TestMenus(t *testing.T) {
+	r := startWith(t, layout.New())
+	a := r.raw(t)
+	s := a.window()
+	menus := func() (at [2]string) {
+		r.do(func() {
+			if w := r.State().Windows; len(w) == 1 {
+				at = [2]string{w[0].Menus, w[0].MenusAt}
+			}
+		})
+		return
+	}
+	m := a.ask(a.bind("org_kde_kwin_appmenu_manager"), "create", nil, s)
+	a.ask(m, "set_address", ":1.42", "/MenuBar/1")
+	a.trip()
+	if got := menus(); got != [2]string{":1.42", "/MenuBar/1"} {
+		t.Fatal(got)
+	}
+	a.ask(m, "set_address", ":1.42", "no path")
+	a.trip()
+	if got := menus(); got != ([2]string{}) {
+		t.Error("a path that is none", got)
+	}
+	a.ask(m, "set_address", ":1.42", "/MenuBar/1")
+	a.ask(m, "release")
+	a.trip()
+	if got := menus(); got != ([2]string{}) {
+		t.Error("the menus stay after they went", got)
 	}
 }

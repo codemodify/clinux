@@ -36,7 +36,7 @@ type panelPrefs struct {
 // panelParts are those that can be turned off, in the order they are listed. What shows
 // that the screen is shared, or the microphone or a camera in use, is always there.
 var panelParts = []struct{ id, title string }{
-	{"apps", "Apps"}, {"workspaces", "Workspaces"}, {"windows", "Windows"}, {"clock", "Clock"},
+	{"apps", "Apps"}, {"menus", "Menus of the app in use"}, {"workspaces", "Workspaces"}, {"windows", "Windows"}, {"clock", "Clock"},
 	{"media", "What plays"}, {"tray", "Icons of apps"}, {"language", "Language"}, {"network", "Network"}, {"bluetooth", "Bluetooth"},
 	{"sound", "Sound"}, {"battery", "Battery"}, {"notifications", "Notifications"}, {"quick", "Quick settings"},
 }
