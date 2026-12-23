@@ -56,6 +56,8 @@ type window struct {
 	bar    *widgets.FlexBox           // Reset and Apply
 	put    *widgets.Button            // Apply
 	revert *widgets.Button            // Reset
+	// command is the change not applied yet, as a command line.
+	command *widgets.TextField
 	// hideMissing leaves out the pages of devices the machine has none of.
 	hideMissing bool
 }
@@ -190,7 +192,12 @@ func newWindow(post func(func())) *window {
 	w.put = widgets.NewButton("Apply", func() { w.applyHeld("", nil) })
 	w.put.Primary = true
 	w.bar = widgets.NewRow().WithGap(10).WithPadding(24, 10, 24, 14).WithAlign(layout.AlignCenter)
-	w.bar.AddFlex(widgets.NewColumn(), 1)
+	// The same change as a command, to copy into a script.
+	w.command = widgets.NewTextField("", "", nil)
+	w.command.ReadOnly = true
+	w.command.SetAccessibleName("The same as a command")
+	w.command.SetVisible(false)
+	w.bar.AddFlex(w.command, 1)
 	w.bar.Add(w.revert)
 	w.bar.Add(w.put)
 	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
@@ -802,7 +809,22 @@ func (w *window) marks() {
 	changed := w.changed()
 	w.put.SetEnabled(changed)
 	w.revert.SetEnabled(changed)
+	w.command.SetText(w.asCommand())
+	w.command.SetVisible(changed)
 	w.bar.RequestLayout()
+}
+
+// asCommand is what was set on the page and not applied, as system-config commands.
+func (w *window) asCommand() string {
+	var lines []string
+	for _, s := range w.shown.Sections {
+		for _, r := range s.Records {
+			if held := w.held[formKey(w.shown, s, r)]; len(held) > 0 {
+				lines = append(lines, settings.Command(w.shown.ID, s, r.Key, held))
+			}
+		}
+	}
+	return strings.Join(lines, "; ")
 }
 
 // changed tells whether the page has values not applied yet.

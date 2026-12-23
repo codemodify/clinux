@@ -383,6 +383,9 @@ func TestSwitchWaitsForApply(t *testing.T) {
 	if !s.w.put.Enabled() || m.value("automatic") != On {
 		t.Fatal("the switch did not wait for Apply")
 	}
+	if got := s.w.command.Text; !s.w.command.Visible() || !strings.HasPrefix(got, "system-config set ") || !strings.HasSuffix(got, " automatic=off") {
+		t.Errorf("the change as a command: %q", got)
+	}
 	s.press("Apply")
 	s.until("the switch to apply", func() bool { return m.value("automatic") == Off })
 	if m.value("zone") != "UTC" {
