@@ -1044,10 +1044,20 @@ func (d *desktop) inputs() {
 	}
 	key, _ := mouse()
 	d.session("system-config set peripherals/mice/" + key + " natural=on")
-	d.until("the mouse set up from both files", 30*time.Second, func() bool {
-		_, v := mouse()
-		return v["left"] == "on" && v["natural"] == "on"
+	taken := try(func() bool {
+		d.until("the mouse set up from both files", 30*time.Second, func() bool {
+			_, v := mouse()
+			return v["left"] == "on" && v["natural"] == "on"
+		})
+		return true
 	})
+	if !taken {
+		_, v := mouse()
+		fmt.Println("the mouse now:", v)
+		fmt.Println(d.session("system-config devices; ls -l ~/.config/system-config/devices; cat ~/.config/system-config/devices/*"))
+		fmt.Println(string(d.run("journalctl -b --no-pager | grep -i 'device files\\|clinux-display' | tail -n 40", 90*time.Second).Stdout))
+		require(false, "the mouse was not set up from both files")
+	}
 	d.guest("rm /etc/system-config/devices/mouse.device")
 	d.session("system-config set peripherals/mice/" + key + " natural=off")
 	d.until("the mouse as it was", 30*time.Second, func() bool {
