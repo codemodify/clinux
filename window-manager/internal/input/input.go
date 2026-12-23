@@ -125,6 +125,7 @@ type Input struct {
 	scroll map[uintptr]float64 // how much more each scrolls than libinput says
 	screen map[uintptr]string  // the screen a touchscreen or a tablet is set to; "" the main one
 	layout map[uintptr]string  // the language a keyboard types in; "" the one in use
+	pens   map[uintptr]penFeel // how a drawing tablet's pens press and what their buttons do
 	set    setup.Input
 	lit    int
 	pads   atomic.Int32
@@ -182,7 +183,7 @@ func Open(s *seat.Seat) (*Input, error) {
 	}
 	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
 		orders: make(chan order), done: make(chan struct{}),
-		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, screen: map[uintptr]string{}, layout: map[uintptr]string{}, set: setup.Usual}
+		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, screen: map[uintptr]string{}, layout: map[uintptr]string{}, pens: map[uintptr]penFeel{}, set: setup.Usual}
 	library, err := dl.Open("libinput.so.10")
 	if err != nil {
 		return nil, err
@@ -391,6 +392,7 @@ func (in *Input) event(e uintptr) (Event, bool) {
 			delete(in.scroll, d)
 			delete(in.screen, d)
 			delete(in.layout, d)
+			delete(in.pens, d)
 			in.call("libinput_device_unref", d)
 		}
 		return Event{Kind: Devices, Tablet: Tablet{ID: d}}, true // Tablet: what went
@@ -406,8 +408,9 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		return in.gesture(e, int(kind-800)), true
 	case kind >= 600 && kind <= 603:
 		ev := in.pen(e, int(kind-600))
-		ev.Screen = in.screen[in.call("libinput_event_get_device", e)]
-		return ev, true
+		d := in.call("libinput_event_get_device", e)
+		ev.Screen = in.screen[d]
+		return ev, in.pens[d].feel(&ev)
 	case kind >= 500 && kind <= 503:
 		return in.touch(e, int(kind-500)), true
 	case kind < 400 || kind > 406:

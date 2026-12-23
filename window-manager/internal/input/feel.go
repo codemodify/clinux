@@ -128,6 +128,9 @@ func (in *Input) usual(device uintptr) map[string]string {
 	if in.absolute(device) {
 		out["Screen"] = "" // the main one
 	}
+	if int32(in.call("libinput_device_has_capability", device, capTablet)) != 0 {
+		out["PenPressure"], out["PenButton"], out["PenButton2"] = "usual", "right", "middle"
+	}
 	if int32(in.call("libinput_device_has_capability", device, capKeyboard)) != 0 && !in.pointer(device) {
 		out["Layout"] = "" // the language in use, which Super+Space changes
 	}
@@ -243,6 +246,9 @@ func (in *Input) configure(device uintptr) {
 	}
 	in.screen[device] = w["Screen"]
 	in.layout[device] = w["Layout"]
+	if _, tablet := w["PenPressure"]; tablet {
+		in.pens[device] = newPenFeel(w)
+	}
 	in.scroll[device] = 1
 	if f, err := strconv.ParseFloat(w["ScrollSpeed"], 64); err == nil {
 		in.scroll[device] = f
@@ -291,6 +297,8 @@ func (in *Input) now(device uintptr) map[string]string {
 			out[key] = in.screen[device]
 		case "Layout":
 			out[key] = in.layout[device]
+		case "PenPressure", "PenButton", "PenButton2":
+			out[key] = in.pens[device].said[key]
 		}
 	}
 	return out
@@ -318,4 +326,55 @@ func (in *Input) Devices() []setup.Device {
 	})
 	setup.SortDevices(out)
 	return out
+}
+
+// penFeel is how a drawing tablet's pens are taken: how hard they press, and what their
+// two buttons do.
+type penFeel struct {
+	curve   float64   // the pressure is raised to it: below 1 a light touch counts more
+	buttons [2]uint32 // what the lower and the upper button are; 0 for nothing
+	said    map[string]string
+	set     bool
+}
+
+const (
+	btnStylus  = 0x14b // the lower button, a right click where an app has no pens
+	btnStylus2 = 0x14c // the upper, a middle click
+)
+
+func newPenFeel(w map[string]string) penFeel {
+	f := penFeel{curve: 1, said: map[string]string{}, set: true}
+	for _, key := range []string{"PenPressure", "PenButton", "PenButton2"} {
+		f.said[key] = w[key]
+	}
+	f.curve = map[string]float64{"soft": 0.6, "firm": 1.7}[w["PenPressure"]]
+	if f.curve == 0 {
+		f.curve = 1
+	}
+	as := map[string]uint32{"right": btnStylus, "middle": btnStylus2, "none": 0}
+	for i, key := range []string{"PenButton", "PenButton2"} {
+		code, ok := as[w[key]]
+		if !ok {
+			code = []uint32{btnStylus, btnStylus2}[i]
+		}
+		f.buttons[i] = code
+	}
+	return f
+}
+
+// feel makes a pen's event as its tablet is set: its pressure along the curve, its
+// buttons as chosen. It tells whether the event is still one; a button set to do
+// nothing is not.
+func (f penFeel) feel(e *Event) bool {
+	if !f.set {
+		return true
+	}
+	if f.curve != 1 && e.Pressure > 0 {
+		e.Pressure = math.Pow(e.Pressure, f.curve)
+	}
+	if e.Pen == PenButton && (e.Code == btnStylus || e.Code == btnStylus2) {
+		e.Code = f.buttons[e.Code-btnStylus]
+		return e.Code != 0
+	}
+	return true
 }

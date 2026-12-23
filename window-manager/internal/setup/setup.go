@@ -472,6 +472,10 @@ func DeviceValue(key, value string) bool {
 		return value == "lrm" || value == "lmr"
 	case "Screen", "Layout": // a screen's socket, as DP-1; a language, as fr(bepo); "" for none
 		return len(value) < 64 && !strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == 0x7f })
+	case "PenPressure":
+		return slices.Contains([]string{"soft", "usual", "firm"}, value)
+	case "PenButton", "PenButton2":
+		return slices.Contains([]string{"right", "middle", "none"}, value)
 	case "Enabled", "MouseOff", "LeftHanded", "Flat", "Natural", "MiddleClick", "Tap", "TapDrag", "TapLock", "TypingOff":
 		return yesOrNo(value)
 	}
