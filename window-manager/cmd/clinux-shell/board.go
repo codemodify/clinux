@@ -20,13 +20,8 @@ func (s *shell) board() *card {
 	days := widgets.NewCalendar(now, nil)
 	all := column(12, column(2, clock, date), days)
 
-	if pl := s.media.Now(); pl != nil {
-		mark, _, tip := look(pl)
-		play := newTile(style.IconPlay, "", "Play or pause", func() { s.control("PlayPause") })
-		play.set(mark, "", "Play or pause")
-		row := line(6, newTile(style.IconPrevious, "", "Back", func() { s.control("Previous") }), play,
-			newTile(style.IconNext, "", "Next", func() { s.control("Next") }))
-		all.Add(boardCard(s, "What plays", tip, row))
+	if m := s.mediaCard(); m != nil {
+		all.Add(m)
 	}
 	var focusLeft *widgets.Label
 	if s.focus != nil {
@@ -35,32 +30,9 @@ func (s *shell) board() *card {
 			newTile(style.IconStop, "End it now", "", func() { s.startFocus(0); s.close() }))))
 	}
 	for _, x := range s.applets.on {
-		l := x.look
-		if l.Hidden && l.Card == nil {
-			continue
+		if c := appletCard(s, x); c != nil {
+			all.Add(c)
 		}
-		title, big, lines := x.m.Title, l.Text, []string(nil)
-		if l.Card != nil {
-			if l.Card.Title != "" {
-				title = l.Card.Title
-			}
-			big, lines = l.Card.Big, l.Card.Lines
-		}
-		body := column(2)
-		if big != "" {
-			b := heading(big)
-			b.Scale = 2
-			body.Add(b)
-		}
-		for _, text := range lines {
-			l := label(text)
-			l.Wrap = true
-			body.Add(l)
-		}
-		if big == "" && len(lines) == 0 {
-			body.Add(muted(l.Tip))
-		}
-		all.Add(boardCard(s, title, "", body))
 	}
 	all.Add(widgets.NewSeparator())
 	all.Add(newTile(style.IconSettings, "Panel add-ons", "Turn widgets on or off", func() { s.close(); s.run(talk.Settings, "applets") }))
@@ -95,4 +67,48 @@ func boardCard(s *shell, title, about string, body widget.Component) widget.Comp
 	}
 	box.Add(body)
 	return box
+}
+
+// mediaCard is what plays, with its controls; nil when nothing plays.
+func (s *shell) mediaCard() widget.Component {
+	pl := s.media.Now()
+	if pl == nil {
+		return nil
+	}
+	mark, _, tip := look(pl)
+	play := newTile(style.IconPlay, "", "Play or pause", func() { s.control("PlayPause") })
+	play.set(mark, "", "Play or pause")
+	row := line(6, newTile(style.IconPrevious, "", "Back", func() { s.control("Previous") }), play,
+		newTile(style.IconNext, "", "Next", func() { s.control("Next") }))
+	return boardCard(s, "What plays", tip, row)
+}
+
+// appletCard is an applet's card; nil when it shows nothing.
+func appletCard(s *shell, x *anApplet) widget.Component {
+	l := x.look
+	if l.Hidden && l.Card == nil {
+		return nil
+	}
+	title, big, lines := x.m.Title, l.Text, []string(nil)
+	if l.Card != nil {
+		if l.Card.Title != "" {
+			title = l.Card.Title
+		}
+		big, lines = l.Card.Big, l.Card.Lines
+	}
+	body := column(2)
+	if big != "" {
+		b := heading(big)
+		b.Scale = 2
+		body.Add(b)
+	}
+	for _, text := range lines {
+		l := label(text)
+		l.Wrap = true
+		body.Add(l)
+	}
+	if big == "" && len(lines) == 0 {
+		body.Add(muted(l.Tip))
+	}
+	return boardCard(s, title, "", body)
 }

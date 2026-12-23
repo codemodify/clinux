@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codemodify/clinux/window-manager/internal/board"
 	"github.com/codemodify/clinux/window-manager/internal/entries"
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
@@ -1370,5 +1371,60 @@ func TestPanelOrder(t *testing.T) {
 	}
 	if (panelPrefs{Order: []string{"quick", "nothing"}}).order()[0] != "quick" || len((panelPrefs{Order: []string{"quick"}}).order()) != len(endParts) {
 		t.Error("an order with parts left out", (panelPrefs{Order: []string{"quick"}}).order())
+	}
+}
+
+// Widgets on the desktop: those chosen, in their order, in a window under every other at
+// the top right; locked, or with none chosen, there is none.
+func TestDeskWidgets(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.applets.on = []*anApplet{{m: applet.Manifest{Name: "weather", Title: "Weather"}, look: applet.Look{Text: "12°",
+		Card: &applet.Card{Title: "Weather here", Big: "12°", Lines: []string{"Cloudy, light wind"}}}}}
+	defer func() { d.s.applets.on = nil }()
+	choose := func(names ...string) {
+		t.Helper()
+		data, _ := json.Marshal(board.Prefs{Desktop: names})
+		if err := os.MkdirAll(filepath.Dir(board.File()), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(board.File(), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		d.s.readDeskWidgets()
+		d.pump()
+	}
+	d.s.readDeskWidgets()
+	if d.s.desk.win != nil {
+		t.Fatal("widgets on the desktop at first")
+	}
+	choose(board.Clock, board.Calendar, "applet.weather", "applet.gone")
+	w := d.s.desk.win
+	if w == nil || d.s.desk.clock == nil {
+		t.Fatal("no widgets")
+	}
+	free := d.s.free()
+	if at := d.s.desk.at; at.X+at.W > free.X+free.W || at.X < free.X+free.W/2 || at.Y < free.Y {
+		t.Error("not at the top right", at, free)
+	}
+	d.see(w, "desk-widgets")
+	d.s.readDeskWidgets()
+	if d.s.desk.win != w {
+		t.Error("made again with nothing changed")
+	}
+	d.s.applets.on[0].look.Card.Big = "14°"
+	d.s.statusChanged()
+	if d.s.desk.win == w || d.s.desk.win == nil {
+		t.Error("the applet changed, and its card did not")
+	}
+	d.s.state.Locked = true
+	d.s.statusChanged()
+	if d.s.desk.win != nil {
+		t.Error("widgets over the lock")
+	}
+	d.s.state.Locked = false
+	choose()
+	if d.s.desk.win != nil {
+		t.Error("none chosen, and still there")
 	}
 }

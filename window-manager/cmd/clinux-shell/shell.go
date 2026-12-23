@@ -45,6 +45,7 @@ type shell struct {
 	applets    applets
 	launchers  map[string]launcher // what apps tell of themselves, by app
 	media      players.All         // players of music and video
+	desk       deskWidgets         // the widgets on the desktop
 	registered bool                // has the name of the registrar of menus
 	exported   bool                // the registrar is on the bus
 	previewing *preview            // a window's picture by the panel
@@ -301,8 +302,20 @@ const round = 14 // the corners of cards
 
 // window makes a window of the shell at a place on the desktop.
 func (s *shell) window(title string, at link.Rect, content widget.Component, corner float32, fit bool) (*ui.Window, error) {
-	w, err := s.app.NewWindow(platform.WindowOptions{Title: title, X: at.X, Y: at.Y, Width: at.W, Height: at.H, MinWidth: 1, MinHeight: 1,
-		Place: platform.PlaceAtScreen, Decorations: platform.DecorationsNone, SkipTaskbar: true, Headless: s.headless, FitContent: fit})
+	return s.makeWindow(platform.WindowOptions{Title: title, X: at.X, Y: at.Y, Width: at.W, Height: at.H, FitContent: fit}, content, corner)
+}
+
+// layered makes a window of the shell on one of the desktop's layers, under the name the
+// display knows it by. It is as tall as what it holds.
+func (s *shell) layered(title string, at link.Rect, content widget.Component, layer platform.ScreenLayer, name string) (*ui.Window, error) {
+	return s.makeWindow(platform.WindowOptions{Title: title, X: at.X, Y: at.Y, Width: at.W, Height: at.H, FitContent: true,
+		Layer: layer, Namespace: name}, content, round)
+}
+
+func (s *shell) makeWindow(o platform.WindowOptions, content widget.Component, corner float32) (*ui.Window, error) {
+	o.MinWidth, o.MinHeight = 1, 1
+	o.Place, o.Decorations, o.SkipTaskbar, o.Headless = platform.PlaceAtScreen, platform.DecorationsNone, true, s.headless
+	w, err := s.app.NewWindow(o)
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +412,7 @@ func (s *shell) statusChanged() {
 	if s.card != nil && s.card.update != nil {
 		s.card.update()
 	}
+	s.layDeskWidgets()
 }
 
 func (s *shell) trayChanged() {

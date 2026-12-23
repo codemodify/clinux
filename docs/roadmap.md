@@ -296,12 +296,13 @@ Desktop (clinux-shell, clinux-display):
     to its dark or light sibling with the style; Try is the live preview. Window frames
     alone had fallen off every page; it is on Theme again.
 15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.
-    **In part 2026-12-23**: the board, a sheet at the side (Super+B), with the time, the
+    **Done 2026-12-23**: the board, a sheet at the side (Super+B), with the time, the
     calendar, focus, what plays and each applet's card (applets can give a larger card);
-    the lock screen shows what plays, with its controls, and the battery; Settings has
-    Widgets. The display puts a shell surface on the layer it asks for, the bottom ones
-    under the windows. Widgets on the desktop wait for goframework R991 (a window's
-    layer): the shell cannot ask for the bottom layer before it.
+    the lock screen shows what plays, with its controls, and the battery. Widgets on the
+    desktop (R991, a window's layer): the clock, the calendar, what plays and applets'
+    cards, chosen in Settings, Widgets, "On the desktop", at the top right under every
+    window, made again when what they show changes, gone while locked. An applet's
+    card shows there while the applet is on the panel.
 16. The menus of the app in use in the top bar.
     **Done 2026-12-23** on our side: the display hears where a window's menus are (KDE's
     appmenu, which Qt uses), the panel shows them and opens each from the app
