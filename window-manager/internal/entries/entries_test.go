@@ -124,3 +124,15 @@ func TestOfAStoresApp(t *testing.T) {
 		t.Errorf("part of a word found %v", a)
 	}
 }
+
+// Files open with an app where its command says, or at its end.
+func TestOpenCommand(t *testing.T) {
+	a := App{Name: "Painter", line: "painter %F --x", file: "/p.desktop"}
+	if got := a.OpenCommand([]string{"/a.png", "/b.png"}); !slices.Equal(got, []string{"painter", "/a.png", "/b.png", "--x"}) {
+		t.Error(got)
+	}
+	a = App{Name: "Plain", line: "plain --go"}
+	if got := a.OpenCommand([]string{"/a"}); !slices.Equal(got, []string{"plain", "--go", "/a"}) {
+		t.Error(got)
+	}
+}

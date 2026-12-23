@@ -944,3 +944,37 @@ func TestDockMagnify(t *testing.T) {
 		t.Error("they stay grown")
 	}
 }
+
+// An app dragged along the dock is kept where it is let go; dragged well off the dock, it
+// is no longer kept. Files dropped on an app open with it.
+func TestDockDrag(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.panelPrefs.Pinned = []string{"org.example.Mail", "clinux-terminal"}
+	d.s.dockPrefs = dockPrefs{Edge: "bottom", Hide: "never"}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	d.pump()
+	mail, term := k.apps["org.example.Mail"], k.apps["clinux-terminal"]
+	tb := widget.ToWindow(term, term.LocalBounds())
+	past := paint2d.Pt(tb.Max.X+10, (tb.Min.Y+tb.Max.Y)/2)
+	k.drag("org.example.Mail", past, false)
+	if !slices.Equal(k.ids, []string{"clinux-terminal", "org.example.Mail"}) {
+		t.Fatal("while dragged", k.ids)
+	}
+	k.drag("org.example.Mail", past, true)
+	if !slices.Equal(d.s.panelPrefs.Pinned, []string{"clinux-terminal", "org.example.Mail"}) {
+		t.Fatal("let go", d.s.panelPrefs.Pinned)
+	}
+	mb := widget.ToWindow(mail, mail.LocalBounds())
+	k = d.s.docks["A"]
+	k.drag("org.example.Mail", paint2d.Pt(mb.Min.X, mb.Min.Y-300), true)
+	if !slices.Equal(d.s.panelPrefs.Pinned, []string{"clinux-terminal"}) {
+		t.Fatal("dragged off", d.s.panelPrefs.Pinned)
+	}
+	d.s.apps[0].Exec = []string{"mail"}
+	k.open("org.example.Mail", []string{"/home/a/letter.txt"})
+	if o := d.orders[len(d.orders)-1]; !slices.Equal(o.Run, []string{"mail", "/home/a/letter.txt"}) {
+		t.Errorf("%+v", o)
+	}
+}

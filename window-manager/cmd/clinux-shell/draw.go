@@ -124,6 +124,14 @@ type tile struct {
 	// docked tells the dock where the pointer is on it.
 	zoom   float32
 	docked *dockBar
+	// dragged hears the tile dragged, at a place of its window, and let go (done); a
+	// drag is no click. pressed is where the button went down.
+	dragged  func(at paint2d.Point, done bool)
+	pressed  paint2d.Point
+	dragging bool
+	// dropped takes files dropped on it; dragOver hears them over it, and going.
+	dropped  func(paths []string)
+	dragOver func(over bool)
 	hover  func(bool) // the pointer came onto it, or left it
 }
 
@@ -363,6 +371,16 @@ func (t *tile) MouseExit() {
 }
 
 func (t *tile) MouseMove(e widget.MouseEvent) bool {
+	if t.down && t.dragged != nil {
+		at := widget.ToWindow(t, paint2d.RectPts(e.Pos, e.Pos)).Min
+		if !t.dragging && abs32(e.Pos.X-t.pressed.X)+abs32(e.Pos.Y-t.pressed.Y) > style.Dip(t.Look(), 8) {
+			t.dragging = true
+		}
+		if t.dragging {
+			t.dragged(at, false)
+			return true
+		}
+	}
 	if t.docked != nil {
 		t.docked.moved(widget.ToWindow(t, paint2d.RectPts(e.Pos, e.Pos)).Min)
 	}
@@ -378,7 +396,7 @@ func (t *tile) MousePress(e widget.MouseEvent) bool {
 	case e.Button == platform.ButtonMiddle && t.middle != nil:
 		t.middle()
 	case e.Button == platform.ButtonLeft && t.do != nil:
-		t.down = true
+		t.down, t.pressed, t.dragging = true, e.Pos, false
 		t.Invalidate()
 	default:
 		return false
@@ -392,10 +410,46 @@ func (t *tile) MouseRelease(e widget.MouseEvent) bool {
 	}
 	t.down = false
 	t.Invalidate()
+	if t.dragging {
+		t.dragging = false
+		t.dragged(widget.ToWindow(t, paint2d.RectPts(e.Pos, e.Pos)).Min, true)
+		return true
+	}
 	if t.LocalBounds().Contains(e.Pos) {
 		t.do()
 	}
 	return true
+}
+
+// DropTypes are files, for a tile that takes them.
+func (t *tile) DropTypes() []string {
+	if t.dropped == nil {
+		return nil
+	}
+	return []string{"text/uri-list"}
+}
+
+func (t *tile) Drop(e widget.DropEvent) bool {
+	if t.dragOver != nil {
+		t.dragOver(false)
+	}
+	if t.dropped == nil || len(e.Paths) == 0 {
+		return false
+	}
+	t.dropped(e.Paths)
+	return true
+}
+
+func (t *tile) DragOver(paint2d.Point) {
+	if t.dragOver != nil {
+		t.dragOver(true)
+	}
+}
+
+func (t *tile) DragLeave() {
+	if t.dragOver != nil {
+		t.dragOver(false)
+	}
 }
 
 func (t *tile) MouseWheel(e widget.MouseEvent) bool {

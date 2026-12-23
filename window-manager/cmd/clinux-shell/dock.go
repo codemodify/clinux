@@ -114,6 +114,8 @@ type dock struct {
 	start  *tile // opens the launcher
 	trash  *tile
 	ids    []string // the apps in their order, as shown
+	order  []string // while an app is dragged, the order it makes
+	held   *time.Timer
 }
 
 // thickness is how far it reaches into the screen.
@@ -275,6 +277,9 @@ func (d *dock) dockApps() (ids []string, windows map[string][]talk.Window) {
 	s := d.s
 	windows = map[string][]talk.Window{}
 	ids = slices.Clone(s.panelPrefs.Pinned)
+	if d.order != nil {
+		ids = slices.Clone(d.order)
+	}
 	for _, w := range s.state.Windows {
 		if w.Screen != d.screen.Name && len(s.state.Screens) > 1 {
 			continue
@@ -307,6 +312,9 @@ func (d *dock) update() {
 			t = newTile(style.IconWindows, "", id, func() { d.click(id) })
 			t.side, t.width, t.height, t.dotsAt, t.docked = side, side+12, side+12, d.edge, d.bar
 			t.menu = func(at paint2d.Point) { d.menu(t, id, at) }
+			t.dragged = func(at paint2d.Point, done bool) { d.drag(id, at, done) }
+			t.dropped = func(paths []string) { d.open(id, paths) }
+			t.dragOver = func(over bool) { d.hold(id, t, over) }
 			t.middle = func() { d.another(id) }
 			t.wheel = func(up bool) { d.cycle(id, up) }
 			d.apps[id] = t
@@ -729,4 +737,89 @@ func (s *dockSeparator) Paint(ctx *paint2d.Context) {
 	} else {
 		ctx.DrawRect(paint2d.XYWH(b.Dx()/2, b.Dy()*0.2, one, b.Dy()*0.6), ink)
 	}
+}
+
+// drag moves an app along the dock; let go there, it is kept there. Let go well off the
+// dock, it is no longer kept.
+func (d *dock) drag(id string, at paint2d.Point, done bool) {
+	s := d.s
+	ids, _ := d.dockApps()
+	origin := widget.ToWindow(d.bar, paint2d.Rect{}).Min
+	at = at.Sub(origin)
+	along, across, far := at.X, at.Y, d.bar.Bounds().Dy()
+	if d.bar.upright() {
+		along, across, far = at.Y, at.X, d.bar.Bounds().Dx()
+	}
+	// Off the dock: across from its edge, further than the dock reaches.
+	off := across < -style.Dip(d.bar.Look(), 40) || across > far+style.Dip(d.bar.Look(), 40)
+	order := slices.DeleteFunc(slices.Clone(ids), func(x string) bool { return x == id })
+	i := 0
+	for _, other := range order {
+		t := d.apps[other]
+		if t == nil {
+			continue
+		}
+		b := widget.ToWindow(t, t.LocalBounds())
+		c := (b.Min.X+b.Max.X)/2 - origin.X
+		if d.bar.upright() {
+			c = (b.Min.Y+b.Max.Y)/2 - origin.Y
+		}
+		if along > c {
+			i++
+		}
+	}
+	order = slices.Insert(order, min(i, len(order)), id)
+	if !done {
+		if !slices.Equal(order, d.order) {
+			d.order = order
+			d.update()
+		}
+		return
+	}
+	d.order = nil
+	pp := s.panelPrefs
+	pp.Off = slices.Clone(pp.Off)
+	var pinned []string
+	for _, x := range order {
+		if x == id && off {
+			continue
+		}
+		if x == id || slices.Contains(pp.Pinned, x) {
+			pinned = append(pinned, x)
+		}
+	}
+	pp.Pinned = pinned
+	if err := s.savePanelPrefs(pp); err != nil {
+		log.Printf("the dock: %v", err)
+	}
+	d.update()
+}
+
+// open opens files dropped on an app with it.
+func (d *dock) open(id string, paths []string) {
+	a := d.s.appByID(id)
+	if a == nil {
+		return
+	}
+	d.s.run(a.OpenCommand(paths)...)
+}
+
+// hold is files held over an app: a moment later its window comes forward, to drop them
+// there instead.
+func (d *dock) hold(id string, t *tile, over bool) {
+	t.flag(&t.raised, over)
+	if d.held != nil {
+		d.held.Stop()
+		d.held = nil
+	}
+	if !over {
+		return
+	}
+	d.held = time.AfterFunc(800*time.Millisecond, func() {
+		d.s.app.Post(func() {
+			if list := d.s.windowsOf(id); len(list) > 0 && t.raised {
+				d.s.send(talk.Order{Activate: list[0].ID})
+			}
+		})
+	})
 }

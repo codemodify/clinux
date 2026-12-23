@@ -31,6 +31,8 @@ type App struct {
 	NewWindow []string
 	// Actions are the other things it offers to do from its picture: "New private window".
 	Actions []Action
+	// line and file are its Exec line and its desktop file, to open files with it.
+	line, file string
 }
 
 // Action is one of an app's actions, as its desktop file has them.
@@ -155,6 +157,7 @@ func read(path string) (App, bool) {
 		}
 	}
 	a.Exec = command(text(fields["Exec"]), a, path, nil)
+	a.line, a.file = text(fields["Exec"]), path
 	for _, id := range strings.Split(fields["Actions"], ";") {
 		action, ok := groupOf(path, "Desktop Action "+id)
 		if id == "" || !ok {
@@ -266,6 +269,19 @@ func (a App) NewWindowCommand() []string {
 
 // ActionCommand does one of its actions.
 func (a App) ActionCommand(x Action) []string { return a.with(x.Exec) }
+
+// OpenCommand opens files with the app: filled in where its command says, or added at
+// its end when it does not say.
+func (a App) OpenCommand(paths []string) []string {
+	if a.line == "" {
+		return a.with(append(slices.Clone(a.Exec), paths...))
+	}
+	c := command(a.line, a, a.file, paths)
+	if !hasOpenField(a.line) {
+		c = append(c, paths...)
+	}
+	return a.with(c)
+}
 
 func (a App) with(c []string) []string {
 	if a.Folder != "" {
