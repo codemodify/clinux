@@ -1437,3 +1437,40 @@ func TestDeskWidgets(t *testing.T) {
 		t.Error("none chosen, and still there")
 	}
 }
+
+// Ctrl+Print records the screen the person is at into Videos/Screen recordings; while it
+// goes on the panel's camera says so and stops it; the person is told where it is.
+func TestRecordScreen(t *testing.T) {
+	d := begin(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.do("record screen")
+	o := d.last()
+	if o.Record == nil || o.Record.Screen != d.s.screen().Name ||
+		!strings.HasPrefix(o.Record.File, filepath.Join(os.Getenv("HOME"), "Videos", "Screen recordings")) || !strings.HasSuffix(o.Record.File, ".webm") {
+		t.Fatalf("%+v", o.Record)
+	}
+	file := o.Record.File
+	d.s.hear(talk.News{Recorded: &talk.Recorded{Path: file, Started: true}})
+	st := d.s.state
+	st.Recording, st.Films = file, 0
+	d.s.hear(talk.News{State: &st})
+	a := d.s.panels["A"]
+	if !a.film.Visible() || a.film.tip != "The screen is being recorded: click to stop" {
+		t.Fatal("the panel does not say the screen is recorded")
+	}
+	a.film.do()
+	if o := d.last(); !o.StopRecording {
+		t.Fatalf("the panel's camera does not stop it: %+v", o)
+	}
+	st.Recording = ""
+	d.s.hear(talk.News{State: &st})
+	d.s.hear(talk.News{Recorded: &talk.Recorded{Path: file, Over: true}})
+	if a.film.Visible() {
+		t.Error("the camera stays")
+	}
+	last := d.s.notices[0] // the newest first
+	if last.title != "Recording saved" || last.icon != file {
+		t.Errorf("told %q %q", last.title, last.icon)
+	}
+}

@@ -43,6 +43,7 @@ var shell = map[string]string{
 	"Print":        "picture screen",
 	"Shift+Print":  "picture area",
 	"Alt+Print":    "picture window",
+	"Ctrl+Print":   "record screen",
 }
 
 // actions are what a shortcut does to the windows.

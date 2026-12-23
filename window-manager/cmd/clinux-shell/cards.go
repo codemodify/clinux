@@ -118,7 +118,7 @@ var shortcuts = []struct {
 	{"Workspaces", [][2]string{{"Super+1 to 0", "Go to one"}, {"Super+Shift+1 to 0", "Take the window there"}, {"Super+N", "An empty one"}, {"Super+Page Up, Down", "The one before or after"}, {"Super+Alt+1 to 9", "The panel's apps"}}},
 	{"This machine", [][2]string{{"Super+A", "Quick settings"}, {"Super+V", "What was copied"}, {"Super+.", "Emoji"}, {"Super+B", "Widgets"}, {"Super+Alt+D", "The dock"}, {"Super+Alt+V, N, B", "Sound, network, power"}, {"Super+Space", "Another language"}, {"Super+L", "Lock"}, {"Super+Escape", "Sleep, restart, shut down"},
 		{"Super+/", "This list"}}},
-	{"Pictures", [][2]string{{"Print", "The screen"}, {"Shift+Print", "A part of it"}, {"Alt+Print", "The window"}}},
+	{"Pictures", [][2]string{{"Print", "The screen"}, {"Shift+Print", "A part of it"}, {"Alt+Print", "The window"}, {"Ctrl+Print", "Record the screen; again: stop"}}},
 }
 
 func (s *shell) keys() *card {
@@ -321,6 +321,41 @@ func (s *shell) shoot(p talk.Picture, done func(talk.Saved)) {
 	}
 	s.saved = append(s.saved, done)
 	s.send(talk.Order{Picture: &p})
+}
+
+// record starts recording the screen the person is at into their Videos folder, or
+// stops the recording going on; the display says when it has begun and where it is.
+func (s *shell) record() {
+	if s.state.Recording != "" {
+		s.send(talk.Order{StopRecording: true})
+		return
+	}
+	file := filepath.Join(userDir("VIDEOS", "Videos"), "Screen recordings", time.Now().Format("2006-01-02 15.04.05")+".webm")
+	s.send(talk.Order{Record: &talk.Record{Screen: s.screen().Name, File: file}})
+}
+
+// recorded tells the person what became of a recording.
+func (s *shell) recorded(r talk.Recorded) {
+	short := strings.Replace(r.Path, os.Getenv("HOME"), "~", 1)
+	switch {
+	case r.Started:
+		s.tell("Screen recording", "Recording the screen", "Ctrl+Print, or the camera on the panel, stops it", "", nil, nil)
+	case r.Error != "" && !r.Over:
+		s.tell("Screen recording", "The screen is not recorded", r.Error, "", nil, nil)
+	default:
+		title := "Recording saved"
+		if r.Error != "" {
+			title = "Recording saved, cut short"
+		}
+		s.tell("Screen recording", title, short, r.Path,
+			[]choice{{"default", ""}, {"open", "Open"}, {"folder", "Show in its folder"}}, func(id string) {
+				if id == "folder" {
+					s.run("xdg-open", filepath.Dir(r.Path))
+				} else {
+					s.run("xdg-open", r.Path)
+				}
+			})
+	}
 }
 
 // picture takes a picture and says where it is.

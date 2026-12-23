@@ -5,6 +5,9 @@ go 1.27
 require (
 	github.com/codemodify/alinux/system-config v0.0.0
 	goframework.io/auth-password v0.0.7
+	goframework.io/codecs-container-matroska v0.0.7
+	goframework.io/codecs-container-spec v0.0.7
+	goframework.io/codecs-video-vp9 v0.0.7
 	goframework.io/desktop-ui v0.0.7
 	goframework.io/desktop-ui-platform-all v0.0.7
 	goframework.io/desktop-ui-platform-freedesktop v0.0.7
@@ -23,4 +26,5 @@ require (
 	goframework.io/system-info-source-shared-edid v0.0.7
 	goframework.io/system-native-dl v0.0.7
 	goframework.io/system-wayland v0.0.7
+	goframework.io/video-encode v0.0.7
 )

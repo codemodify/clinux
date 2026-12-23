@@ -57,14 +57,15 @@ type display struct {
 	lastX, lastY float64 // of a tablet
 	locking
 	typing
-	helpers helpers
-	shell   shell
-	films   int
-	saved   chan func() // a picture of the screen is saved, or not; a screen is shared
-	shares  map[uint32]*sharing
-	vnc     *vnc        // VNC viewers see the desktop
-	rdp     *rdpServing // and RDP ones
-	greeter bool        // nobody is logged in: there is the login screen only
+	helpers   helpers
+	shell     shell
+	films     int
+	saved     chan func() // a picture of the screen is saved, or not; a screen is shared
+	shares    map[uint32]*sharing
+	recording *recording  // the screen filmed into a file
+	vnc       *vnc        // VNC viewers see the desktop
+	rdp       *rdpServing // and RDP ones
+	greeter   bool        // nobody is logged in: there is the login screen only
 
 	desk      *apps.Desk
 	logic     *logic
@@ -232,6 +233,9 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		d.logic.tick(d.desk)
 		d.readyToSleep()
 		next, film := d.desk.Rest(time.Now()), d.desk.Film(now())
+		if r := d.recording; r != nil && r.err != nil {
+			d.stopRecording()
+		}
 		if next == 0 || film > 0 && film < next {
 			next = film
 		}
@@ -341,6 +345,7 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 			d.quit = true
 		}
 	}
+	d.finishRecording() // a recording going on is kept whole
 	for _, s := range d.screens {
 		log.Printf("%s: %d pictures", s.Name, s.frames)
 	}

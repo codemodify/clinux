@@ -18,11 +18,12 @@ const Env = "CLINUX_DISPLAY_LINE"
 
 // News is what the display says. One of its parts is set.
 type News struct {
-	State   *State  `json:",omitempty"`
-	Do      string  `json:",omitempty"` // a shortcut for the shell was pressed: "launcher"
-	Copied  *string `json:",omitempty"` // an app has copied this text
-	Picture *Saved  `json:",omitempty"`
-	Shared  *Shared `json:",omitempty"`
+	State    *State    `json:",omitempty"`
+	Do       string    `json:",omitempty"` // a shortcut for the shell was pressed: "launcher"
+	Copied   *string   `json:",omitempty"` // an app has copied this text
+	Picture  *Saved    `json:",omitempty"`
+	Shared   *Shared   `json:",omitempty"`
+	Recorded *Recorded `json:",omitempty"`
 }
 
 // State is all that the shell shows of the windows.
@@ -36,6 +37,7 @@ type State struct {
 	Language  int      // the one in use, from 0
 	Films     int      // how many programs film a screen or a window
 	Locked    bool     `json:",omitempty"`
+	Recording string   `json:",omitempty"` // the file a screen is being recorded into
 }
 
 type Screen struct {
@@ -92,20 +94,36 @@ type Order struct {
 	Wish *link.Wish `json:",omitempty"`
 	// Peek shows one window alone, the others faint, while the dock's list points at it;
 	// 0 shows them all again.
-	Peek     *uint32  `json:",omitempty"`
-	Close    uint32   `json:",omitempty"`
-	End      uint32   `json:",omitempty"` // a window whose program is to be ended: End task
-	Language *int     `json:",omitempty"`
-	Run      []string `json:",omitempty"`
-	Copy     *string  `json:",omitempty"`
-	Picture  *Picture `json:",omitempty"`
-	Share    *Share   `json:",omitempty"`
-	Unshare  uint32   `json:",omitempty"` // a Share's ID
-	Lock     bool     `json:",omitempty"`
-	Leave    bool     `json:",omitempty"` // ends the session
-	Unlock   bool     `json:",omitempty"` // only from the lock screen
-	Key      string   `json:",omitempty"` // a shortcut, as if it was pressed
-	Press    *Press   `json:",omitempty"` // a key of the keyboard on the screen
+	Peek          *uint32  `json:",omitempty"`
+	Close         uint32   `json:",omitempty"`
+	End           uint32   `json:",omitempty"` // a window whose program is to be ended: End task
+	Language      *int     `json:",omitempty"`
+	Run           []string `json:",omitempty"`
+	Copy          *string  `json:",omitempty"`
+	Picture       *Picture `json:",omitempty"`
+	Share         *Share   `json:",omitempty"`
+	Unshare       uint32   `json:",omitempty"` // a Share's ID
+	Record        *Record  `json:",omitempty"`
+	StopRecording bool     `json:",omitempty"`
+	Lock          bool     `json:",omitempty"`
+	Leave         bool     `json:",omitempty"` // ends the session
+	Unlock        bool     `json:",omitempty"` // only from the lock screen
+	Key           string   `json:",omitempty"` // a shortcut, as if it was pressed
+	Press         *Press   `json:",omitempty"` // a key of the keyboard on the screen
+}
+
+// Record is a screen to record into a video file (WebM, VP9).
+type Record struct {
+	Screen string
+	File   string // where to
+}
+
+// Recorded says a recording has begun, or is over and where it is, or why there is none.
+type Recorded struct {
+	Path    string `json:",omitempty"`
+	Started bool   `json:",omitempty"`
+	Over    bool   `json:",omitempty"`
+	Error   string `json:",omitempty"`
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.

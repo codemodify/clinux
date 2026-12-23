@@ -198,6 +198,9 @@ func (s *shell) hear(n talk.News) {
 			f(*n.Shared)
 		}
 	}
+	if n.Recorded != nil {
+		s.recorded(*n.Recorded)
+	}
 	if n.Do != "" {
 		s.do(n.Do)
 	}
@@ -256,6 +259,8 @@ func (s *shell) do(what string) bool {
 		}
 	case "picture area":
 		s.pictureArea()
+	case "record screen":
+		s.record()
 	case "show volume", "show brightness":
 		s.showLevel(what)
 	case "show arrangement stack", "show arrangement tile", "show arrangement strip", "show arrangement stages":

@@ -61,6 +61,7 @@ func commands() []command {
 		{"Leave", "Sleep, restart, shut down or log out", "logout log out shutdown power off reboot restart sleep suspend", markPower, func(s *shell) { s.do("leave") }},
 		{"A picture of the screen", "Print", "screenshot", style.IconImage, func(s *shell) { s.do("picture screen") }},
 		{"A picture of a part of the screen", "Shift+Print", "screenshot area region", style.IconImage, func(s *shell) { s.do("picture area") }},
+		{"Record the screen, or stop", "Ctrl+Print", "screen recording video capture record", style.IconVideo, func(s *shell) { s.do("record screen") }},
 		{"Do not disturb, on or off", "", "notifications quiet silence", style.IconBellOff, func(s *shell) { s.setQuiet(!s.quiet) }},
 		{"Focus for 25 minutes", "Notifications wait", "focus timer pomodoro", style.IconClock, func(s *shell) { s.startFocus(25) }},
 		{"Keyboard on the screen", "", "osk onscreen", style.IconKeyboard, func(s *shell) { s.toggleScreenKeys() }},

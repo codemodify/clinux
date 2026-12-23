@@ -122,7 +122,11 @@ func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error
 	p.clock.strong = true
 
 	settings := func(area string) func() { return func() { s.run(talk.Settings, area) } }
-	p.film = newTile(style.IconVideo, "", "The screen or a window is being shared", nil)
+	p.film = newTile(style.IconVideo, "", "The screen or a window is being shared", func() {
+		if s.state.Recording != "" {
+			s.record() // stops it
+		}
+	})
 	p.film.alert = true
 	p.language = newTile(0, "", "", nil)
 	p.language.do = func() { p.languages(paint2d.Pt(0, p.language.LocalBounds().Max.Y)) }
@@ -196,7 +200,12 @@ func (p *panel) update() {
 	p.trayItems()
 	p.appletTiles()
 
-	show(p.film, s.state.Films > 0)
+	show(p.film, s.state.Films > 0 || s.state.Recording != "")
+	if s.state.Recording != "" {
+		p.film.set(style.IconVideo, "", "The screen is being recorded: click to stop")
+	} else {
+		p.film.set(style.IconVideo, "", "The screen or a window is being shared")
+	}
 	show(p.recording, s.status.Recording != "")
 	p.recording.set(markMicrophone, "", "Using the microphone: "+s.status.Recording)
 	show(p.filming, s.status.Filming != "")

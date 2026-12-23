@@ -197,6 +197,9 @@ func (d *display) tellState() {
 		return
 	}
 	s := d.desk.State()
+	if d.recording != nil {
+		s.Recording = d.recording.path
+	}
 	d.shell.line.tell(talk.News{State: &s})
 	locked := s // the line sends it later: what it was given stays as it is
 	locked.Windows = nil
@@ -263,6 +266,12 @@ func (d *display) obey(o talk.Order) {
 	}
 	if o.Unshare != 0 {
 		d.unshare(o.Unshare, false)
+	}
+	if o.Record != nil {
+		d.record(*o.Record)
+	}
+	if o.StopRecording {
+		d.stopRecording()
 	}
 	if o.Lock {
 		d.lock()

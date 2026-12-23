@@ -101,6 +101,7 @@ var about = []struct{ name, title, group string }{
 	{"Print", "A picture of the screen", "Pictures"},
 	{"Shift+Print", "A picture of a part of it", "Pictures"},
 	{"Alt+Print", "A picture of the window", "Pictures"},
+	{"Ctrl+Print", "Record the screen; again: stop", "Pictures"},
 
 	{"XF86AudioRaiseVolume", "Louder", "Sound and light"},
 	{"XF86AudioLowerVolume", "Quieter", "Sound and light"},
