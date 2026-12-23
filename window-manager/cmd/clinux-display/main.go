@@ -427,6 +427,9 @@ func (d *display) event(e input.Event) {
 			d.desk.Pen(e, x, y)
 		}
 	case input.Key:
+		if e.Pressed && e.Layout != "" {
+			d.desk.UseLanguageOf(e.Layout) // this keyboard types in its own
+		}
 		if !d.shortcut(e) {
 			d.desk.Key(e.Time, e.Code, e.Pressed)
 			d.light()

@@ -3,6 +3,7 @@ package apps
 import (
 	"errors"
 	"image"
+	"slices"
 
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	say "github.com/codemodify/clinux/window-manager/internal/talk"
@@ -40,6 +41,16 @@ func (d *Desk) UseLanguage(i int) {
 	if i >= 0 && i < len(d.languages) {
 		d.use(i)
 	}
+}
+
+// UseLanguageOf goes to the language with this ID, as a keyboard set to type in it does
+// at each key. It tells whether there is one.
+func (d *Desk) UseLanguageOf(id string) bool {
+	i := slices.IndexFunc(d.languages, func(l Language) bool { return l.ID == id })
+	if i >= 0 && i != d.language {
+		d.use(i)
+	}
+	return i >= 0
 }
 
 // Picture is what is on a screen now, on a part of the screens, or a window by itself. The

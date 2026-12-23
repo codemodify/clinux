@@ -81,6 +81,7 @@ type Event struct {
 	TiltY      float64
 	Slot       int    // of Touch: which finger, from 0
 	Screen     string // of Place, Pen and Touch: the screen the device is set to; "" the main one
+	Layout     string // of Key: the language the keyboard types in; "" the one in use
 }
 
 // Tool is what touches a tablet: a pen, its eraser, a brush and the like.
@@ -123,6 +124,7 @@ type Input struct {
 	known  map[uintptr]bool    // libinput's devices
 	scroll map[uintptr]float64 // how much more each scrolls than libinput says
 	screen map[uintptr]string  // the screen a touchscreen or a tablet is set to; "" the main one
+	layout map[uintptr]string  // the language a keyboard types in; "" the one in use
 	set    setup.Input
 	lit    int
 	pads   atomic.Int32
@@ -180,7 +182,7 @@ func Open(s *seat.Seat) (*Input, error) {
 	}
 	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
 		orders: make(chan order), done: make(chan struct{}),
-		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, screen: map[uintptr]string{}, set: setup.Usual}
+		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, screen: map[uintptr]string{}, layout: map[uintptr]string{}, set: setup.Usual}
 	library, err := dl.Open("libinput.so.10")
 	if err != nil {
 		return nil, err
@@ -388,6 +390,7 @@ func (in *Input) event(e uintptr) (Event, bool) {
 			delete(in.known, d)
 			delete(in.scroll, d)
 			delete(in.screen, d)
+			delete(in.layout, d)
 			in.call("libinput_device_unref", d)
 		}
 		return Event{Kind: Devices, Tablet: Tablet{ID: d}}, true // Tablet: what went
@@ -397,7 +400,8 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		held := uint32(in.call("libinput_event_keyboard_get_seat_key_count", k))
 		// The same key on two keyboards counts once.
 		return Event{Kind: Key, Time: uint32(in.call("libinput_event_keyboard_get_time", k)),
-			Code: uint32(in.call("libinput_event_keyboard_get_key", k)), Pressed: pressed}, pressed && held == 1 || !pressed && held == 0
+			Code: uint32(in.call("libinput_event_keyboard_get_key", k)), Pressed: pressed,
+			Layout: in.layout[in.call("libinput_event_get_device", e)]}, pressed && held == 1 || !pressed && held == 0
 	case kind >= 800 && kind <= 807:
 		return in.gesture(e, int(kind-800)), true
 	case kind >= 600 && kind <= 603:

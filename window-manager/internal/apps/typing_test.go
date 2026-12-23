@@ -330,3 +330,23 @@ func TestLanguages(t *testing.T) {
 		}
 	})
 }
+
+// A keyboard set to type in one language goes to it at each key.
+func TestLanguageOfAKeyboard(t *testing.T) {
+	r := start(t)
+	var said []string
+	r.do(func() {
+		r.Speak = func(l Language) { said = append(said, l.ID) }
+		if err := r.SetLanguages(Keymap{Layouts: []string{"us", "ru"}}, []Language{{ID: "us"}, {ID: "ru", Layout: 1}}); err != nil {
+			t.Fatal(err)
+		}
+		said = nil
+		if !r.UseLanguageOf("ru") || r.UseLanguageOf("fr") {
+			t.Error("a language there, or one not there")
+		}
+		r.UseLanguageOf("ru") // the same again: nothing new
+		if l, _ := r.Language(); l.ID != "ru" || !slices.Equal(said, []string{"ru"}) {
+			t.Error(l, said)
+		}
+	})
+}

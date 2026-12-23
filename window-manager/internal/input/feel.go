@@ -128,6 +128,9 @@ func (in *Input) usual(device uintptr) map[string]string {
 	if in.absolute(device) {
 		out["Screen"] = "" // the main one
 	}
+	if int32(in.call("libinput_device_has_capability", device, capKeyboard)) != 0 && !in.pointer(device) {
+		out["Layout"] = "" // the language in use, which Super+Space changes
+	}
 	return out
 }
 
@@ -170,7 +173,7 @@ func (in *Input) wanted(device uintptr) map[string]string {
 	}
 	for key, value := range said {
 		if _, has := out[key]; has && setup.DeviceValue(key, value) {
-			if key != "Screen" { // a screen's name is as it is: HDMI-A-1
+			if key != "Screen" && key != "Layout" { // as they are: HDMI-A-1, fr(bepo)
 				value = strings.ToLower(value)
 			}
 			out[key] = value
@@ -239,6 +242,7 @@ func (in *Input) configure(device uintptr) {
 		in.call("libinput_device_config_rotation_set_angle", device, uintptr((n%360+360)%360))
 	}
 	in.screen[device] = w["Screen"]
+	in.layout[device] = w["Layout"]
 	in.scroll[device] = 1
 	if f, err := strconv.ParseFloat(w["ScrollSpeed"], 64); err == nil {
 		in.scroll[device] = f
@@ -285,6 +289,8 @@ func (in *Input) now(device uintptr) map[string]string {
 			out[key] = strconv.Itoa(int(uint32(in.call("libinput_device_config_rotation_get_angle", device))))
 		case "Screen":
 			out[key] = in.screen[device]
+		case "Layout":
+			out[key] = in.layout[device]
 		}
 	}
 	return out

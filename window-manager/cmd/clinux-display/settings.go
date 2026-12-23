@@ -45,6 +45,9 @@ type answer struct {
 	Effects  *setup.Effects `json:"effects,omitempty"`
 	// Languages are those that can be typed in, for input.languages.
 	Languages []language.Language `json:"languages,omitempty"`
+	// Typing are the IDs of those that the keyboard types in now, in their order: the
+	// machine's, then those added. A keyboard may be set to one of them.
+	Typing []string `json:"typing,omitempty"`
 	// Devices are the input devices there are, and how each is set.
 	Devices []setup.Device `json:"devices,omitempty"`
 }
@@ -201,7 +204,7 @@ func (d *display) asked(r request) (a answer) {
 	if r.Ask {
 		a.Devices = d.input.Devices()
 		i := d.inputSettings()
-		a.Input, a.Touchpad, a.Languages = &i, d.input.Touchpad(), language.All()
+		a.Input, a.Touchpad, a.Languages, a.Typing = &i, d.input.Touchpad(), language.All(), d.desk.LanguageIDs()
 		idle := d.idleSettings()
 		a.Idle = &idle
 		effects := d.effects()

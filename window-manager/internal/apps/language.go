@@ -40,6 +40,15 @@ func (d *Desk) SetLanguages(m Keymap, list []Language) error {
 	return nil
 }
 
+// LanguageIDs are those there are to type in, in their order.
+func (d *Desk) LanguageIDs() []string {
+	var out []string
+	for _, l := range d.languages {
+		out = append(out, l.ID)
+	}
+	return out
+}
+
 // Language is the one in use, and how many there are.
 func (d *Desk) Language() (Language, int) {
 	if len(d.languages) == 0 {
