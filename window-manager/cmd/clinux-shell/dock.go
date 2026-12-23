@@ -54,6 +54,26 @@ type dockPrefs struct {
 	// Spaces is "all", the default (windows of every workspace), or "this" (only those of
 	// the workspace shown).
 	Spaces string `json:"spaces,omitempty"`
+	// Buttons are what a click, a middle click, Shift with a click and the wheel do on an
+	// app, where not as at first (dockButtons).
+	Buttons map[string]string `json:"buttons,omitempty"`
+}
+
+// dockButtons are what each button can do on an app, the first as at first.
+var dockButtons = map[string][]string{
+	// "auto": start it, bring it forward or put it away, or list its windows.
+	"click":  {"auto", "list", "expose", "new"},
+	"middle": {"new", "close", "away", "expose", "none"},
+	"shift":  {"new", "close", "away", "expose", "none"},
+	"wheel":  {"cycle", "none"},
+}
+
+// button is what a button does on an app.
+func (dp dockPrefs) button(name string) string {
+	if v := dp.Buttons[name]; slices.Contains(dockButtons[name], v) {
+		return v
+	}
+	return dockButtons[name][0]
 }
 
 func dockFile() string { return filepath.Join(filepath.Dir(panelFile()), "dock.json") }
@@ -82,7 +102,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons)
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }
@@ -335,14 +355,19 @@ func (d *dock) update() {
 		t := d.apps[id]
 		if t == nil {
 			id := id
-			t = newTile(style.IconWindows, "", id, func() { d.click(id) })
+			t = newTile(style.IconWindows, "", id, func() { d.press(id, "click") })
 			t.side, t.width, t.height, t.dotsAt, t.docked = side, side+12, side+12, d.edge, d.bar
 			t.menu = func(at paint2d.Point) { d.menu(t, id, at) }
 			t.dragged = func(at paint2d.Point, done bool) { d.drag(id, at, done) }
 			t.dropped = func(paths []string) { d.open(id, paths) }
 			t.dragOver = func(over bool) { d.hold(id, t, over) }
-			t.middle = func() { d.another(id) }
-			t.wheel = func(up bool) { d.cycle(id, up) }
+			t.middle = func() { d.press(id, "middle") }
+			t.shift = func() { d.press(id, "shift") }
+			t.wheel = func(up bool) {
+				if d.prefs.button("wheel") == "cycle" {
+					d.cycle(id, up)
+				}
+			}
 			d.apps[id] = t
 		}
 		name, pic := id, s.pictures.of(id)
@@ -471,6 +496,45 @@ func (d *dock) click(id string) {
 		}
 	default:
 		s.toggle("windows "+id, func() *card { return d.windowList(id, list) })
+	}
+}
+
+// press does what a button is set to do on an app.
+func (d *dock) press(id, button string) {
+	s := d.s
+	_, windows := d.dockApps()
+	list := windows[id]
+	what := d.prefs.button(button)
+	if len(list) == 0 && what != "none" {
+		what = "auto" // nothing to act on: it starts
+	}
+	switch what {
+	case "auto":
+		d.click(id)
+	case "list":
+		if len(list) == 1 {
+			d.click(id)
+		} else {
+			s.toggle("windows "+id, func() *card { return d.windowList(id, list) })
+		}
+	case "expose":
+		s.send(talk.Order{Wish: &link.Wish{Window: list[0].ID, What: "expose"}})
+	case "new":
+		d.another(id)
+	case "close":
+		front := list[len(list)-1]
+		for _, w := range list {
+			if w.Active {
+				front = w
+			}
+		}
+		s.send(talk.Order{Close: front.ID})
+	case "away":
+		for _, w := range list {
+			if !w.Minimized {
+				s.send(talk.Order{Minimize: w.ID})
+			}
+		}
 	}
 }
 

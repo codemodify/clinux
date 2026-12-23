@@ -1223,3 +1223,29 @@ func TestOpensOn(t *testing.T) {
 }
 
 func must[T any](v T, _ error) T { return v }
+
+// What each button does on an app on the dock can be chosen.
+func TestDockButtons(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.dockPrefs = dockPrefs{Hide: "never", Buttons: map[string]string{"middle": "close", "shift": "expose", "wheel": "none", "click": "list"}}
+	d.s.layPanels()
+	k := d.s.docks["A"]
+	mail := k.apps["org.example.Mail"]
+	mail.middle()
+	if o := d.last(); o.Close != 2 {
+		t.Errorf("middle click does not close: %+v", o)
+	}
+	mail.shift()
+	if o := d.last(); o.Wish == nil || o.Wish.What != "expose" {
+		t.Errorf("Shift does not show its windows: %+v", o)
+	}
+	n := len(d.orders)
+	mail.wheel(true)
+	if len(d.orders) != n {
+		t.Error("the wheel does something", d.last())
+	}
+	if (dockPrefs{Buttons: map[string]string{"middle": "fly"}}).button("middle") != "new" {
+		t.Error("an unknown choice is not the first")
+	}
+}

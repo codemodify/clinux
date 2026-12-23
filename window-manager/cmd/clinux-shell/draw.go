@@ -110,6 +110,7 @@ type tile struct {
 	menu    func(at paint2d.Point)
 	middle  func()
 	wheel   func(up bool)
+	shift   func() // a click with Shift held
 	down    bool
 	turned  float32
 	// What an app tells of itself on its picture: a count, and how far a task is (0 to 1,
@@ -418,7 +419,11 @@ func (t *tile) MouseRelease(e widget.MouseEvent) bool {
 		return true
 	}
 	if t.LocalBounds().Contains(e.Pos) {
-		t.do()
+		if e.Mods&platform.ModShift != 0 && t.shift != nil {
+			t.shift()
+		} else {
+			t.do()
+		}
 	}
 	return true
 }
