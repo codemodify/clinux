@@ -39,6 +39,7 @@ type window struct {
 	scroll  *widgets.ScrollView
 	shown   settings.Area
 	current string // the area shown, or to show first
+	part    string // the section to bring into view once the page is drawn, as a link names it
 	asked   int    // counts pages asked for, so that a late one is dropped
 	working int    // changes on their way
 	leave   func() // stops watching the area shown
@@ -482,11 +483,59 @@ func (w *window) draw(a settings.Area) {
 	w.shown = a
 	w.page.ClearChildren()
 	clear(w.forms)
+	var wanted widget.Component
 	for _, s := range a.Sections {
-		w.page.Add(w.section(a, s))
+		box := w.section(a, s)
+		if s.ID == w.part {
+			wanted = box
+		}
+		w.page.Add(box)
+	}
+	if len(a.Related) > 0 {
+		w.page.Add(w.related(a))
 	}
 	w.page.RequestLayout()
 	w.marks()
+	w.part = ""
+	if wanted != nil {
+		w.bringTop(wanted)
+	}
+}
+
+// related are links to the pages people look for next, at a page's end.
+func (w *window) related(a settings.Area) widget.Component {
+	title := widgets.NewLabel("Related settings")
+	title.Bold = true
+	var links []widget.Component
+	for _, r := range a.Related {
+		link := widgets.NewLinkButton(r.Title, settings.Link(r.ID, ""))
+		link.OnOpen = func(uri string) {
+			if page, part, ok := settings.ParseLink(uri); ok {
+				w.openLink(page, part)
+			}
+		}
+		links = append(links, link)
+	}
+	return widgets.NewColumn(title, widgets.NewWrap(links...)).WithGap(8).WithAlign(layout.AlignStretch)
+}
+
+// bringTop scrolls the page so that a section starts at the top of the view, once the
+// window is laid out.
+func (w *window) bringTop(c widget.Component) {
+	if h, ok := w.root.Host().(interface{ Layout() }); ok {
+		h.Layout()
+	}
+	top := float32(0)
+	for p := c; p != nil && p != widget.Component(w.scroll); p = p.Parent() {
+		top += p.Bounds().Min.Y
+	}
+	w.scroll.ScrollTo(w.scroll.OffsetY + top - 8)
+}
+
+// openLink shows the page a settings link names, at its section.
+func (w *window) openLink(page, part string) {
+	w.part = part
+	w.open(page)
 }
 
 // update draws only the sections that changed, so that news does not take the
@@ -503,7 +552,10 @@ func (w *window) update(a settings.Area) {
 	}
 	old, boxes := w.shown.Sections, w.page.Children()
 	same := func(x, y settings.Section) bool { return x.ID == y.ID }
-	if a.ID != w.shown.ID || len(a.Sections) == 0 || len(boxes) != len(old) || !slices.EqualFunc(old, a.Sections, same) {
+	if len(w.shown.Related) > 0 {
+		boxes = boxes[:len(boxes)-1] // the links at the end
+	}
+	if a.ID != w.shown.ID || len(a.Sections) == 0 || len(boxes) != len(old) || !slices.EqualFunc(old, a.Sections, same) || !slices.Equal(a.Related, w.shown.Related) {
 		w.draw(a)
 		return
 	}

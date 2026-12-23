@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/codemodify/alinux/system-config/open"
+	"github.com/codemodify/alinux/system-config/settings"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
 	_ "goframework.io/desktop-ui-themes-desktop"
@@ -16,7 +17,7 @@ import (
 
 func main() {
 	if len(os.Args) > 2 || len(os.Args) == 2 && len(os.Args[1]) > 0 && os.Args[1][0] == '-' {
-		fmt.Fprintln(os.Stderr, "Usage: clinux-settings [AREA]\n\nAREA is the page to open, such as network. system-config does the same from the command line.")
+		fmt.Fprintln(os.Stderr, "Usage: clinux-settings [PAGE[/SECTION] | settings:PAGE[/SECTION]]\n\nPAGE is the page to open, such as network; SECTION a part of it to show. system-config does the same from the command line.")
 		os.Exit(2)
 	}
 	if err := run(os.Args[1:]); err != nil {
@@ -39,7 +40,11 @@ func run(args []string) error {
 	}
 	w.service = service
 	if len(args) == 1 {
-		w.current = args[0]
+		page, part, ok := settings.ParseLink(args[0])
+		if !ok {
+			return fmt.Errorf("%q is not a page of Settings", args[0])
+		}
+		w.current, w.part = page, part
 	}
 	win.SetContent(w.root)
 	w.start()

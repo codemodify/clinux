@@ -42,7 +42,8 @@ type machine struct {
 }
 
 func (m *machine) About() Area {
-	return Area{ID: "time", Title: "Date and time", Help: "The clock of this machine and where it is."}
+	return Area{ID: "time", Title: "Date and time", Help: "The clock of this machine and where it is.",
+		Related: []Related{{ID: "time", Title: "Clock again"}}}
 }
 
 func (m *machine) Read(context.Context) ([]Section, error) {
@@ -898,4 +899,25 @@ func TestScreensDragged(t *testing.T) {
 		y, _ := strconv.Atoi(m.shown["right"]["y"])
 		return x > -20 && x < 20 && y > 680 && y < 720
 	})
+}
+
+func TestLinks(t *testing.T) {
+	_, s := start(t, 0)
+	s.until("the related links", func() bool {
+		return slices.ContainsFunc(s.all(), func(c widget.Component) bool { _, is := c.(*widgets.LinkButton); return is })
+	})
+	link := first[*widgets.LinkButton](s)
+	if link.Text != "Clock again" || link.URI != "settings:time" {
+		t.Fatalf("%q %q", link.Text, link.URI)
+	}
+	s.shot("related")
+	// A link naming a section opens the page with that section at the top.
+	s.w.scroll.ScrollTo(0)
+	s.w.openLink("time", "clock")
+	s.until("the clock in view", func() bool { return s.w.scroll.OffsetY > 0 })
+	s.shot("linked")
+	link = first[*widgets.LinkButton](s)
+	s.w.scroll.ScrollTo(0)
+	link.Open()
+	s.until("the page again", func() bool { return s.w.current == "time" })
 }

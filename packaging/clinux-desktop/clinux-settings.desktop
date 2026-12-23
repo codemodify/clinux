@@ -1,7 +1,8 @@
 [Desktop Entry]
 Name=Settings
 Comment=Show and change this computer's settings
-Exec=clinux-settings
+Exec=clinux-settings %u
 Icon=preferences-system
 Type=Application
 Categories=Settings;System;
+MimeType=x-scheme-handler/settings;
