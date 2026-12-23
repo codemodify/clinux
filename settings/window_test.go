@@ -17,13 +17,13 @@ import (
 	"github.com/codemodify/alinux/system-config/engine"
 	"github.com/codemodify/alinux/system-config/rpc"
 	. "github.com/codemodify/alinux/system-config/settings"
-	paint2d "goframework.io/graphics-paint2d"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-themes-desktop"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/platform"
 	"goframework.io/desktop-ui/style"
 	"goframework.io/desktop-ui/widget"
+	paint2d "goframework.io/graphics-paint2d"
 )
 
 // machine has a clock, Wi-Fi networks and many services.
@@ -608,7 +608,7 @@ func TestSidebar(t *testing.T) {
 		{ID: "extra", Title: "Extra"},
 	}
 	var got []string
-	for _, r := range sidebar(areas) {
+	for _, r := range sidebar(areas, false) {
 		if r.area < 0 {
 			got = append(got, "# "+r.title)
 		} else if r.under {
@@ -620,6 +620,49 @@ func TestSidebar(t *testing.T) {
 	want := []string{"# Hardware", "  Keyboard", "  Mouse", "Date and time", "# Updates", "  System", "Extra"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("sidebar %q, want %q", got, want)
+	}
+}
+
+// The button on This Machine's heading hides the pages of devices the machine has none
+// of, and shows them again; the choice is kept.
+func TestHideMissing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	areas := []Area{
+		{ID: "keyboard", Title: "Keyboard", Group: "hardware", GroupTitle: "This Machine"},
+		{ID: "tablet", Title: "Drawing tablet", Group: "hardware", GroupTitle: "This Machine", Absent: true},
+		{ID: "mouse", Title: "Mouse", Group: "hardware", GroupTitle: "This Machine"},
+	}
+	w := &window{list: widgets.NewListView(0, func(int) string { return "" }, nil)}
+	w.relist(areas)
+	titles := func() (out []string) {
+		for _, r := range w.rows {
+			out = append(out, r.title)
+		}
+		return out
+	}
+	if got := titles(); !slices.Equal(got, []string{"This Machine", "Keyboard", "Drawing tablet", "Mouse"}) {
+		t.Fatalf("at first %v", got)
+	}
+	buttons := w.headingButtons(0)
+	if len(buttons) != 1 || w.headingButtons(1) != nil {
+		t.Fatalf("the heading's buttons %v, a page's %v", buttons, w.headingButtons(1))
+	}
+	buttons[0].OnClick()
+	if got := titles(); !slices.Equal(got, []string{"This Machine", "Keyboard", "Mouse"}) {
+		t.Errorf("hidden: %v", got)
+	}
+	if !loadView().HideMissing {
+		t.Error("the choice is not kept")
+	}
+	w.headingButtons(0)[0].OnClick()
+	if got := titles(); len(got) != 4 || loadView().HideMissing {
+		t.Errorf("shown again: %v", got)
+	}
+	// With no device missing there is nothing to hide, and no button.
+	areas[1].Absent = false
+	w.relist(areas)
+	if w.headingButtons(0) != nil {
+		t.Error("a button with nothing to hide")
 	}
 }
 

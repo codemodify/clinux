@@ -56,6 +56,8 @@ type window struct {
 	bar    *widgets.FlexBox           // Reset and Apply
 	put    *widgets.Button            // Apply
 	revert *widgets.Button            // Reset
+	// hideMissing leaves out the pages of devices the machine has none of.
+	hideMissing bool
 }
 
 // form is a section's fields on the page.
@@ -70,25 +72,66 @@ type form struct {
 type row struct {
 	title string
 	area  int
-	under bool // a page under its group's heading, drawn offset to the right
+	under bool   // a page under its group's heading, drawn offset to the right
+	group string // a heading's group
 }
 
 // sidebar lists the pages under their groups' headings. A group of one page of the
-// same name needs no heading.
-func sidebar(areas []settings.Area) []row {
+// same name needs no heading. With hide, pages about devices the machine has none of
+// are left out.
+func sidebar(areas []settings.Area, hide bool) []row {
 	var rows []row
+	last := ""
 	for i, a := range areas {
-		if a.Group == "" || i > 0 && areas[i-1].Group == a.Group {
-			rows = append(rows, row{a.Title, i, a.Group != "" && len(rows) > 0 && rows[len(rows)-1].under})
+		if hide && a.Absent {
 			continue
 		}
+		if a.Group == "" || a.Group == last {
+			rows = append(rows, row{a.Title, i, a.Group != "" && len(rows) > 0 && rows[len(rows)-1].under, ""})
+			continue
+		}
+		last = a.Group
 		alone := (i+1 == len(areas) || areas[i+1].Group != a.Group) && a.Title == a.GroupTitle
 		if !alone {
-			rows = append(rows, row{a.GroupTitle, -1, false})
+			rows = append(rows, row{a.GroupTitle, -1, false, a.Group})
 		}
-		rows = append(rows, row{a.Title, i, !alone})
+		rows = append(rows, row{a.Title, i, !alone, ""})
 	}
 	return rows
+}
+
+// relist shows a list of pages, the page shown still chosen in it.
+func (w *window) relist(areas []settings.Area) {
+	w.areas, w.rows = areas, sidebar(areas, w.hideMissing)
+	w.list.Count, w.list.Selected = len(w.rows), 0
+	for i, r := range w.rows {
+		if r.area >= 0 && areas[r.area].ID == w.current {
+			w.list.Selected = i
+		}
+	}
+	w.list.RequestLayout()
+	w.list.Invalidate()
+}
+
+// machineGroup is the group whose heading has the button that hides missing devices.
+const machineGroup = "hardware"
+
+// headingButtons are a heading's own buttons: This Machine's hides the pages of devices
+// the machine has none of, or shows them again.
+func (w *window) headingButtons(i int) []widgets.RowAction {
+	if i >= len(w.rows) || w.rows[i].group != machineGroup || !slices.ContainsFunc(w.areas, func(a settings.Area) bool { return a.Absent }) {
+		return nil
+	}
+	if w.hideMissing {
+		return []widgets.RowAction{{Icon: style.IconEyeOff, Tip: "Show pages of devices this machine does not have", OnClick: w.toggleMissing}}
+	}
+	return []widgets.RowAction{{Icon: style.IconEye, Tip: "Hide pages of devices this machine does not have", OnClick: w.toggleMissing}}
+}
+
+func (w *window) toggleMissing() {
+	w.hideMissing = !w.hideMissing
+	saveView(view{HideMissing: w.hideMissing})
+	w.relist(w.areas)
 }
 
 // Rows wider than this are hard to follow from their name to their button.
@@ -119,6 +162,8 @@ func newWindow(post func(func())) *window {
 		}
 		return pageIcons[w.areas[w.rows[i].area].ID]
 	}
+	w.list.RowActions = w.headingButtons
+	w.hideMissing = loadView().HideMissing
 	w.list.SetAccessibleName("Areas")
 	w.find = widgets.NewTextField("", "Search settings", nil)
 	w.find.OnInput = w.search
@@ -179,7 +224,7 @@ func (w *window) start() {
 				w.message(settings.Area{Title: "Settings"}, sentence(err.Error()))
 				return
 			}
-			w.areas, w.rows = areas, sidebar(areas)
+			w.areas, w.rows = areas, sidebar(areas, w.hideMissing)
 			chosen := -1
 			for i, r := range w.rows {
 				if r.area >= 0 && (chosen < 0 || areas[r.area].ID == w.current || slices.Contains(was(w.current), areas[r.area].ID)) {
@@ -217,20 +262,11 @@ func (w *window) followPages(every time.Duration) {
 		w.post(func() {
 			same := len(areas) == len(w.areas)
 			for i := 0; same && i < len(areas); i++ {
-				same = areas[i].ID == w.areas[i].ID
+				same = areas[i].ID == w.areas[i].ID && areas[i].Absent == w.areas[i].Absent
 			}
-			if same {
-				return
+			if !same {
+				w.relist(areas)
 			}
-			w.areas, w.rows = areas, sidebar(areas)
-			w.list.Count, w.list.Selected = len(w.rows), 0
-			for i, r := range w.rows {
-				if r.area >= 0 && areas[r.area].ID == w.current {
-					w.list.Selected = i
-				}
-			}
-			w.list.RequestLayout()
-			w.list.Invalidate()
 		})
 	}
 }

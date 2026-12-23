@@ -27,10 +27,7 @@ const fileExplorer = "0f79f6d"
 // R886 (a window comes forward with the caller's activation token) is on goframework's
 // r886-activate branch until the release after v0.0.7: File Explorer builds against it.
 var r886 = map[string]string{
-	"desktop-ui": "2b8d757", "desktop-ui-platform-wayland": "095d149", "desktop-ui-platform-x11": "358f6b8",
-	// dev's widgets and accessibility have moved on past that branch's desktop-ui:
-	// these are the ones the branch was built with.
-	"desktop-ui-widgets": "40a1d5b", "desktop-ui-a11y": "2241079",
+	"desktop-ui": "602efaa", "desktop-ui-platform-wayland": "58ed6c4", "desktop-ui-platform-x11": "aa975da",
 }
 
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
