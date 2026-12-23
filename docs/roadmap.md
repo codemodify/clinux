@@ -214,7 +214,11 @@ Settings (system-config and its three windows):
    the Keyboard shortcuts page, your own shortcuts, and the shell's list (Super+/) says
    what was changed.
 4. Accessibility: zoom, screen reader, sticky, slow and bounce keys, on-screen keyboard,
-   colour filters, mono sound.
+   colour filters, mono sound. **Done 2026-12-23**, but for the screen reader: sticky,
+   slow and bounce keys in the display; colour filters by the card's colour matrix or as
+   pictures are copied; mono sound by WirePlumber; a keyboard on the screen from quick
+   settings; zoom was there (Super+Alt+= and -). The screen reader waits for a choice:
+   our own in Go, reading AT-SPI, or none for now (Orca needs GTK).
 5. Privacy by permission: camera, microphone, screen, files, location, and which apps
    have each.
 6. A health page first, and each service's logs.
