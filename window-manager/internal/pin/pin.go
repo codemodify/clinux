@@ -4,33 +4,30 @@
 // only the password unlocks, and it lets the PIN work again.
 //
 // Settings (system-config's signin.go) sets and removes it; clinux-lock checks it. The
-// file keeps a slow hash of it, never the PIN.
+// file keeps goframework's password hash of it (Argon2id, a PHC string), never the PIN.
 package pin
 
 import (
-	"crypto/hmac"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+
+	password "goframework.io/auth-password"
 )
 
 // MaxWrong are the wrong PINs after which only the password unlocks.
 const MaxWrong = 5
 
-// rounds make each guess slow (about a fifth of a second).
-const rounds = 600_000
-
 // Kept is what the file holds.
 type Kept struct {
-	Salt   []byte `json:"salt"`
-	Hash   []byte `json:"hash"`
-	Rounds int    `json:"rounds"`
-	Wrong  int    `json:"wrong,omitempty"`
+	Hash  string `json:"hash"` // a PHC string
+	Wrong int    `json:"wrong,omitempty"`
 }
+
+// hasher is the framework's at its default policy: Argon2id, 64 MiB, 3 passes.
+func hasher() (*password.Hasher, error) { return password.New(password.Policy{}) }
 
 // File is where it is kept: in the person's state folder, theirs alone.
 func File() string {
@@ -58,22 +55,20 @@ func Valid(p string) bool {
 // ErrNotValid is a PIN of other than 4 to 12 digits.
 var ErrNotValid = errors.New("a PIN is 4 to 12 digits")
 
-func hash(p, salt []byte, n int) ([]byte, error) {
-	return pbkdf2.Key(sha256.New, string(p), salt, n, 32)
-}
-
 // Set keeps a new PIN.
 func Set(p string) error {
 	if !Valid(p) {
 		return ErrNotValid
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	h, err := hash([]byte(p), salt, rounds)
+	h, err := hasher()
 	if err != nil {
 		return err
 	}
-	return write(Kept{Salt: salt, Hash: h, Rounds: rounds})
+	hash, err := h.Hash(context.Background(), p)
+	if err != nil {
+		return err
+	}
+	return write(Kept{Hash: hash})
 }
 
 // Remove takes it away.
@@ -88,7 +83,7 @@ func Remove() error {
 // Read is what is kept; ok is false with no PIN.
 func Read() (k Kept, ok bool) {
 	data, err := os.ReadFile(File())
-	if err != nil || json.Unmarshal(data, &k) != nil || len(k.Hash) == 0 || len(k.Salt) == 0 || k.Rounds <= 0 {
+	if err != nil || json.Unmarshal(data, &k) != nil || k.Hash == "" {
 		return Kept{}, false
 	}
 	return k, true
@@ -107,8 +102,11 @@ func Check(p []byte) bool {
 	if !ok || k.Wrong >= MaxWrong {
 		return false
 	}
-	h, err := hash(p, k.Salt, k.Rounds)
-	if err == nil && hmac.Equal(h, k.Hash) {
+	h, err := hasher()
+	if err != nil {
+		return false
+	}
+	if ok, _, err := h.Verify(context.Background(), string(p), k.Hash); err == nil && ok {
 		if k.Wrong != 0 {
 			k.Wrong = 0
 			write(k)
