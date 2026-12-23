@@ -123,12 +123,12 @@ func TestOneArea(t *testing.T) {
 }
 
 func TestDeviceValue(t *testing.T) {
-	for _, good := range [][2]string{{"Speed", "-50"}, {"ScrollSpeed", "1.5"}, {"Rotation", "90"}, {"ScrollMethod", "edge"}, {"ClickMethod", "Fingers"}, {"TapButtons", "lmr"}, {"Tap", "no"}} {
+	for _, good := range [][2]string{{"Speed", "-50"}, {"ScrollSpeed", "1.5"}, {"Rotation", "90"}, {"ScrollMethod", "edge"}, {"ClickMethod", "Fingers"}, {"TapButtons", "lmr"}, {"Tap", "no"}, {"Screen", "HDMI-A-1"}, {"Screen", ""}} {
 		if !DeviceValue(good[0], good[1]) {
 			t.Errorf("%s=%s refused", good[0], good[1])
 		}
 	}
-	for _, bad := range [][2]string{{"Speed", "300"}, {"ScrollSpeed", "0"}, {"Rotation", "360"}, {"ScrollMethod", "wheel"}, {"Tap", "maybe"}, {"Unknown", "yes"}} {
+	for _, bad := range [][2]string{{"Speed", "300"}, {"ScrollSpeed", "0"}, {"Rotation", "360"}, {"ScrollMethod", "wheel"}, {"Tap", "maybe"}, {"Unknown", "yes"}, {"Screen", "DP 1"}} {
 		if DeviceValue(bad[0], bad[1]) {
 			t.Errorf("%s=%s taken", bad[0], bad[1])
 		}

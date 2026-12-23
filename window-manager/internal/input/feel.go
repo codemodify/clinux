@@ -125,7 +125,17 @@ func (in *Input) usual(device uintptr) map[string]string {
 	if in.flag("libinput_device_config_rotation_is_available", device) {
 		out["Rotation"] = strconv.Itoa(int(uint32(in.call("libinput_device_config_rotation_get_default_angle", device))))
 	}
+	if in.absolute(device) {
+		out["Screen"] = "" // the main one
+	}
 	return out
+}
+
+// absolute tells whether a device points at a place on a screen: a touchscreen, a
+// drawing tablet.
+func (in *Input) absolute(device uintptr) bool {
+	return int32(in.call("libinput_device_has_capability", device, capTouch)) != 0 ||
+		int32(in.call("libinput_device_has_capability", device, capTablet)) != 0
 }
 
 func (in *Input) pointer(device uintptr) bool {
@@ -160,7 +170,10 @@ func (in *Input) wanted(device uintptr) map[string]string {
 	}
 	for key, value := range said {
 		if _, has := out[key]; has && setup.DeviceValue(key, value) {
-			out[key] = strings.ToLower(value)
+			if key != "Screen" { // a screen's name is as it is: HDMI-A-1
+				value = strings.ToLower(value)
+			}
+			out[key] = value
 		}
 	}
 	return out
@@ -225,6 +238,7 @@ func (in *Input) configure(device uintptr) {
 		n, _ := strconv.Atoi(w["Rotation"])
 		in.call("libinput_device_config_rotation_set_angle", device, uintptr((n%360+360)%360))
 	}
+	in.screen[device] = w["Screen"]
 	in.scroll[device] = 1
 	if f, err := strconv.ParseFloat(w["ScrollSpeed"], 64); err == nil {
 		in.scroll[device] = f
@@ -269,6 +283,8 @@ func (in *Input) now(device uintptr) map[string]string {
 			out[key] = word(clickMethods, uint32(in.call("libinput_device_config_click_get_method", device)))
 		case "Rotation":
 			out[key] = strconv.Itoa(int(uint32(in.call("libinput_device_config_rotation_get_angle", device))))
+		case "Screen":
+			out[key] = in.screen[device]
 		}
 	}
 	return out

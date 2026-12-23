@@ -30,6 +30,7 @@ const (
 	Devices             // a device came or went
 	Gesture             // Gesture, Phase, Fingers; X, Y how far; Scale, Angle of a pinch
 	Pen                 // Pen, Tool, Tablet; X, Y where, from 0 to 1 of the screen
+	Touch               // Phase, Slot, Cancelled; X, Y where, from 0 to 1 of the screen
 )
 
 // What a pen did: came near or went (Pressed), touched or left (Pressed), moved, or a
@@ -78,6 +79,8 @@ type Event struct {
 	Distance   float64 // from 0 to 1
 	TiltX      float64 // degrees
 	TiltY      float64
+	Slot       int    // of Touch: which finger, from 0
+	Screen     string // of Place, Pen and Touch: the screen the device is set to; "" the main one
 }
 
 // Tool is what touches a tablet: a pen, its eraser, a brush and the like.
@@ -119,6 +122,7 @@ type Input struct {
 
 	known  map[uintptr]bool    // libinput's devices
 	scroll map[uintptr]float64 // how much more each scrolls than libinput says
+	screen map[uintptr]string  // the screen a touchscreen or a tablet is set to; "" the main one
 	set    setup.Input
 	lit    int
 	pads   atomic.Int32
@@ -166,7 +170,8 @@ var names = []string{"libinput_udev_create_context", "libinput_udev_assign_seat"
 	"libinput_event_tablet_tool_get_tool", "libinput_tablet_tool_get_type", "libinput_tablet_tool_get_serial",
 	"libinput_tablet_tool_has_pressure", "libinput_tablet_tool_has_tilt", "libinput_tablet_tool_has_distance",
 	"libinput_device_get_name", "libinput_device_get_id_vendor", "libinput_device_get_id_product",
-	"libinput_device_get_sysname"}
+	"libinput_device_get_sysname", "libinput_event_get_touch_event", "libinput_event_touch_get_time",
+	"libinput_event_touch_get_seat_slot", "libinput_event_touch_get_x_transformed", "libinput_event_touch_get_y_transformed"}
 
 // Open starts reading every device of the seat.
 func Open(s *seat.Seat) (*Input, error) {
@@ -175,7 +180,7 @@ func Open(s *seat.Seat) (*Input, error) {
 	}
 	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
 		orders: make(chan order), done: make(chan struct{}),
-		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, set: setup.Usual}
+		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, screen: map[uintptr]string{}, set: setup.Usual}
 	library, err := dl.Open("libinput.so.10")
 	if err != nil {
 		return nil, err
@@ -382,6 +387,7 @@ func (in *Input) event(e uintptr) (Event, bool) {
 			}
 			delete(in.known, d)
 			delete(in.scroll, d)
+			delete(in.screen, d)
 			in.call("libinput_device_unref", d)
 		}
 		return Event{Kind: Devices, Tablet: Tablet{ID: d}}, true // Tablet: what went
@@ -395,7 +401,11 @@ func (in *Input) event(e uintptr) (Event, bool) {
 	case kind >= 800 && kind <= 807:
 		return in.gesture(e, int(kind-800)), true
 	case kind >= 600 && kind <= 603:
-		return in.pen(e, int(kind-600)), true
+		ev := in.pen(e, int(kind-600))
+		ev.Screen = in.screen[in.call("libinput_event_get_device", e)]
+		return ev, true
+	case kind >= 500 && kind <= 503:
+		return in.touch(e, int(kind-500)), true
 	case kind < 400 || kind > 406:
 		return Event{}, false
 	}
@@ -408,6 +418,7 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		ev.Micros = uint64(in.call("libinput_event_pointer_get_time_usec", p))
 	case 401:
 		ev.Kind = Place
+		ev.Screen = in.screen[in.call("libinput_event_get_device", e)]
 		ev.X = in.number("libinput_event_pointer_get_absolute_x_transformed", p, 1)
 		ev.Y = in.number("libinput_event_pointer_get_absolute_y_transformed", p, 1)
 	case 402:
@@ -436,6 +447,19 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		return ev, false // the older form of scrolling, sent beside the new one
 	}
 	return ev, true
+}
+
+// touch reads a touchscreen's finger; n is libinput's kind: down, up, motion, cancel.
+func (in *Input) touch(e uintptr, n int) Event {
+	t := in.call("libinput_event_get_touch_event", e)
+	ev := Event{Kind: Touch, Time: uint32(in.call("libinput_event_touch_get_time", t)),
+		Slot: int(int32(in.call("libinput_event_touch_get_seat_slot", t))), Phase: []int{Begin, End, Update, End}[n], Cancelled: n == 3,
+		Screen: in.screen[in.call("libinput_event_get_device", e)]}
+	if n == 0 || n == 2 { // only these have a place
+		ev.X = in.number("libinput_event_touch_get_x_transformed", t, 1)
+		ev.Y = in.number("libinput_event_touch_get_y_transformed", t, 1)
+	}
+	return ev
 }
 
 // gesture reads a touchpad's gesture; n counts libinput's kinds from the swipe's beginning.

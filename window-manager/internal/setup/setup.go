@@ -465,6 +465,8 @@ func DeviceValue(key, value string) bool {
 		return slices.Contains([]string{"none", "areas", "fingers"}, value)
 	case "TapButtons":
 		return value == "lrm" || value == "lmr"
+	case "Screen": // a screen's socket, as DP-1; "" for the main one
+		return len(value) < 64 && !strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' || r == 0x7f })
 	case "Enabled", "MouseOff", "LeftHanded", "Flat", "Natural", "MiddleClick", "Tap", "TapDrag", "TapLock", "TypingOff":
 		return yesOrNo(value)
 	}

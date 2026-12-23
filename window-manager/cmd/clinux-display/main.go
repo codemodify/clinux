@@ -394,15 +394,18 @@ func (d *display) event(e input.Event) {
 	case input.Motion:
 		d.desk.Move(e.Micros, e.X, e.Y, e.RawX, e.RawY)
 	case input.Place:
-		// A tablet, or the mouse of a virtual machine: the main screen is meant.
-		if len(d.screens) > 0 {
-			x, y := d.screens[0].is.Onto(e.X, e.Y)
-			fromX, fromY := d.lastX, d.lastY
-			if d.lastX, d.lastY = x, y; d.desk.Held() {
-				d.desk.Move(uint64(e.Time)*1000, x-fromX, y-fromY, x-fromX, y-fromY)
-			} else {
-				d.desk.Point(e.Time, x, y)
-			}
+		// A tablet, or the mouse of a virtual machine: the screen it is set to.
+		d.place(e)
+	case input.Touch:
+		// The first finger points and clicks, until windows are told of touches.
+		if e.Slot != 0 || len(d.screens) == 0 {
+			break
+		}
+		if e.Phase != input.End {
+			d.place(e)
+		}
+		if e.Phase != input.Update {
+			d.desk.Button(e.Time, btnLeft, e.Phase == input.Begin)
 		}
 	case input.Button:
 		d.desk.Button(e.Time, e.Code, e.Pressed)
@@ -415,8 +418,8 @@ func (d *display) event(e input.Event) {
 			d.desk.Unplugged(e.Tablet.ID)
 		}
 	case input.Pen:
-		if len(d.screens) > 0 { // a tablet is the main screen
-			x, y := d.screens[0].is.Onto(e.X, e.Y)
+		if s := d.screenOf(e.Screen); s != nil {
+			x, y := s.is.Onto(e.X, e.Y)
 			d.desk.Pen(e, x, y)
 		}
 	case input.Key:
@@ -424,6 +427,38 @@ func (d *display) event(e input.Event) {
 			d.desk.Key(e.Time, e.Code, e.Pressed)
 			d.light()
 		}
+	}
+}
+
+// btnLeft is the left mouse button, as a touch clicks it.
+const btnLeft = 0x110
+
+// screenOf is the screen a touchscreen or a tablet is set to, by its socket: the main
+// one when it is set to none, or to one not there.
+func (d *display) screenOf(name string) *screen {
+	if len(d.screens) == 0 {
+		return nil
+	}
+	for _, s := range d.screens {
+		if name != "" && strings.EqualFold(s.is.Name, name) {
+			return s
+		}
+	}
+	return d.screens[0]
+}
+
+// place points at a place on a screen, from 0 to 1 of it.
+func (d *display) place(e input.Event) {
+	s := d.screenOf(e.Screen)
+	if s == nil {
+		return
+	}
+	x, y := s.is.Onto(e.X, e.Y)
+	fromX, fromY := d.lastX, d.lastY
+	if d.lastX, d.lastY = x, y; d.desk.Held() {
+		d.desk.Move(uint64(e.Time)*1000, x-fromX, y-fromY, x-fromX, y-fromY)
+	} else {
+		d.desk.Point(e.Time, x, y)
 	}
 }
 
