@@ -105,6 +105,11 @@ var about = []struct{ name, title, group string }{
 }
 
 func init() {
+	for i := 1; i <= 9; i++ {
+		n := strconv.Itoa(i)
+		shell["Super+Alt+"+n] = "panel app " + n
+		about = append(about, struct{ name, title, group string }{"Super+Alt+" + n, "The panel's app " + n + ": start it, or go to its window", "Apps"})
+	}
 	for i := 1; i <= spaces; i++ {
 		n := strconv.Itoa(i % spaces)
 		about = append(about, struct{ name, title, group string }{"Super+" + n, "Workspace " + strconv.Itoa(i), "Workspaces"},

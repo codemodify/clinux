@@ -21,6 +21,8 @@ type panelPrefs struct {
 	Hide bool `json:"hide,omitempty"`
 	// Off are the parts not shown (panelParts).
 	Off []string `json:"off,omitempty"`
+	// Pinned are the apps kept on the panel, by their IDs, in their order.
+	Pinned []string `json:"pinned,omitempty"`
 }
 
 // panelParts are those that can be turned off, in the order they are listed. What shows
@@ -53,7 +55,7 @@ func (pp panelPrefs) upright() bool { return pp.edge() == "left" || pp.edge() ==
 func (pp panelPrefs) shows(part string) bool { return !slices.Contains(pp.Off, part) }
 
 func (pp panelPrefs) equal(o panelPrefs) bool {
-	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && slices.Equal(pp.Off, o.Off)
+	return pp.edge() == o.edge() && pp.Floating == o.Floating && pp.Hide == o.Hide && slices.Equal(pp.Off, o.Off) && slices.Equal(pp.Pinned, o.Pinned)
 }
 
 const (

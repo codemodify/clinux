@@ -85,6 +85,7 @@ type Order struct {
 	Activate uint32                `json:",omitempty"` // a window
 	Minimize uint32                `json:",omitempty"`
 	Close    uint32                `json:",omitempty"`
+	End      uint32                `json:",omitempty"` // a window whose program is to be ended: End task
 	Language *int                  `json:",omitempty"`
 	Run      []string              `json:",omitempty"`
 	Copy     *string               `json:",omitempty"`

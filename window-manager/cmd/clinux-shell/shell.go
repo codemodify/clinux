@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +41,8 @@ type shell struct {
 	used     map[string]int    // how often each app was started
 	names    map[string]string // of the languages
 
-	applets applets
+	applets   applets
+	launchers map[string]launcher // what apps tell of themselves, by app
 
 	panelPrefs panelPrefs
 	panelAt    time.Time // when the file of the panel's settings was changed, as read
@@ -192,6 +194,12 @@ func (s *shell) hear(n talk.News) {
 func (s *shell) do(what string) bool {
 	if id, ok := strings.CutPrefix(what, "start "); ok {
 		s.startWindowApp(id)
+		return true
+	}
+	if n, ok := strings.CutPrefix(what, "panel app "); ok {
+		if i, err := strconv.Atoi(n); err == nil {
+			s.panelApp(i)
+		}
 		return true
 	}
 	if at, ok := strings.CutPrefix(what, "desktop menu "); ok {

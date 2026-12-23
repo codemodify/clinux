@@ -231,6 +231,9 @@ func (d *display) obey(o talk.Order) {
 	if p := o.Press; p != nil && p.Code < 0x300 {
 		d.key(input.Event{Kind: input.Key, Time: uint32(now() / 1000), Code: p.Code, Pressed: p.Down})
 	}
+	if o.End != 0 {
+		d.desk.EndWindow(o.End)
+	}
 	if o.Close != 0 {
 		d.desk.CloseWindow(o.Close)
 	}

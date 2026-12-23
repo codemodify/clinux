@@ -36,6 +36,7 @@ type panel struct {
 
 	spaces []*tile
 	tasks  map[uint32]*tile
+	pins   map[string]*tile // apps kept on the panel with no window open
 	trays  map[string]*tile
 
 	applets    map[string]*tile            // by name
@@ -86,7 +87,7 @@ func (s *shell) layPanels() {
 func (p *panel) close() { p.win.Close() }
 
 func (s *shell) newPanel(x talk.Screen, pp panelPrefs, thin bool) (*panel, error) {
-	p := &panel{s: s, screen: x, prefs: pp, thin: thin, tasks: map[uint32]*tile{}, trays: map[string]*tile{}, applets: map[string]*tile{}}
+	p := &panel{s: s, screen: x, prefs: pp, thin: thin, tasks: map[uint32]*tile{}, pins: map[string]*tile{}, trays: map[string]*tile{}, applets: map[string]*tile{}}
 	p.bar = newBar(pp.edge())
 	p.bar.hovered = func(in bool) { p.hovered(in) }
 	at, _ := pp.place(x.Area, thin)
@@ -328,71 +329,6 @@ func (s *shell) turn(up bool) {
 	}
 }
 
-// windows are those of this workspace on this screen.
-func (p *panel) windows() {
-	s := p.s
-	here, changed := map[uint32]bool{}, false
-	for _, w := range s.state.Windows {
-		if w.Space != s.state.Space || w.Screen != p.screen.Name && len(s.state.Screens) > 1 {
-			continue
-		}
-		here[w.ID] = true
-		t := p.tasks[w.ID]
-		if t == nil {
-			id := w.ID
-			t = newTile(0, "", "", func() { s.task(id) })
-			t.widest, t.height = 190, 28
-			t.middle = func() { s.send(talk.Order{Close: id}) }
-			t.menu = func(at paint2d.Point) { p.taskMenu(t, id, at) }
-			p.tasks[w.ID] = t
-			p.bar.tasks.Add(t)
-			changed = true
-		}
-		name := s.title(w)
-		app := s.appOf(w.App)
-		// A title that only repeats the app's id, as "office-calculator", says less than its name.
-		if (name == "" || name == w.App) && app != nil {
-			name = app.Name
-		}
-		if name == "" {
-			name = w.App
-		}
-		var pic *picture
-		if app != nil {
-			pic = s.pictures.of(app.Icon)
-		}
-		if pic == nil {
-			pic = s.pictures.of(w.App)
-		}
-		mark := style.IconWindows
-		if pic != nil {
-			mark = style.IconNone
-		}
-		if t.picture != pic {
-			t.picture = pic
-			t.Invalidate()
-		}
-		text := name
-		if p.prefs.upright() { // the app's picture only
-			text = ""
-		}
-		t.set(mark, text, name)
-		t.flag(&t.on, w.Active)
-		t.flag(&t.faded, w.Minimized)
-	}
-	for id, t := range p.tasks {
-		if !here[id] {
-			p.bar.tasks.Remove(t)
-			delete(p.tasks, id)
-			changed = true
-		}
-	}
-	if changed {
-		p.bar.RequestLayout()
-		p.bar.Invalidate()
-	}
-}
-
 // task brings a window to the front, or puts it away if it is there.
 func (s *shell) task(id uint32) {
 	for _, w := range s.state.Windows {
@@ -404,27 +340,6 @@ func (s *shell) task(id uint32) {
 		} else {
 			s.send(talk.Order{Activate: id})
 		}
-	}
-}
-
-func (p *panel) taskMenu(t *tile, id uint32, at paint2d.Point) {
-	s := p.s
-	var lines []*widgets.MenuItem
-	for _, w := range s.state.Windows {
-		if w.ID != id {
-			continue
-		}
-		if a := s.appOf(w.App); a != nil {
-			app := *a
-			lines = append(lines, &widgets.MenuItem{Text: "New window", Icon: style.IconNew, OnClick: func() { s.run(app.NewWindowCommand()...) }})
-		}
-		lines = append(lines, &widgets.MenuItem{Text: "Put away", Icon: style.IconMinus, Disabled: w.Minimized, OnClick: func() { s.send(talk.Order{Minimize: id}) }},
-			&widgets.MenuItem{Text: "Take a picture of it", Icon: style.IconImage, OnClick: func() { s.picture(talk.Picture{Window: id}) }},
-			&widgets.MenuItem{Separator: true},
-			&widgets.MenuItem{Text: "Close", Icon: style.IconClose, OnClick: func() { s.send(talk.Order{Close: id}) }})
-	}
-	if len(lines) > 0 {
-		s.hang(t, at, lines)
 	}
 }
 

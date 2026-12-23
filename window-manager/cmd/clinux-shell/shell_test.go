@@ -628,3 +628,42 @@ func TestPanelEdges(t *testing.T) {
 		t.Fatal("the pointer at the edge does not bring the panel back")
 	}
 }
+
+// Pinned apps and windows in one row; Super+Alt and a number; an app's count.
+func TestPinned(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d.s.apps = append(d.s.apps, entries.App{ID: "org.example.Notes", Name: "Notes", Exec: []string{"notes"},
+		Actions: []entries.Action{{Name: "A new note", Exec: []string{"notes", "--new"}}}})
+	if err := d.s.savePanelPrefs(panelPrefs{Pinned: []string{"org.example.Notes", "org.example.Mail"}}); err != nil {
+		t.Fatal(err)
+	}
+	a := d.s.panels["A"]
+	kids := a.bar.tasks.Children()
+	if len(kids) != 3 || kids[0] != a.pins["org.example.Notes"] || kids[1] != a.tasks[2] || kids[2] != a.tasks[1] {
+		t.Fatalf("the row is %d long: %v", len(kids), kids)
+	}
+	d.s.panelApp(1)
+	if r := d.last().Run; !slices.Equal(r, []string{"notes"}) {
+		t.Errorf("Super+Alt+1 ran %q", r)
+	}
+	d.s.panelApp(3) // the terminal, in front, alone: put away
+	if d.last().Minimize != 1 {
+		t.Errorf("Super+Alt+3: %+v", d.last())
+	}
+	d.s.panelApp(2)
+	if d.last().Activate != 2 {
+		t.Errorf("Super+Alt+2: %+v", d.last())
+	}
+	d.s.heardLauncher("application://org.example.Mail.desktop", map[string]dbus.Variant{
+		"count": dbus.MakeVariant(int64(3)), "count-visible": dbus.MakeVariant(true),
+		"progress": dbus.MakeVariant(0.4), "progress-visible": dbus.MakeVariant(true)})
+	if m := a.tasks[2]; m.badge != "3" || m.progress != 0.4 {
+		t.Errorf("the mail's count %q and progress %v", m.badge, m.progress)
+	}
+	d.see(a.win, "panel-pinned")
+	d.s.setPinned("org.example.Notes", false)
+	if a = d.s.panels["A"]; len(a.bar.tasks.Children()) != 2 || slices.Contains(d.s.panelPrefs.Pinned, "org.example.Notes") {
+		t.Error("Notes is still on the panel")
+	}
+}

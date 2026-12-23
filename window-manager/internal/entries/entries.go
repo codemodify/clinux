@@ -29,6 +29,14 @@ type App struct {
 	// NewWindow opens one more window of an app that keeps one window of its own, from
 	// its "new-window" action; or nothing.
 	NewWindow []string
+	// Actions are the other things it offers to do from its picture: "New private window".
+	Actions []Action
+}
+
+// Action is one of an app's actions, as its desktop file has them.
+type Action struct {
+	Name string
+	Exec []string
 }
 
 // Apps are the apps to offer, by name. The first folder that has an app wins.
@@ -147,9 +155,18 @@ func read(path string) (App, bool) {
 		}
 	}
 	a.Exec = command(text(fields["Exec"]), a, path, nil)
-	if slices.Contains(strings.Split(fields["Actions"], ";"), "new-window") {
-		if action, ok := groupOf(path, "Desktop Action new-window"); ok {
-			a.NewWindow = command(text(action["Exec"]), a, path, nil)
+	for _, id := range strings.Split(fields["Actions"], ";") {
+		action, ok := groupOf(path, "Desktop Action "+id)
+		if id == "" || !ok {
+			continue
+		}
+		exec := command(text(action["Exec"]), a, path, nil)
+		switch name := local(action, "Name"); {
+		case len(exec) == 0:
+		case id == "new-window":
+			a.NewWindow = exec
+		case name != "" && len(a.Actions) < 10:
+			a.Actions = append(a.Actions, Action{Name: name, Exec: exec})
 		}
 	}
 	return a, a.Name != "" && len(a.Exec) > 0
@@ -246,6 +263,9 @@ func (a App) NewWindowCommand() []string {
 	}
 	return a.Command()
 }
+
+// ActionCommand does one of its actions.
+func (a App) ActionCommand(x Action) []string { return a.with(x.Exec) }
 
 func (a App) with(c []string) []string {
 	if a.Folder != "" {

@@ -3,7 +3,10 @@ package apps
 import (
 	"errors"
 	"image"
+	"os"
 	"slices"
+	"syscall"
+	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/link"
 	say "github.com/codemodify/clinux/window-manager/internal/talk"
@@ -34,6 +37,27 @@ func (d *Desk) CloseWindow(id uint32) {
 	if w := d.window(id); w != nil {
 		w.Close()
 	}
+}
+
+// EndWindow ends the program of a window that does not answer: it is asked to stop,
+// and made to a few seconds later. Programs of our own are never ended so.
+func (d *Desk) EndWindow(id uint32) {
+	w := d.window(id)
+	if w == nil || w.object.Client.Trusted() {
+		return
+	}
+	pid := w.object.Client.Process()
+	if pid <= 1 || pid == os.Getpid() {
+		return
+	}
+	// Found by a pidfd, so the second signal can not reach another program given the
+	// same number since.
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return
+	}
+	p.Signal(syscall.SIGTERM)
+	time.AfterFunc(3*time.Second, func() { p.Signal(syscall.SIGKILL); p.Release() })
 }
 
 // UseLanguage has a language typed in, by its place in the list.

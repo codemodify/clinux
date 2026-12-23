@@ -112,10 +112,15 @@ type tile struct {
 	wheel   func(up bool)
 	down    bool
 	turned  float32
+	// What an app tells of itself on its picture: a count, and how far a task is (0 to 1,
+	// or below 0 for none).
+	badge    string
+	progress float32
+	pinned   bool // an app kept on the panel with no window open
 }
 
 func newTile(mark style.ToolIcon, text, tip string, do func()) *tile {
-	t := &tile{mark: mark, text: text, tip: tip, do: do}
+	t := &tile{mark: mark, text: text, tip: tip, do: do, progress: -1}
 	t.Init(t)
 	return t
 }
@@ -250,9 +255,34 @@ func (t *tile) Paint(ctx *paint2d.Context) {
 		}
 		f.Draw(ctx, text, paint2d.Pt(x, (b.Dy()-f.Height())/2), ink)
 	}
+	t.paintBadge(ctx, b)
 	if t.Focused() && t.KeyNav() {
 		lk.DrawFocusRing(ctx, b)
 	}
+}
+
+// paintBadge draws an app's count at the top corner, and how far its task is along the
+// bottom.
+func (t *tile) paintBadge(ctx *paint2d.Context, b paint2d.Rect) {
+	lk := t.Look()
+	p := lk.Palette()
+	d := func(v float32) float32 { return style.Dip(lk, v) }
+	if t.progress >= 0 {
+		w := b.Dx() - 2*d(6)
+		ctx.DrawRoundRect(paint2d.XYWH(d(6), b.Dy()-d(4), w, d(2.5)), d(1.25), d(1.25), paint2d.Fill(p.Text.WithAlpha(0.2)))
+		ctx.DrawRoundRect(paint2d.XYWH(d(6), b.Dy()-d(4), w*min(t.progress, 1), d(2.5)), d(1.25), d(1.25), paint2d.Fill(p.Accent))
+	}
+	if t.badge == "" {
+		return
+	}
+	f := lk.BoldFont()
+	tall := f.Height()
+	w := max(f.Advance(t.badge)+d(6), tall)
+	// On the corner of the app's picture, where it is drawn.
+	x := min(d(tilePad), max((b.Dx()-t.icon())/2, 0)) + t.icon() - w*0.6
+	box := paint2d.XYWH(min(x, b.Dx()-w), 0, w, tall)
+	ctx.DrawRoundRect(box, tall/2, tall/2, paint2d.Fill(p.Danger))
+	f.Draw(ctx, t.badge, paint2d.Pt(box.Min.X+(w-f.Advance(t.badge))/2, box.Min.Y), style.Contrast(p.Danger))
 }
 
 func (t *tile) paintMark(ctx *paint2d.Context, box paint2d.Rect, ink paint2d.Color) {
