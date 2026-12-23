@@ -209,8 +209,11 @@ Settings (system-config and its three windows):
    setting tried for this session only, then kept or dropped; a lock mark on what needs a
    password, and how long an approval still lasts; links between related pages, and
    settings links any app or notice can open. **Done 2026-12-23.**
-2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, but for company cable networks (wired 802.1X):
-   the owner chose our own 802.1X client in Go for them (2026-12-23), not wpa_supplicant.
+2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, company cable
+   networks too: our own 802.1X client in Go (the owner's choice), alinux's
+   system-wired-auth: EAP-TLS, PEAPv0 with MSCHAPv2, EAP-TTLS with PAP or MSCHAPv2;
+   Settings, Network, "Company sign-in" on each cable card. Tested against a TLS server
+   playing the switch and RADIUS; a real company network waits for real hardware.
 3. Keyboard shortcuts: every one in one place, clashes found. **Done 2026-12-23**:
    the Keyboard shortcuts page, your own shortcuts, and the shell's list (Super+/) says
    what was changed.
@@ -243,7 +246,11 @@ Settings (system-config and its three windows):
    backup of files and settings. **In part 2026-12-23**: Health shows the device's
    security (Secure Boot, the TPM, disk encryption, the firewall, signing in); Users
    names one person signed in by itself once after each start (clinux-login, its own
-   pam.d service). The owner's choices (2026-12-23): firmware updates by fwupd;
+   pam.d service). **Done 2026-12-23** as the owner chose: firmware updates by fwupd
+   (Settings, Firmware); fingerprint by fprintd at the lock screen (clinux-lock-finger,
+   checked while the password can be typed; Settings, Sign-in options, enrols); a PIN for
+   the lock screen (internal/pin, goframework's auth-password); backup by alinux's
+   system-backup, each day by a user timer (Settings, Backup). Their choices: firmware updates by fwupd;
    fingerprint by fprintd; a PIN for the lock screen only (the first login after a
    start still needs the password; a few wrong PINs, and only the password works);
    backup by our own Go tool, the person's files to a drive or a network folder,
