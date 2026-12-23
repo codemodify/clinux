@@ -33,6 +33,9 @@ type panel struct {
 	tasks  map[uint32]*tile
 	trays  map[string]*tile
 
+	applets    map[string]*tile            // by name
+	appletRows map[string]*widgets.FlexBox // by place
+
 	clock, film, language, network, bluetooth, sound, battery, bell *tile
 	recording, filming                                              *tile // the microphone and a camera in use
 }
@@ -73,13 +76,19 @@ func (s *shell) layPanels() {
 func (p *panel) close() { p.win.Close() }
 
 func (s *shell) newPanel(x talk.Screen) (*panel, error) {
-	p := &panel{s: s, screen: x, tasks: map[uint32]*tile{}, trays: map[string]*tile{}}
+	p := &panel{s: s, screen: x, tasks: map[uint32]*tile{}, trays: map[string]*tile{}, applets: map[string]*tile{}}
 	p.bar = newBar()
+	p.appletRows = map[string]*widgets.FlexBox{}
+	for _, place := range []string{"start", "middle", "end"} {
+		p.appletRows[place] = widgets.NewRow().WithGap(2).WithAlign(layout.AlignCenter)
+	}
 	start := newTile(markApps, "", "Apps (Super)", func() { s.do("launcher") })
 	p.bar.start.Add(start)
+	p.bar.start.Add(p.appletRows["start"])
 	p.clock = newTile(0, "", "", func() { s.do("notices") })
 	p.clock.strong = true
 	p.bar.middle.Add(p.clock)
+	p.bar.middle.Add(p.appletRows["middle"])
 
 	settings := func(area string) func() { return func() { s.run(talk.Settings, area) } }
 	p.film = newTile(style.IconVideo, "", "The screen or a window is being shared", nil)
@@ -99,6 +108,7 @@ func (s *shell) newPanel(x talk.Screen) (*panel, error) {
 	p.recording.on, p.filming.on = true, true
 	p.bell = newTile(style.IconBell, "", "", func() { s.do("notices") })
 	quick := newTile(markPower, "", "Quick settings (Super+A)", func() { s.do("quick") })
+	p.bar.end.Add(p.appletRows["end"])
 	for _, t := range []*tile{p.recording, p.filming, p.film, p.language, p.network, p.bluetooth, p.sound, p.battery, p.bell, quick} {
 		p.bar.end.Add(t)
 	}
@@ -134,6 +144,7 @@ func (p *panel) update() {
 	p.workspaces()
 	p.windows()
 	p.trayItems()
+	p.appletTiles()
 
 	show(p.film, s.state.Films > 0)
 	show(p.recording, s.status.Recording != "")

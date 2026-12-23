@@ -250,7 +250,14 @@ Desktop (clinux-shell, clinux-display):
 9. Add-ons: "applets describe, the shell draws". Each applet is its own sandboxed
    program that sends a description; the shell draws it in the look. Signed, from App
    Katalog, with permissions asked at install; placed and set in system-config. Our own
-   clock, battery and network parts use it too.
+   clock, battery and network parts use it too. **Done in part 2026-12-23**:
+   window-manager/internal/applet (an applet writes a JSON line for each look: a mark of
+   the look's set by name, words, a tip, a menu; it reads a line for each click, wheel
+   or menu line), applets installed by a file in clinux/applets, run in their sandbox
+   with `system-sandbox run`, started again when they end; the shell draws them at the
+   start, beside the clock or at the end; Settings has Panel add-ons; one of our own,
+   clinux-applet-load. Left: App Katalog to install and sign them (its repository is
+   not ours to change here), and our own parts moved onto the same model with step 10.
 10. The bar as settings: on any edge, floating, hiding when covered; an edit mode, and
     every part on or off.
 11. Smart app icons (pinned and open in one row, Super+1..9, previews, right-click

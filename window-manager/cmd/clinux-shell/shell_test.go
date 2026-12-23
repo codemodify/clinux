@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"github.com/codemodify/clinux/window-manager/internal/applet"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -533,5 +535,52 @@ func TestInUse(t *testing.T) {
 	}
 	if users := cameraUsers(proc); !slices.Equal(users, []string{"cheese"}) {
 		t.Errorf("the camera is used by %q", users)
+	}
+}
+
+// An applet turned on in Settings is started, shows on the panel as it says, hears a
+// click and a menu line, and goes when turned off.
+func TestApplets(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	folder, events := t.TempDir(), filepath.Join(t.TempDir(), "events")
+	script := `echo '{"mark":"cloud","text":"12°","tip":"Weather","menu":[{"id":"refresh","text":"Again"}]}'
+while read line; do echo "$line" >> '` + events + `'; echo '{"mark":"cloud","text":"13°"}'; done`
+	manifest, _ := json.Marshal(applet.Manifest{Title: "Weather", Command: []string{"sh", "-c", script}})
+	os.WriteFile(filepath.Join(folder, "weather.json"), manifest, 0o644)
+	d.s.applets.folders = []string{folder}
+	turn := func(on ...string) {
+		data, _ := json.Marshal(applet.Prefs{On: on})
+		os.MkdirAll(filepath.Dir(applet.PrefsFile()), 0o700)
+		os.WriteFile(applet.PrefsFile(), data, 0o600)
+		d.s.applets.prefsAt = time.Time{}
+		d.s.readApplets(false)
+	}
+	turn("weather", "missing")
+	defer turn()
+	a := d.s.panels["A"]
+	until := func(what string, ok func() bool) {
+		for range 500 {
+			d.s.app.DrainPosted()
+			if ok() {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal(what)
+	}
+	until("the applet shows", func() bool { w := a.applets["weather"]; return w != nil && w.Visible() && w.text == "12°" })
+	w := a.applets["weather"]
+	if w.tip != "Weather" || len(d.s.applets.on) != 1 {
+		t.Fatal(w.tip, len(d.s.applets.on))
+	}
+	d.see(a.win, "panel-applet")
+	// It has a menu and takes no clicks, so a click opens the menu; a line chosen is told.
+	d.s.applets.on[0].run.Send(applet.Event{Do: "menu", ID: "refresh"})
+	until("the applet heard nothing", func() bool { b, _ := os.ReadFile(events); return strings.Contains(string(b), `"id":"refresh"`) })
+	until("the applet's new look", func() bool { return w.text == "13°" })
+	turn()
+	if len(a.applets) != 0 || len(a.appletRows["end"].Children()) != 0 {
+		t.Fatal("the applet stays")
 	}
 }

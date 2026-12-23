@@ -40,6 +40,8 @@ type shell struct {
 	used     map[string]int    // how often each app was started
 	names    map[string]string // of the languages
 
+	applets applets
+
 	panels map[string]*panel
 	strips map[string]int
 

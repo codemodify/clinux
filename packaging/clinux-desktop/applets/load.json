@@ -1,0 +1,5 @@
+{
+  "title": "Processor and memory",
+  "about": "How busy the processor is; a click shows the memory in use too",
+  "command": ["clinux-applet-load"]
+}
