@@ -240,6 +240,13 @@ Desktop (clinux-shell, clinux-display):
     with a live preview.
 15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.
 16. The menus of the app in use in the top bar.
+17. A dock, from [dock-study.md](dock-study.md) (owner, 2026-12-23): the bar and the dock
+    each on one edge, never the same one, so they never overlap; at first the bar on
+    top and the dock on the left, the dock as DockX and Plank are (small, floating,
+    hidden when a window covers it, a click shows the app's windows). All the study's
+    features: apps and indicators, the window list on click, menus and dropping files,
+    placement and hiding per screen; macOS's magnification, genie, stacks, recent apps
+    and bin; panel mode; applets in the dock; its looks.
 
 ## C. Real machines, when the owner says it is close
 
