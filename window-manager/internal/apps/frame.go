@@ -381,6 +381,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 	d.eachLayer(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 	d.drawChoice(c, area)
 	d.eachPanel(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
+	d.drawName(c, on, area)
 	if pointer {
 		d.DrawPointer(c)
 	}

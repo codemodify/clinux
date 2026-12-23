@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -515,6 +516,9 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 	switch {
 	case s.Pick && len(s.Records) > 0:
 		r := w.chosen(a, s)
+		if s.Arrange {
+			column.Add(w.arrangement(a, s, r))
+		}
 		column.Add(w.fields(a, s, r))
 		if len(r.Defaults) > 0 {
 			b := widgets.NewButton("Defaults", func() { w.defaults(a, s, r) })
@@ -553,6 +557,48 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 	if len(buttons) > 0 {
 		column.Add(widgets.NewWrap(buttons...))
 	}
+}
+
+// arrangement shows the records of a section standing together, as screens do. A box
+// clicked is the record shown; one dragged has its new place wait for Apply, where the
+// service puts it beside the others.
+func (w *window) arrangement(a settings.Area, s settings.Section, r settings.Record) widget.Component {
+	held := map[string]settings.Values{}
+	for _, one := range s.Records {
+		held[one.Key] = w.held[formKey(a, s, one)]
+	}
+	view := newArrangement(s, r.Key, held)
+	view.onPick = func(key string) {
+		w.picked[a.ID+"/"+s.ID] = key
+		w.draw(w.shown)
+	}
+	view.onMoved = func(key string, x, y int) {
+		one, ok := s.Record(key)
+		if !ok {
+			return
+		}
+		form := formKey(a, s, one)
+		values := w.held[form]
+		if values == nil {
+			values = settings.Values{}
+		}
+		for id, v := range map[string]int{"x": x, "y": y} {
+			if value := strconv.Itoa(v); value != one.Values[id] {
+				values[id] = value
+			} else {
+				delete(values, id)
+			}
+		}
+		delete(w.held, form)
+		if len(values) > 0 {
+			w.held[form] = values
+		}
+		delete(w.wrongs, form)
+		w.picked[a.ID+"/"+s.ID] = key
+		w.draw(w.shown)
+		w.marks()
+	}
+	return view
 }
 
 // chosen is the record of a section of devices that is shown: the one chosen last,
@@ -619,7 +665,7 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 	}
 	var line *widgets.Wrap // the line of the field before, for one beside it; it folds where narrow
 	for _, field := range r.Fields(s.Fields) {
-		if !r.Has(field.ID) {
+		if !r.Has(field.ID) || field.Hidden {
 			continue
 		}
 		switch {
@@ -804,7 +850,7 @@ func (w *window) applyHeld(only string, next func()) {
 			if !errors.As(err, &known) || known.Field == "" {
 				return false
 			}
-			if field, ok := settings.FindField(p.r.Fields(p.s.Fields), known.Field); !ok || !p.r.Has(field.ID) || !field.Holds() {
+			if field, ok := settings.FindField(p.r.Fields(p.s.Fields), known.Field); !ok || !p.r.Has(field.ID) || !field.Holds() || field.Hidden {
 				return false // nowhere to show it: a message says it
 			}
 			w.wrongs[p.key] = known

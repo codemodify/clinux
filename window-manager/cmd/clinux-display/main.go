@@ -45,8 +45,10 @@ type display struct {
 	refused   map[*kms.Screen]map[string]bool // modes that did not work
 	screens   []*screen                       // those that are on, the main one first
 	paces     chan *screen
-	settings  setup.Wanted
-	lights    int
+	// identified counts the times the screens showed their names.
+	identified int
+	settings   setup.Wanted
+	lights     int
 
 	lastX, lastY float64 // of a tablet
 	locking

@@ -23,6 +23,9 @@ type Screen struct {
 	X        int     `json:"x"`
 	Y        int     `json:"y"`
 	Rotation int     `json:"rotation"` // quarter turns
+	// Main is the screen the pointer starts on, shown first over remote graphics.
+	// Without one, the machine's own screen is.
+	Main bool `json:"main,omitempty"`
 }
 
 // Input is how mice, touchpads and keyboards behave.

@@ -22,6 +22,7 @@ import (
 //	{"ask": true}    what there is now
 //	{"set": {...}}   from now on this, and nothing else that was set before
 //	{"devices": true} the device files changed: each input device is set up again
+//	{"identify": true} each screen shows its name for a few seconds
 const settingsSocket = "desktop-settings"
 
 type request struct {
@@ -29,6 +30,8 @@ type request struct {
 	Set *setup.Wanted `json:"set,omitempty"`
 	// Devices has the input devices set up again, after their device files changed.
 	Devices bool `json:"devices,omitempty"`
+	// Identify shows each screen's name on it for a few seconds.
+	Identify bool `json:"identify,omitempty"`
 
 	answer chan answer
 }
@@ -192,6 +195,9 @@ func (d *display) asked(r request) (a answer) {
 	if r.Devices && r.Set == nil {
 		d.input.Set(d.inputSettings()) // reads each device's files again
 	}
+	if r.Identify {
+		d.identify()
+	}
 	if r.Ask {
 		a.Devices = d.input.Devices()
 		i := d.inputSettings()
@@ -203,6 +209,7 @@ func (d *display) asked(r request) (a answer) {
 		for _, s := range d.connected {
 			m := d.monitor(s)
 			if c, ok := d.chosen[s]; ok {
+				c.Main = len(d.screens) > 0 && d.screens[0].Screen == s
 				a.Screens = append(a.Screens, shown{Name: m.Name, Model: m.Model, Modes: m.Modes, Screen: c})
 			}
 		}
@@ -251,4 +258,30 @@ func (d *display) light() {
 		d.lights = now
 		d.input.Light(now)
 	}
+}
+
+// identifyFor is how long each screen shows its name.
+const identifyFor = 4 * time.Second
+
+// identify shows on each screen that is on its name, as Settings lists it, and takes
+// the names away after a while.
+func (d *display) identify() {
+	names := map[string]string{}
+	for _, s := range d.screens {
+		m := d.monitor(s.Screen)
+		names[s.is.Name] = m.Name
+		if m.Model != "" {
+			names[s.is.Name] = m.Model + " (" + m.Name + ")"
+		}
+	}
+	d.desk.Identify(names)
+	d.identified++
+	n := d.identified
+	time.AfterFunc(identifyFor, func() {
+		d.saved <- func() {
+			if d.identified == n { // not shown again since
+				d.desk.Identify(nil)
+			}
+		}
+	})
 }

@@ -62,6 +62,7 @@ type Desk struct {
 	moving   bool                     // an effect goes on: paint again
 	secret   bool                     // a picture is painted for others: private windows are not shown
 	faces    map[float32]*glyphs.Face // for each scale
+	names    map[string]string        // shown large on each screen, to tell them apart
 	shadow   *paint2d.Image
 	stamps   map[any]*paint2d.Image
 

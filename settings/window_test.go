@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/codemodify/alinux/system-config/engine"
 	"github.com/codemodify/alinux/system-config/rpc"
 	. "github.com/codemodify/alinux/system-config/settings"
+	paint2d "goframework.io/graphics-paint2d"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-themes-desktop"
 	widgets "goframework.io/desktop-ui-widgets"
@@ -36,6 +38,7 @@ type machine struct {
 	keys    Values        // as the keyboard's section has them
 	mice    map[string]Values
 	apps    map[string]Values // apps playing sound, changed at once
+	shown   map[string]Values // screens, standing together
 }
 
 func (m *machine) About() Area {
@@ -91,7 +94,15 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 		apps.Records = append(apps.Records, Record{Key: key, Title: key + " player", Values: maps.Clone(m.apps[key]),
 			Options: map[string][]Option{"out": Options(key+"-speakers", key+"-headphones")}})
 	}
-	return []Section{keys, mice, apps, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
+	screens := Section{ID: "screens", Title: "Screens", List: true, Pick: true, Arrange: true, Fields: []Field{
+		{ID: "kind", Title: "Kind", Kind: Text, ReadOnly: true},
+		{ID: "x", Title: "Left", Kind: Number, Min: -9999, Max: 9999, Hidden: true},
+		{ID: "y", Title: "Top", Kind: Number, Min: -9999, Max: 9999, Hidden: true},
+	}}
+	for _, key := range []string{"left", "right"} {
+		screens.Records = append(screens.Records, Record{Key: key, Title: key + " screen", Values: maps.Clone(m.shown[key])})
+	}
+	return []Section{keys, mice, screens, apps, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
 		{ID: "automatic", Title: "Set automatically", Kind: Switch}},
 		Records: []Record{{Values: maps.Clone(m.clock)}},
@@ -119,6 +130,10 @@ func (m *machine) Apply(_ context.Context, c Change) (*Request, error) {
 		}
 		if c.Section == "mice" {
 			maps.Copy(m.mice[c.Key], c.Values)
+			return nil, nil
+		}
+		if c.Section == "screens" {
+			maps.Copy(m.shown[c.Key], c.Values)
 			return nil, nil
 		}
 		if c.Section != "clock" {
@@ -184,7 +199,9 @@ func start(t *testing.T, guard int) (*machine, *screen) {
 	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
 		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"},
 		mice: map[string]Values{"mouse-a": {"connection": "USB", "speed": "-20", "rotation": "0"}, "mouse-b": {"connection": "Bluetooth", "speed": "10"}},
-		apps: map[string]Values{"music": {"volume": "80", "out": "music-speakers"}, "film": {"volume": "50", "out": "film-speakers"}}}
+		apps: map[string]Values{"music": {"volume": "80", "out": "music-speakers"}, "film": {"volume": "50", "out": "film-speakers"}},
+		shown: map[string]Values{"left": {"kind": "Built in", "x": "0", "y": "0", "width": "1000", "height": "600"},
+			"right": {"kind": "Plugged in", "x": "1000", "y": "0", "width": "1000", "height": "600"}}}
 	e, err := engine.New(t.TempDir(), m)
 	if err != nil {
 		t.Fatal(err)
@@ -678,4 +695,64 @@ func TestSoundChangesAtOnce(t *testing.T) {
 	if s.w.put.Enabled() {
 		t.Fatal("Apply waits for a change that is made already")
 	}
+}
+
+func TestScreensDragged(t *testing.T) {
+	m, s := start(t, 0)
+	s.see("left screen", "Built in")
+	view := first[*arrangement](s)
+	// The test runs the window's loop itself (until), so this is the window's thread.
+	onUI := func(fn func()) { fn() }
+	middle := func(key string) (at paint2d.Point) {
+		onUI(func() {
+			for _, p := range view.boxes {
+				if p.key == key {
+					r := view.rect(p)
+					at = paint2d.Pt((r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2)
+				}
+			}
+		})
+		return at
+	}
+	// A click shows the screen.
+	at := middle("right")
+	onUI(func() {
+		view.MousePress(widget.MouseEvent{Pos: at})
+		view.MouseRelease(widget.MouseEvent{Pos: at})
+	})
+	s.see("Plugged in")
+	// Dragged below the other, by half its height and more.
+	view = first[*arrangement](s)
+	var k float32
+	onUI(func() { k, _ = view.view() })
+	at = middle("right")
+	to := paint2d.Pt(at.X-1000*k, at.Y+700*k)
+	onUI(func() {
+		view.MousePress(widget.MouseEvent{Pos: at})
+		view.MouseMove(widget.MouseEvent{Pos: paint2d.Pt(at.X-200, at.Y+20)})
+		view.MouseMove(widget.MouseEvent{Pos: to})
+		view.MouseRelease(widget.MouseEvent{Pos: to})
+	})
+	s.see("Apply")
+	if os.Getenv("SHOTS") != "" {
+		// The arrangement at the top of the page, for the picture.
+		now := first[*arrangement](s)
+		top := float32(0)
+		for c := widget.Component(now); c != nil; c = c.Parent() {
+			if scroll, ok := c.Parent().(*widgets.ScrollView); ok {
+				scroll.ScrollTo(top - 60)
+				break
+			}
+			top += c.Bounds().Min.Y
+		}
+		s.shot("screens")
+	}
+	s.press("Apply")
+	s.until("the place to be applied", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		x, _ := strconv.Atoi(m.shown["right"]["x"])
+		y, _ := strconv.Atoi(m.shown["right"]["y"])
+		return x > -20 && x < 20 && y > 680 && y < 720
+	})
 }

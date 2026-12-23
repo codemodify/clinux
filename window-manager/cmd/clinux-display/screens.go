@@ -206,6 +206,16 @@ func (d *display) setup() {
 			list, d.screens = append(list, s), append(d.screens, s)
 		}
 		if !again {
+			// The one chosen as the main screen comes first.
+			slices.SortStableFunc(list, func(a, b *screen) int {
+				main := func(s *screen) int {
+					if d.chosen[s.Screen].Main {
+						return 0
+					}
+					return 1
+				}
+				return main(a) - main(b)
+			})
 			d.screens = list
 			break
 		}
