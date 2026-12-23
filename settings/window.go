@@ -1205,7 +1205,7 @@ func (w *window) undo(id int, replace bool) {
 // pageIcons is each page's icon, as KDE's System Settings puts one before each page.
 var pageIcons = map[string]style.ToolIcon{
 	"keyboard": style.IconKeyboard, "mouse": style.IconMouse, "touchpad": style.IconTouchpad,
-	"touchscreen": style.IconTouchpad, "tablet": style.IconPen, "controllers": style.IconPlay, // until the framework draws their own
+	"touchscreen": style.IconTouchscreen, "tablet": style.IconTablet, "controllers": style.IconGamepad,
 	"monitors": style.IconDisplay, "network": style.IconWifi, "bluetooth": style.IconBluetooth,
 	"sound": style.IconVolume, "disks": style.IconDrive, "devices": style.IconUSB,
 	"printers": style.IconPrint, "power": style.IconBattery,
