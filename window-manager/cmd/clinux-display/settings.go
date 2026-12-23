@@ -13,6 +13,7 @@ import (
 
 	"github.com/codemodify/clinux/window-manager/internal/kms"
 	"github.com/codemodify/clinux/window-manager/internal/language"
+	"github.com/codemodify/clinux/window-manager/internal/layout"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 )
 
@@ -53,6 +54,8 @@ type answer struct {
 	// Frames is the look windows are framed in, and Looks those it can be.
 	Frames *setup.Frames `json:"frames,omitempty"`
 	Looks  []look        `json:"looks,omitempty"`
+	// Shortcuts are all of the desktop's, with the keys that do them now.
+	Shortcuts []layout.Binding `json:"shortcuts,omitempty"`
 }
 
 // shown is a connected screen as it is now.
@@ -185,6 +188,9 @@ func (d *display) asked(r request) (a answer) {
 		if err := r.Set.Check(); err != nil {
 			return answer{Error: err.Error()}
 		}
+		if _, _, err := layout.Bound(r.Set.Keys); err != nil {
+			return answer{Error: err.Error()}
+		}
 		d.settings = *r.Set
 		if bad := saveSettings(d.settings); bad != nil {
 			log.Printf("settings: %v", bad)
@@ -194,6 +200,7 @@ func (d *display) asked(r request) (a answer) {
 		d.applyIdle()
 		d.applyEffects()
 		d.applyFrames()
+		d.desk.SetShortcuts(d.settings.Keys)
 		d.applyWallpaper()
 		defer d.applyRemote() // once the screens are set up
 		d.refused = map[*kms.Screen]map[string]bool{}
@@ -215,6 +222,7 @@ func (d *display) asked(r request) (a answer) {
 		a.Effects = &effects
 		frames := d.frames()
 		a.Frames, a.Looks = &frames, looks()
+		a.Shortcuts = layout.Catalog(d.settings.Keys)
 		for _, s := range d.connected {
 			m := d.monitor(s)
 			if c, ok := d.chosen[s]; ok {

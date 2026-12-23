@@ -68,7 +68,9 @@ type Desk struct {
 	// look frames our windows, if not our own bar; lookSizes are its insets by state.
 	look      style.LookAndFeel
 	lookSizes map[[2]int]lookInsets
-	stamps   map[any]*paint2d.Image
+	stamps    map[any]*paint2d.Image
+	// bindings are the shortcuts as Settings changed them, for the window logic.
+	bindings *link.Keys
 
 	card        Card // nil if apps cannot share its memory
 	formats     *os.File

@@ -70,6 +70,12 @@ type drag struct {
 
 // Layout is the whole state.
 type Layout struct {
+	// bound is which shortcut each set of keys is, by the name it came with; own are the
+	// person's own shortcuts, each a program to start. Both from Settings, through the
+	// display.
+	bound map[string]string
+	own   map[string][]string
+
 	screens []link.Screen
 	windows map[uint32]*window
 	order   []uint32 // bottom to top
@@ -136,11 +142,14 @@ func (l *Layout) Handle(r link.Report) link.Answer {
 	case r.Hello != nil:
 		fresh := len(r.Hello.Windows) == 0 && len(r.Hello.Note) == 0
 		l.hello(r.Hello)
-		a.Shortcuts = shortcuts()
+		a.Shortcuts = l.shortcuts()
 		if fresh {
 			l.restore(&a)
 		}
 		l.begun = true
+	case r.Keys != nil:
+		l.setKeys(r.Keys)
+		a.Shortcuts = l.shortcuts()
 	case r.Opened != nil:
 		l.open(*r.Opened, r.At)
 	case r.Screens != nil:
@@ -187,6 +196,7 @@ func (l *Layout) hello(h *link.Hello) {
 	store, now := l.Store, l.Now
 	*l = *New()
 	l.Store, l.Now = store, now
+	l.setKeys(h.Keys)
 	l.screens = h.Screens
 	var n note
 	if json.Unmarshal(h.Note, &n) == nil {

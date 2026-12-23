@@ -58,6 +58,22 @@ type Report struct {
 	Pick    uint32   `json:",omitempty"` // a window chosen in the overview or among the stages
 	Visit   int      `json:",omitempty"` // a workspace chosen on the panel, from 1
 	Let     bool     `json:",omitempty"` // Alt, Super and the like are up again after a shortcut
+	Keys    *Keys    `json:",omitempty"` // the shortcuts changed in Settings, now
+}
+
+// Keys are the shortcuts the person changed: other keys for the desktop's own, by the
+// keys they came with ("" for none; several separated by commas), and shortcuts of
+// their own that start a program.
+type Keys struct {
+	Changed map[string]string `json:"changed,omitempty"`
+	Own     []OwnKey          `json:"own,omitempty"`
+}
+
+// OwnKey is a shortcut of the person's own.
+type OwnKey struct {
+	Title   string   `json:"title"`
+	Keys    string   `json:"keys"`
+	Command []string `json:"command"`
 }
 
 // Hello is the first report.
@@ -65,6 +81,7 @@ type Hello struct {
 	Screens []Screen        // never none
 	Windows []Window        // bottom to top
 	Note    json.RawMessage `json:",omitempty"` // the last one the logic gave
+	Keys    *Keys           `json:",omitempty"` // the shortcuts changed in Settings
 }
 
 type Point struct{ X, Y int }

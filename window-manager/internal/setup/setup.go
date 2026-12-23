@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/language"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 )
 
 // Screen is how a screen is set up, in the form that system-config has too.
@@ -92,6 +93,8 @@ type Wanted struct {
 	Remote *Remote `json:"remote,omitempty"`
 	// Frames are how windows whose title bar is ours are framed; nil is our own.
 	Frames *Frames `json:"frames,omitempty"`
+	// Keys are the shortcuts changed; nil is the desktop's own.
+	Keys *link.Keys `json:"keys,omitempty"`
 }
 
 // Frames are the look of the frames round windows: their border, title bar and buttons.

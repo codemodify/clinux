@@ -174,7 +174,7 @@ func TestAgain(t *testing.T) {
 
 // Whatever happens in whatever order: what is shown is on the screen and known.
 func TestAnything(t *testing.T) {
-	all := append(shortcuts(), "Escape", "Return", "Left", "Right", "Up", "Down", "Tab")
+	all := append(New().shortcuts(), "Escape", "Return", "Left", "Right", "Up", "Down", "Tab")
 	for seed := range int64(60) {
 		r, l, next := rand.New(rand.NewSource(seed)), begin(), uint32(1)
 		for range 400 {

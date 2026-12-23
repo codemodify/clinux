@@ -162,12 +162,24 @@ func (w *Window) report() {
 // Attach gives the windows to a logic that has just started.
 func (d *Desk) Attach(report func(link.Report)) {
 	d.Report = report
-	h := &link.Hello{Screens: d.about(), Note: d.note}
+	h := &link.Hello{Screens: d.about(), Note: d.note, Keys: d.bindings}
 	for _, w := range d.windows {
 		w.told = w.about()
 		h.Windows = append(h.Windows, w.told)
 	}
 	d.Report(link.Report{Hello: h})
+}
+
+// SetShortcuts gives the window logic the shortcuts as Settings changed them; nil for
+// the desktop's own.
+func (d *Desk) SetShortcuts(k *link.Keys) {
+	d.bindings = k
+	if d.Report != nil {
+		if k == nil {
+			k = &link.Keys{}
+		}
+		d.Report(link.Report{Keys: k})
+	}
 }
 
 // Detach is called when the logic has ended. Windows stay where they are, and new ones are

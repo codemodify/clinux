@@ -37,6 +37,7 @@ func (d *display) prepareLock(program string) {
 	d.applyIdle()
 	d.applyEffects()
 	d.applyFrames()
+	d.desk.SetShortcuts(d.settings.Keys)
 	d.hold()
 }
 

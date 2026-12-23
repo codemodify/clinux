@@ -113,19 +113,27 @@ var actions = map[string]func(*Layout, *link.Answer){
 	"Super+Next":            func(l *Layout, _ *link.Answer) { l.visit(l.space + 1) },
 }
 
-func shortcuts() []string {
+// setKeys takes the shortcuts as Settings changed them. Ones the display let through are
+// sound; should they not be, the desktop's own stand.
+func (l *Layout) setKeys(k *link.Keys) {
+	bound, own, err := Bound(k)
+	if err != nil {
+		bound, own, _ = Bound(nil)
+	}
+	l.bound, l.own = bound, own
+}
+
+// shortcuts are the keys the display gives here rather than to the app.
+func (l *Layout) shortcuts() []string {
+	if l.bound == nil {
+		l.setKeys(nil)
+	}
 	var out []string
-	for k := range programs {
+	for k := range l.bound {
 		out = append(out, k)
 	}
-	for k := range shell {
+	for k := range l.own {
 		out = append(out, k)
-	}
-	for k := range actions {
-		out = append(out, k)
-	}
-	for i := range spaces {
-		out = append(out, "Super+"+strconv.Itoa(i), "Super+Shift+"+strconv.Itoa(i))
 	}
 	slices.Sort(out)
 	return out
@@ -143,6 +151,15 @@ func (l *Layout) key(name string, a *link.Answer) {
 		l.corner(name)
 		return
 	}
+	if command := l.own[name]; command != nil {
+		a.Run = append(a.Run, command)
+		return
+	}
+	was, ok := l.bound[name]
+	if !ok {
+		return // keys whose shortcut was moved elsewhere, or that are none
+	}
+	name = was // what it does is known by the keys it came with
 	if p := programs[name]; p != nil {
 		a.Run = append(a.Run, p)
 		switch {
