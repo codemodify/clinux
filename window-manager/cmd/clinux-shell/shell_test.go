@@ -1181,3 +1181,45 @@ func TestDockThisSpace(t *testing.T) {
 		t.Error("every workspace's windows are not on the dock", all, windows)
 	}
 }
+
+// An app's menu says where its windows open: in the window manager's rules, keeping what
+// else a rule says and the rules of other apps.
+func TestOpensOn(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	os.MkdirAll(filepath.Dir(rulesFile()), 0o755)
+	os.WriteFile(rulesFile(), []byte(`[{"App":"org.example.Mail","Float":true},{"Title":"Picture","Above":true}]`), 0o644)
+	menu := func() *widgets.MenuItem {
+		for _, l := range d.s.appLines("org.example.Mail", 0) {
+			if l.Text == "Opens on" {
+				return l
+			}
+		}
+		t.Fatal("no Opens on")
+		return nil
+	}
+	m := menu()
+	if !m.Submenu[0].Checked {
+		t.Error("at first, where the person is")
+	}
+	m.Submenu[4].OnClick() // Workspace 2
+	if opensOn("org.example.Mail") != 2 || !menu().Submenu[4].Checked {
+		t.Fatal("not on workspace 2", string(must(os.ReadFile(rulesFile()))))
+	}
+	m.Submenu[1].OnClick()
+	if opensOn("org.example.Mail") != -1 {
+		t.Fatal("not on every workspace")
+	}
+	m.Submenu[0].OnClick()
+	rules := readRules()
+	if len(rules) != 2 || rules[0]["Float"] != true || rules[0]["Sticky"] != nil || rules[1]["Above"] != true {
+		t.Fatal("the rules", rules)
+	}
+	setOpensOn("clinux-terminal", 3)
+	setOpensOn("clinux-terminal", 0)
+	if len(readRules()) != 2 {
+		t.Error("an empty rule is kept", readRules())
+	}
+}
+
+func must[T any](v T, _ error) T { return v }

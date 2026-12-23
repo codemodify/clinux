@@ -312,7 +312,8 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 		if pinned {
 			text = "Take off " + where
 		}
-		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: text, Icon: style.IconPin, OnClick: func() { s.setPinned(id, !pinned) }})
+		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: text, Icon: style.IconPin, OnClick: func() { s.setPinned(id, !pinned) }},
+			s.opensOnMenu(id))
 	}
 	if w != nil {
 		wid := w.ID
@@ -345,11 +346,7 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 // toSpace is the menu that moves a window to another workspace: those in use, and one
 // more, at least four.
 func (s *shell) toSpace(w talk.Window) *widgets.MenuItem {
-	n := max(4, s.state.Space)
-	for _, o := range s.state.Windows {
-		n = max(n, o.Space)
-	}
-	n = min(n+1, 10)
+	n := s.spacesShown()
 	var sub []*widgets.MenuItem
 	for i := 1; i <= n; i++ {
 		sub = append(sub, &widgets.MenuItem{Text: fmt.Sprintf("Workspace %d", i), Disabled: i == w.Space, OnClick: func() {
