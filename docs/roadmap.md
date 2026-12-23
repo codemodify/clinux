@@ -196,6 +196,51 @@ Left: level meters that move live (needs a quick feed from the services); pictur
 every Settings page in the desktop test; window frame looks from goframework (R985, being
 built by the framework).
 
+## B4. Settings and desktop from every direction (owner, 2026-12-23)
+
+Two studies, [settings-study.md](settings-study.md) and [desktop-study.md](desktop-study.md),
+compared ours with GNOME, macOS, Windows, openSUSE, Fedora, KDE, COSMIC, Omarchy and
+others. The owner chose all of the following. The order is ours: what others rest on
+first, then cheap wins, then the large pieces.
+
+Settings (system-config and its three windows):
+
+1. How settings are changed: the `system-config` command shown under each Apply; any
+   setting tried for this session only, then kept or dropped; a lock mark on what needs a
+   password, and how long an approval still lasts; links between related pages, and
+   settings links any app or notice can open.
+2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X).
+3. Keyboard shortcuts: every one in one place, clashes found.
+4. Accessibility: zoom, screen reader, sticky, slow and bounce keys, on-screen keyboard,
+   colour filters, mono sound.
+5. Privacy by permission: camera, microphone, screen, files, location, and which apps
+   have each.
+6. A health page first, and each service's logs.
+7. Region formats; firewall per network; Wi-Fi hotspot and paid connections; disk
+   clean-up.
+8. Firmware updates and device security; sign-in by fingerprint, PIN or automatically;
+   backup of files and settings.
+
+Desktop (clinux-shell, clinux-display):
+
+9. Add-ons: "applets describe, the shell draws". Each applet is its own sandboxed
+   program that sends a description; the shell draws it in the look. Signed, from App
+   Katalog, with permissions asked at install; placed and set in system-config. Our own
+   clock, battery and network parts use it too.
+10. The bar as settings: on any edge, floating, hiding when covered; an edit mode, and
+    every part on or off.
+11. Smart app icons (pinned and open in one row, Super+1..9, previews, right-click
+    actions, badges and progress, End task); status extras (privacy dots, media controls,
+    a clock with a calendar, the tray folded, workspace styles).
+12. Quick settings that can be arranged; a small panel per topic by key; a searchable
+    menu of system commands; emoji picker; screen recording; focus timer.
+13. Experiences to pick from, each a set of settings: today's bar, Familiar (Windows),
+    Studio (macOS, with a dock), Workbench (KDE and GNOME), Keyboard (Omarchy).
+14. Theme everything: one switch for the bar, window frames, terminal and our apps,
+    with a live preview.
+15. Widgets on the desktop, on a board, on the lock screen, and a side sheet.
+16. The menus of the app in use in the top bar.
+
 ## C. Real machines, when the owner says it is close
 
 9. The owner's Intel or AMD machine: the real graphics card with pictures shown
