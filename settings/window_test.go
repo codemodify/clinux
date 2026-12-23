@@ -102,7 +102,7 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 	for _, key := range []string{"left", "right"} {
 		screens.Records = append(screens.Records, Record{Key: key, Title: key + " screen", Values: maps.Clone(m.shown[key])})
 	}
-	return []Section{keys, mice, screens, apps, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
+	return []Section{keys, mice, screens, apps, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Admin: true, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
 		{ID: "automatic", Title: "Set automatically", Kind: Switch}},
 		Records: []Record{{Values: maps.Clone(m.clock)}},
@@ -418,6 +418,48 @@ func TestTry(t *testing.T) {
 	s.until("the trial to end", func() bool { return !s.w.trial.Visible() })
 	if m.value("automatic") != Off {
 		t.Error("a kept change went back")
+	}
+}
+
+// approving holds an approval for two minutes once a change was made.
+type approving struct {
+	rpc.Service
+	made *atomic.Bool
+}
+
+func (a approving) Apply(ctx context.Context, r Request, progress func(string)) (*engine.Pending, error) {
+	a.made.Store(true)
+	return a.Service.Apply(ctx, r, progress)
+}
+
+func (a approving) Approval(context.Context) (time.Duration, error) {
+	if a.made.Load() {
+		return 2 * time.Minute, nil
+	}
+	return 0, nil
+}
+
+func TestAdminMarks(t *testing.T) {
+	wrap = func(r rpc.Service) rpc.Service { return approving{r, &atomic.Bool{}} }
+	defer func() { wrap = nil }()
+	m, s := start(t, 0)
+	s.see("Changes here ask for an administrator's password")
+	if s.w.put.Icon == style.IconLock {
+		t.Fatal("Apply is marked with nothing set")
+	}
+	s.win.ClickComponent(last[*widgets.Switch](s))
+	if s.w.put.Icon != style.IconLock {
+		t.Fatal("Apply is not marked")
+	}
+	s.shot("admin")
+	s.press("Apply")
+	s.until("the change and the approval", func() bool { return m.value("automatic") == Off && s.w.approval.Visible() })
+	if s.w.approval.Text != "Approved for 2 more minutes" {
+		t.Errorf("the approval says %q", s.w.approval.Text)
+	}
+	s.win.ClickComponent(last[*widgets.Switch](s))
+	if s.w.put.Icon == style.IconLock {
+		t.Error("Apply is marked while approved")
 	}
 }
 

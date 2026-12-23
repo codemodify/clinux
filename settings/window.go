@@ -56,7 +56,12 @@ type window struct {
 	bar    *widgets.FlexBox           // Reset and Apply
 	put    *widgets.Button            // Apply
 	tryIt  *widgets.Button            // Try: apply for now
-	trying bool                       // the next Apply is a Try
+	// approval says how long an administrator's approval of this program's changes
+	// still holds; approved is until when, as the service said after the last change.
+	approval     *widgets.Label
+	approved     time.Time
+	approvalTick *time.Timer
+	trying       bool // the next Apply is a Try
 	// trial tells of a change tried for now, with Keep and Undo.
 	trial     *widgets.FlexBox
 	trialText *widgets.Label
@@ -190,6 +195,9 @@ func newWindow(post func(func())) *window {
 	top := widgets.NewRow().WithGap(12).WithPadding(24, 18, 24, 12).WithAlign(layout.AlignCenter)
 	top.AddFlex(heading, 1)
 	top.Add(w.status)
+	w.approval = muted("")
+	w.approval.SetVisible(false)
+	top.Add(w.approval)
 	top.Add(w.again)
 	top.Add(changes)
 	w.held, w.wrongs, w.forms, w.picked = map[string]settings.Values{}, map[string]*settings.Error{}, map[string]*form{}, map[string]string{}
@@ -555,6 +563,74 @@ func (w *window) section(a settings.Area, s settings.Section) widget.Component {
 	return column
 }
 
+// adminPassword is said of what asks for an administrator's password.
+const adminPassword = "Asks for an administrator's password"
+
+// actionButton runs an action; a lock marks one that asks for a password.
+func (w *window) actionButton(a settings.Area, s settings.Section, r settings.Record, action settings.Action) *widgets.Button {
+	b := widgets.NewButton(action.Title, func() { w.do(a, s, r, action) })
+	b.Tip = action.Help
+	if action.Admin {
+		b.Icon = style.IconLock
+		b.Tip = strings.TrimPrefix(b.Tip+". "+adminPassword, ". ")
+	}
+	return b
+}
+
+// adminNote says what in a section asks for an administrator's password, if anything.
+func adminNote(s settings.Section) string {
+	admin := func(a settings.Action) bool { return a.Admin }
+	actions := slices.ContainsFunc(s.Actions, admin) ||
+		slices.ContainsFunc(s.Records, func(r settings.Record) bool { return slices.ContainsFunc(r.Actions, admin) })
+	switch {
+	case s.Admin && (len(s.Fields) > 0 || actions):
+		return "Changes here ask for an administrator's password"
+	case actions:
+		return "Some actions here ask for an administrator's password"
+	}
+	return ""
+}
+
+// showApproval says how long the approval of changes still holds, and says it again
+// each minute until it ends.
+func (w *window) showApproval() {
+	if w.approvalTick != nil {
+		w.approvalTick.Stop()
+	}
+	left := time.Until(w.approved)
+	w.approval.SetVisible(left > 0)
+	if left > 0 {
+		minutes := int((left + time.Minute - 1) / time.Minute)
+		text := "Approved for another minute"
+		if minutes > 1 {
+			text = fmt.Sprintf("Approved for %d more minutes", minutes)
+		}
+		w.approval.SetText(text)
+		w.approvalTick = time.AfterFunc(min(left, time.Minute), func() { w.post(w.showApproval) })
+	}
+	w.put.Icon = style.IconNone
+	w.put.Tip = ""
+	if left <= 0 && w.heldAdmin() {
+		w.put.Icon, w.put.Tip = style.IconLock, adminPassword
+	}
+	w.bar.RequestLayout()
+}
+
+// heldAdmin tells whether something set on the page asks for a password to apply.
+func (w *window) heldAdmin() bool {
+	for _, s := range w.shown.Sections {
+		if !s.Admin {
+			continue
+		}
+		for _, r := range s.Records {
+			if len(w.held[formKey(w.shown, s, r)]) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Section) {
 	if s.Title != a.Title {
 		title := widgets.NewLabel(s.Title)
@@ -563,6 +639,9 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 	}
 	if s.Help != "" {
 		column.Add(muted(s.Help))
+	}
+	if note := adminNote(s); note != "" {
+		column.Add(muted(note))
 	}
 	var buttons []widget.Component
 	switch {
@@ -578,7 +657,7 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 			buttons = append(buttons, b)
 		}
 		for _, action := range r.Actions {
-			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+			buttons = append(buttons, w.actionButton(a, s, r, action))
 		}
 	case s.Each && len(s.Records) > 0:
 		for _, r := range s.Records {
@@ -586,7 +665,7 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 			column.Add(w.fields(a, s, r))
 			var own []widget.Component
 			for _, action := range r.Actions {
-				own = append(own, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+				own = append(own, w.actionButton(a, s, r, action))
 			}
 			if len(own) > 0 {
 				column.Add(widgets.NewWrap(own...))
@@ -598,13 +677,11 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 		r := s.Records[0]
 		column.Add(w.fields(a, s, r))
 		for _, action := range r.Actions {
-			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+			buttons = append(buttons, w.actionButton(a, s, r, action))
 		}
 	}
 	for _, action := range s.Actions {
-		b := widgets.NewButton(action.Title, func() { w.do(a, s, settings.Record{}, action) })
-		b.Tip = action.Help
-		buttons = append(buttons, b)
+		buttons = append(buttons, w.actionButton(a, s, settings.Record{}, action))
 	}
 	if len(buttons) > 0 {
 		column.Add(widgets.NewWrap(buttons...))
@@ -821,7 +898,7 @@ func (w *window) marks() {
 	w.tryIt.SetEnabled(changed && w.heldParts() == 1) // one change is tried at a time
 	w.command.SetText(w.asCommand())
 	w.command.SetVisible(changed)
-	w.bar.RequestLayout()
+	w.showApproval()
 }
 
 // heldParts counts the records on the page with values not applied yet.
@@ -1177,7 +1254,12 @@ func (w *window) apply(request settings.Request, title string, long bool, handle
 				w.post(func() { p.add(text) })
 			}
 		})
+		var left time.Duration
+		if a, ok := w.service.(rpc.Approvals); ok {
+			left, _ = a.Approval(context.Background())
+		}
 		return func() {
+			w.approved = time.Now().Add(left)
 			if w.working--; w.working == 0 {
 				w.say("")
 				// What was set in a section that takes changes at once while this one
