@@ -538,7 +538,7 @@ func (d *desktop) sessionStep() {
 func (d *desktop) recording() {
 	// Ctrl+Print records the screen into a WebM of VP9 pictures; again, it stops and the
 	// file is finished: its Segment's size (bytes 41 to 48, after the EBML header of 36)
-	// written at the end, in place of "unknown".
+	// written at the end, in place of "unknown", and its cues (1C53BB6B; bytes, not UTF-8).
 	recordings := `"/home/` + user + `/Videos/Screen recordings"`
 	count := func() string { return strings.TrimSpace(d.guest("ls " + recordings + " 2>/dev/null | wc -l")) }
 	before, _ := strconv.Atoi(count())
@@ -552,7 +552,7 @@ func (d *desktop) recording() {
 	d.untilOr("a recording finished", 60*time.Second, func() {
 		fmt.Println(d.guest("ls -la " + recordings + "; f=$(ls -td " + recordings + "/*.webm | head -1); head -c 64 \"$f\" | od -An -tx1; grep -c V_VP9 \"$f\"; journalctl -b --no-pager | grep -iE 'record|clinux-display' | tail -40; true"))
 	}, func() bool {
-		return strings.TrimSpace(d.guest(`f=$(ls -td ` + recordings + `/*.webm | head -1); [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = 1a45dfa3 ] && grep -q V_VP9 "$f" && [ "$(od -An -tx1 -j 36 -N 4 "$f" | tr -d ' \n')" = 18538067 ] && [ "$(od -An -tx1 -j 40 -N 8 "$f" | tr -d ' \n')" != 01ffffffffffffff ] && echo ok || echo no`)) == "ok"
+		return strings.TrimSpace(d.guest(`f=$(ls -td ` + recordings + `/*.webm | head -1); [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" = 1a45dfa3 ] && grep -q V_VP9 "$f" && [ "$(od -An -tx1 -j 36 -N 4 "$f" | tr -d ' \n')" = 18538067 ] && [ "$(od -An -tx1 -j 40 -N 8 "$f" | tr -d ' \n')" != 01ffffffffffffff ] && LC_ALL=C grep -qaP '\x1c\x53\xbb\x6b' "$f" && echo ok || echo no`)) == "ok"
 	})
 }
 

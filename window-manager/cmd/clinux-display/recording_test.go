@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"io"
@@ -58,6 +59,10 @@ func TestRecording(t *testing.T) {
 		t.Fatal(done)
 	}
 
+	raw, _ := os.ReadFile(path)
+	if !bytes.Contains(raw, []byte{0x1c, 0x53, 0xbb, 0x6b}) {
+		t.Error("the file has no cues: it cannot be seeked in")
+	}
 	data, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
