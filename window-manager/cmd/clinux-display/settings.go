@@ -21,11 +21,14 @@ import (
 //
 //	{"ask": true}    what there is now
 //	{"set": {...}}   from now on this, and nothing else that was set before
+//	{"devices": true} the device files changed: each input device is set up again
 const settingsSocket = "desktop-settings"
 
 type request struct {
 	Ask bool          `json:"ask,omitempty"`
 	Set *setup.Wanted `json:"set,omitempty"`
+	// Devices has the input devices set up again, after their device files changed.
+	Devices bool `json:"devices,omitempty"`
 
 	answer chan answer
 }
@@ -39,6 +42,8 @@ type answer struct {
 	Effects  *setup.Effects `json:"effects,omitempty"`
 	// Languages are those that can be typed in, for input.languages.
 	Languages []language.Language `json:"languages,omitempty"`
+	// Devices are the input devices there are, and how each is set.
+	Devices []setup.Device `json:"devices,omitempty"`
 }
 
 // shown is a connected screen as it is now.
@@ -184,7 +189,11 @@ func (d *display) asked(r request) (a answer) {
 		d.refused = map[*kms.Screen]map[string]bool{}
 		d.setup()
 	}
+	if r.Devices && r.Set == nil {
+		d.input.Set(d.inputSettings()) // reads each device's files again
+	}
 	if r.Ask {
+		a.Devices = d.input.Devices()
 		i := d.inputSettings()
 		a.Input, a.Touchpad, a.Languages = &i, d.input.Touchpad(), language.All()
 		idle := d.idleSettings()

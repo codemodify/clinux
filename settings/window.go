@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,8 +48,9 @@ type window struct {
 	// held are the values set on the page and not applied yet, by section: they
 	// outlast the page being drawn again.
 	held   map[string]settings.Values
-	wrongs map[string]*settings.Error // what was wrong with them, by section
-	forms  map[string]*form           // the sections shown, by section
+	wrongs map[string]*settings.Error // what was wrong with them, by formKey
+	forms  map[string]*form           // the records shown, by formKey
+	picked map[string]string          // the device shown of each section of devices
 	bar    *widgets.FlexBox           // Reset and Apply
 	put    *widgets.Button            // Apply
 	revert *widgets.Button            // Reset
@@ -135,7 +137,7 @@ func newWindow(post func(func())) *window {
 	top.Add(w.status)
 	top.Add(w.again)
 	top.Add(changes)
-	w.held, w.wrongs, w.forms = map[string]settings.Values{}, map[string]*settings.Error{}, map[string]*form{}
+	w.held, w.wrongs, w.forms, w.picked = map[string]settings.Values{}, map[string]*settings.Error{}, map[string]*form{}, map[string]string{}
 	w.revert = widgets.NewButton("Reset", w.reset)
 	w.revert.Tip = "Show the settings as they are again"
 	w.put = widgets.NewButton("Apply", func() { w.applyHeld(nil) })
@@ -401,7 +403,7 @@ func (w *window) update(a settings.Area) {
 		if reflect.DeepEqual(old[i], s) {
 			continue
 		}
-		if len(w.held[sectionKey(a, s)]) > 0 {
+		if w.heldIn(a, s) {
 			continue // what is being set stays as it is, until applied or reset
 		}
 		box := boxes[i].(*widgets.FlexBox)
@@ -462,9 +464,21 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 		column.Add(muted(s.Help))
 	}
 	var buttons []widget.Component
-	if s.List {
+	switch {
+	case s.Pick && len(s.Records) > 0:
+		r := w.chosen(a, s)
+		column.Add(w.fields(a, s, r))
+		if len(r.Defaults) > 0 {
+			b := widgets.NewButton("Defaults", func() { w.defaults(a, s, r) })
+			b.Tip = "The values " + r.Title + " has of itself"
+			buttons = append(buttons, b)
+		}
+		for _, action := range r.Actions {
+			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+		}
+	case s.List:
 		w.records(column, a, s)
-	} else if len(s.Records) > 0 {
+	case len(s.Records) > 0:
 		r := s.Records[0]
 		column.Add(w.fields(a, s, r))
 		for _, action := range r.Actions {
@@ -481,16 +495,69 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 	}
 }
 
-// fields shows a section's values, each ready to be changed. A change waits for Apply.
+// chosen is the record of a section of devices that is shown: the one chosen last,
+// or the first.
+func (w *window) chosen(a settings.Area, s settings.Section) settings.Record {
+	key := w.picked[a.ID+"/"+s.ID]
+	for _, r := range s.Records {
+		if r.Key == key {
+			return r
+		}
+	}
+	return s.Records[0]
+}
+
+// defaults puts a device's own values in its fields, to be applied.
+func (w *window) defaults(a settings.Area, s settings.Section, r settings.Record) {
+	key := formKey(a, s, r)
+	held := settings.Values{}
+	for id, v := range r.Defaults {
+		if r.Has(id) && r.Values[id] != v {
+			held[id] = v
+		}
+	}
+	delete(w.held, key)
+	if len(held) > 0 {
+		w.held[key] = held
+	}
+	delete(w.wrongs, key)
+	w.draw(w.shown)
+}
+
+// fields shows a record's values, each ready to be changed. A change waits for Apply.
+// A section of devices has the device to show chosen at its top.
 func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) widget.Component {
-	key := sectionKey(a, s)
+	key := formKey(a, s, r)
 	f := &form{a: a, s: s, r: r}
 	if s.Settable() {
 		w.forms[key] = f
 	}
 	grid := widgets.NewForm()
+	if s.Pick {
+		titles, at := make([]string, len(s.Records)), 0
+		for i, d := range s.Records {
+			titles[i] = d.Title
+			if d.Key == r.Key {
+				at = i
+			}
+		}
+		c := widgets.NewComboBox(titles, at, nil)
+		c.MinWidth, c.MaxWidth = 320, 520
+		c.SetAccessibleName("Device")
+		c.SetEnabled(len(titles) > 1)
+		c.OnInput = func(i int) {
+			if i >= 0 && i < len(s.Records) {
+				w.picked[a.ID+"/"+s.ID] = s.Records[i].Key
+				w.draw(w.shown)
+			}
+		}
+		grid.AddRow("Device", c)
+	}
 	var line *widgets.Wrap // the line of the field before, for one beside it; it folds where narrow
 	for _, field := range s.Fields {
+		if !r.Has(field.ID) {
+			continue
+		}
 		switch {
 		case field.Kind == settings.Try:
 			t := widgets.NewTextField("", field.Help, nil)
@@ -532,11 +599,25 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 	return grid
 }
 
-func sectionKey(a settings.Area, s settings.Section) string { return a.ID + "/" + s.ID }
+// formKey names a record's values set and not applied yet: "area/section/record".
+func formKey(a settings.Area, s settings.Section, r settings.Record) string {
+	return a.ID + "/" + s.ID + "/" + r.Key
+}
+
+// heldIn tells whether a section has values set and not applied yet, of any record.
+func (w *window) heldIn(a settings.Area, s settings.Section) bool {
+	prefix := a.ID + "/" + s.ID + "/"
+	for key, values := range w.held {
+		if strings.HasPrefix(key, prefix) && len(values) > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // edited keeps what was set in a field, unless it is what the field holds already.
 func (w *window) edited(f *form, e *entry) {
-	key := sectionKey(f.a, f.s)
+	key := formKey(f.a, f.s, f.r)
 	value, _ := e.value()
 	was := f.r.Values[e.field.ID]
 	if e.field.Kind == settings.Secret {
@@ -574,24 +655,37 @@ func (w *window) marks() {
 // changed tells whether the page has values not applied yet.
 func (w *window) changed() bool {
 	for _, s := range w.shown.Sections {
-		if len(w.held[sectionKey(w.shown, s)]) > 0 {
+		if w.heldIn(w.shown, s) {
 			return true
 		}
 	}
 	return false
 }
 
+// forget forgets what was set on the page and not applied.
+func (w *window) forget() {
+	prefix := w.shown.ID + "/"
+	for key := range w.held {
+		if strings.HasPrefix(key, prefix) {
+			delete(w.held, key)
+		}
+	}
+	for key := range w.wrongs {
+		if strings.HasPrefix(key, prefix) {
+			delete(w.wrongs, key)
+		}
+	}
+}
+
 // reset forgets what was set on the page and shows the values as they are.
 func (w *window) reset() {
-	for _, s := range w.shown.Sections {
-		delete(w.held, sectionKey(w.shown, s))
-		delete(w.wrongs, sectionKey(w.shown, s))
-	}
+	w.forget()
 	w.draw(w.shown)
 }
 
-// applyHeld applies what was set on the page, a section at a time, and then runs
-// next, which may be nil. A value that is wrong stops it, and is shown where it is.
+// applyHeld applies what was set on the page, a record at a time, those of every device
+// and not only of the one shown, and then runs next, which may be nil. A value that is
+// wrong stops it, and is shown where it is.
 func (w *window) applyHeld(next func()) {
 	if w.working > 0 && next == nil {
 		return
@@ -599,25 +693,31 @@ func (w *window) applyHeld(next func()) {
 	// The page is drawn again after each, so what to apply is taken now.
 	type part struct {
 		key    string
-		f      *form
+		s      settings.Section
+		r      settings.Record
 		values settings.Values
 	}
 	var parts []part
 	for _, s := range w.shown.Sections {
-		if key := sectionKey(w.shown, s); len(w.held[key]) > 0 && w.forms[key] != nil {
-			parts = append(parts, part{key, w.forms[key], w.held[key]})
+		for _, r := range s.Records {
+			if key := formKey(w.shown, s, r); len(w.held[key]) > 0 {
+				parts = append(parts, part{key, s, r, w.held[key]})
+			}
 		}
 	}
 	// What cannot be read, as a number that is not one, is told where it is.
 	for _, p := range parts {
-		for _, e := range p.f.entries {
-			if _, err := e.value(); err != nil {
-				e.say(sentence(err.Error()))
-				widget.FocusFirstIn(e.shown)
-				return
+		if f := w.forms[p.key]; f != nil {
+			for _, e := range f.entries {
+				if _, err := e.value(); err != nil {
+					e.say(sentence(err.Error()))
+					widget.FocusFirstIn(e.shown)
+					return
+				}
 			}
 		}
 	}
+	area := w.shown
 	var one func(int)
 	one = func(i int) {
 		if i == len(parts) {
@@ -627,14 +727,18 @@ func (w *window) applyHeld(next func()) {
 			}
 			return
 		}
-		key, f, values := parts[i].key, parts[i].f, parts[i].values
+		p := parts[i]
 		wrong := func(err error) bool {
 			var known *settings.Error
 			if !errors.As(err, &known) || known.Field == "" {
 				return false
 			}
-			w.wrongs[key] = known
-			if f := w.forms[key]; f != nil {
+			if field, ok := settings.FindField(p.s.Fields, known.Field); !ok || !p.r.Has(field.ID) || !field.Holds() {
+				return false // nowhere to show it: a message says it
+			}
+			w.wrongs[p.key] = known
+			w.picked[area.ID+"/"+p.s.ID] = p.r.Key // the device it is about is shown
+			if f := w.forms[p.key]; f != nil {
 				for _, e := range f.entries {
 					if e.field.ID == known.Field {
 						e.say(sentence(known.Message))
@@ -644,23 +748,28 @@ func (w *window) applyHeld(next func()) {
 			}
 			return true
 		}
-		for id, value := range values {
-			if field, ok := settings.FindField(f.s.Fields, id); ok {
+		for id, value := range p.values {
+			if field, ok := settings.FindField(p.s.Fields, id); ok {
 				if err := field.Check(value); err != nil {
 					wrong(err)
+					w.draw(w.shown)
 					return
 				}
 			}
 		}
-		request := settings.Request{Area: f.a.ID, Section: f.s.ID, Key: f.r.Key, Values: values}
+		title := p.s.Title
+		if p.s.Pick {
+			title = p.r.Title
+		}
+		request := settings.Request{Area: area.ID, Section: p.s.ID, Key: p.r.Key, Values: p.values}
 		w.put.SetEnabled(false)
-		w.apply(request, f.s.Title, false, func(err error) bool {
+		w.apply(request, title, false, func(err error) bool {
 			if err != nil {
 				w.marks()
 				return wrong(err)
 			}
-			delete(w.held, key)
-			delete(w.wrongs, key)
+			delete(w.held, p.key)
+			delete(w.wrongs, p.key)
 			one(i + 1)
 			return false
 		})
@@ -668,7 +777,7 @@ func (w *window) applyHeld(next func()) {
 	one(0)
 }
 
-// leaving runs go, to show another page, once what was set on this one is applied
+// leaving runs then, to show another page, once what was set on this one is applied
 // or given up.
 func (w *window) leaving(then func()) {
 	if !w.changed() {
@@ -681,10 +790,7 @@ func (w *window) leaving(then func()) {
 			w.applyHeld(then)
 			return
 		}
-		for _, s := range w.shown.Sections {
-			delete(w.held, sectionKey(w.shown, s))
-			delete(w.wrongs, sectionKey(w.shown, s))
-		}
+		w.forget()
 		then()
 	}, widgets.ButtonLabels("Apply", "Discard"), widgets.DefaultButton(widgets.ResultYes))
 }
@@ -694,7 +800,7 @@ const manyRecords = 12
 
 func (w *window) records(column *widgets.FlexBox, a settings.Area, s settings.Section) {
 	if len(s.Records) == 0 {
-		column.Add(muted("None"))
+		column.Add(muted(cmp.Or(s.None, "None")))
 		return
 	}
 	if len(s.Records) > manyRecords {
@@ -1044,6 +1150,7 @@ func (w *window) undo(id int, replace bool) {
 // pageIcons is each page's icon, as KDE's System Settings puts one before each page.
 var pageIcons = map[string]style.ToolIcon{
 	"keyboard": style.IconKeyboard, "mouse": style.IconMouse, "touchpad": style.IconTouchpad,
+	"touchscreen": style.IconTouchpad, "tablet": style.IconPen, "controllers": style.IconPlay, // until the framework draws their own
 	"monitors": style.IconDisplay, "network": style.IconWifi, "bluetooth": style.IconBluetooth,
 	"sound": style.IconVolume, "disks": style.IconDrive, "devices": style.IconUSB,
 	"printers": style.IconPrint, "power": style.IconBattery,
@@ -1056,4 +1163,3 @@ var pageIcons = map[string]style.ToolIcon{
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }
-

@@ -32,6 +32,7 @@ type machine struct {
 	applied []Change
 	hold    chan struct{} // an update waits for it, where there is one
 	keys    Values        // as the keyboard's section has them
+	mice    map[string]Values
 }
 
 func (m *machine) About() Area {
@@ -66,7 +67,20 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 		{ID: "rate", Title: "Rate", Kind: Number, Unit: "repeats/s", Min: 1, Max: 100, Required: true, Beside: true},
 		{ID: "try", Title: "Test area", Help: "Type here to test the settings", Kind: Try},
 	}, Records: []Record{{Values: maps.Clone(m.keys)}}}
-	return []Section{keys, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
+	mice := Section{ID: "mice", Title: "Mice", List: true, Pick: true, None: "No mouse found.", Fields: []Field{
+		{ID: "connection", Title: "Connection", Kind: Text, ReadOnly: true},
+		{ID: "speed", Title: "Pointer speed", Kind: Number, Min: -100, Max: 100, Required: true},
+		{ID: "rotation", Title: "Angle", Kind: Number, Unit: "°", Min: 0, Max: 359, Required: true},
+	}}
+	for _, key := range []string{"mouse-a", "mouse-b"} {
+		r := Record{Key: key, Title: map[string]string{"mouse-a": "Desk mouse", "mouse-b": "Travel mouse"}[key], Values: maps.Clone(m.mice[key]),
+			Defaults: Values{"speed": "0", "rotation": "0"}}
+		if key == "mouse-b" {
+			r.Lacks = []string{"rotation"}
+		}
+		mice.Records = append(mice.Records, r)
+	}
+	return []Section{keys, mice, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
 		{ID: "automatic", Title: "Set automatically", Kind: Switch}},
 		Records: []Record{{Values: maps.Clone(m.clock)}},
@@ -86,6 +100,10 @@ func (m *machine) Apply(_ context.Context, c Change) (*Request, error) {
 	case "":
 		if c.Section == "keys" {
 			maps.Copy(m.keys, c.Values)
+			return nil, nil
+		}
+		if c.Section == "mice" {
+			maps.Copy(m.mice[c.Key], c.Values)
 			return nil, nil
 		}
 		if c.Section != "clock" {
@@ -117,7 +135,8 @@ type screen struct {
 
 func start(t *testing.T, guard int) (*machine, *screen) {
 	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
-		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"}}
+		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"},
+		mice: map[string]Values{"mouse-a": {"connection": "USB", "speed": "-20", "rotation": "0"}, "mouse-b": {"connection": "Bluetooth", "speed": "10"}}}
 	e, err := engine.New(t.TempDir(), m)
 	if err != nil {
 		t.Fatal(err)
@@ -549,4 +568,40 @@ func TestOneApplyForThePage(t *testing.T) {
 	if m.keys["rate"] != "25" || m.keys["model"] != "" {
 		t.Fatalf("more than the delay changed: %v", m.keys)
 	}
+}
+
+func TestDevicesOneAtATime(t *testing.T) {
+	m, s := start(t, 0)
+	s.see("Device", "Desk mouse", "USB", "Angle", "[Defaults]")
+	device := func() *widgets.ComboBox {
+		for _, c := range s.all() {
+			if b, ok := c.(*widgets.ComboBox); ok && b.AccessibleName() == "Device" {
+				return b
+			}
+		}
+		s.Fatal("no device chooser")
+		return nil
+	}
+	var speed *widgets.NumberField // the desk mouse's
+	for _, c := range s.all() {
+		if n, ok := c.(*widgets.NumberField); ok && n.AccessibleName() == "Pointer speed" {
+			speed = n
+		}
+	}
+	speed.SetValue(30)
+	speed.OnInput(30)
+	device().Select(1)
+	device().OnInput(1)
+	s.see("Travel mouse", "Bluetooth")
+	if strings.Contains(s.text(), "Angle") {
+		t.Fatal("a mouse without an angle shows one")
+	}
+	s.press("Defaults")
+	s.shot("devices")
+	s.press("Apply") // both mice, the one not shown too
+	s.until("both mice to apply", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.mice["mouse-a"]["speed"] == "30" && m.mice["mouse-b"]["speed"] == "0"
+	})
 }

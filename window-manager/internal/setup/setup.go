@@ -400,25 +400,73 @@ func fits(a image.Rectangle, others []image.Rectangle) bool {
 	return beside
 }
 
-// With is how one device behaves: what is set for all, changed by what device files
-// say of it (system-config's [Device] keys). Speed is from -100, slow, to 100, fast;
-// Flat, LeftHanded, Natural and Tap are yes or no. What cannot be read is left as set.
-func (i Input) With(device map[string]string) Input {
-	yes := func(key string, to *bool) {
-		switch strings.ToLower(device[key]) {
-		case "yes", "true", "on", "1":
-			*to = true
-		case "no", "false", "off", "0":
-			*to = false
+// Device is an input device as the display tells of it. Now and Usual are its settings
+// in the keys of system-config's device files: what it has, and what it has without a
+// file of its own. It has only the keys of what it can do.
+type Device struct {
+	Event   string            `json:"event"` // "event5"
+	Name    string            `json:"name"`
+	Kind    string            `json:"kind"` // "keyboard", "mouse", "touchpad", "touchscreen", "tablet", ...
+	Vendor  string            `json:"vendor,omitempty"`
+	Product string            `json:"product,omitempty"`
+	Bus     string            `json:"bus,omitempty"` // "usb", "bluetooth", "ps2", ...
+	Now     map[string]string `json:"now,omitempty"`
+	Usual   map[string]string `json:"usual,omitempty"`
+}
+
+// SortDevices puts them in the order of their kinds and names.
+func SortDevices(all []Device) {
+	slices.SortFunc(all, func(a, b Device) int {
+		if c := strings.Compare(a.Kind, b.Kind); c != 0 {
+			return c
 		}
+		if c := strings.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Event, b.Event)
+	})
+}
+
+// Yes reads a yes or no of a device file.
+func Yes(value string) bool {
+	switch strings.ToLower(value) {
+	case "yes", "true", "on", "1":
+		return true
 	}
-	if n, err := strconv.Atoi(device["Speed"]); err == nil && n >= -100 && n <= 100 {
-		i.Speed = float64(n) / 100
+	return false
+}
+
+func yesOrNo(value string) bool {
+	switch strings.ToLower(value) {
+	case "yes", "true", "on", "1", "no", "false", "off", "0":
+		return true
 	}
-	yes("Flat", &i.Flat)
-	yes("LeftHanded", &i.LeftHanded)
-	yes("Natural", &i.Natural)
-	yes("Natural", &i.PadNatural)
-	yes("Tap", &i.PadTap)
-	return i
+	return false
+}
+
+// DeviceValue tells whether a device file's value is one that its key can take. Speed
+// is from -100, slow, to 100, fast; ScrollSpeed how many times libinput's, from 0.1 to 20;
+// Rotation degrees; the methods and the tap's buttons are words; the rest yes or no.
+func DeviceValue(key, value string) bool {
+	value = strings.ToLower(value)
+	switch key {
+	case "Speed":
+		n, err := strconv.Atoi(value)
+		return err == nil && n >= -100 && n <= 100
+	case "ScrollSpeed":
+		f, err := strconv.ParseFloat(value, 64)
+		return err == nil && f >= 0.1 && f <= 20
+	case "Rotation":
+		n, err := strconv.Atoi(value)
+		return err == nil && n >= 0 && n < 360
+	case "ScrollMethod":
+		return slices.Contains([]string{"none", "fingers", "edge", "button"}, value)
+	case "ClickMethod":
+		return slices.Contains([]string{"none", "areas", "fingers"}, value)
+	case "TapButtons":
+		return value == "lrm" || value == "lmr"
+	case "Enabled", "MouseOff", "LeftHanded", "Flat", "Natural", "MiddleClick", "Tap", "TapDrag", "TapLock", "TypingOff":
+		return yesOrNo(value)
+	}
+	return false
 }

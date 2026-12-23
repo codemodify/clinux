@@ -7,16 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 
-	"github.com/codemodify/alinux/system-config/devices"
 	"github.com/codemodify/clinux/window-manager/internal/seat"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 	dl "goframework.io/system-native-dl"
@@ -120,10 +117,11 @@ type Input struct {
 	wake    [2]int
 	done    chan struct{}
 
-	known map[uintptr]bool // libinput's devices
-	set   setup.Input
-	lit   int
-	pads  atomic.Int32
+	known  map[uintptr]bool    // libinput's devices
+	scroll map[uintptr]float64 // how much more each scrolls than libinput says
+	set    setup.Input
+	lit    int
+	pads   atomic.Int32
 }
 
 type device struct {
@@ -177,12 +175,12 @@ func Open(s *seat.Seat) (*Input, error) {
 	}
 	in := &Input{Events: make(chan Event, 1024), seat: s, lib: map[string]uintptr{}, files: map[int]device{},
 		orders: make(chan order), done: make(chan struct{}),
-		known: map[uintptr]bool{}, set: setup.Usual}
+		known: map[uintptr]bool{}, scroll: map[uintptr]float64{}, set: setup.Usual}
 	library, err := dl.Open("libinput.so.10")
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range names {
+	for _, name := range append(names, feelNames...) {
 		if in.lib[name] = library.Symbol(name); in.lib[name] == 0 {
 			return nil, fmt.Errorf("libinput has no %s", name)
 		}
@@ -336,57 +334,6 @@ func (in *Input) pad(device uintptr) bool {
 	return int32(in.call("libinput_device_config_tap_get_finger_count", device)) > 0
 }
 
-// configure sets up a device. Each of them ignores what it does not have.
-func (in *Input) configure(device uintptr) {
-	on := func(b bool) uintptr {
-		if b {
-			return 1
-		}
-		return 0
-	}
-	set := in.own(device)
-	natural := set.Natural
-	if in.pad(device) {
-		natural = set.PadNatural
-		in.call("libinput_device_config_tap_set_enabled", device, on(set.PadTap))
-		in.call("libinput_device_config_dwt_set_enabled", device, on(set.PadQuiet))
-	}
-	in.call("libinput_device_led_update", device, uintptr(in.lit))
-	in.call("libinput_device_config_left_handed_set", device, on(set.LeftHanded))
-	in.call("libinput_device_config_scroll_set_natural_scroll_enabled", device, on(natural))
-	const flat, adaptive = 1, 2
-	profile := uintptr(adaptive)
-	if set.Flat {
-		profile = flat
-	}
-	in.call("libinput_device_config_accel_set_profile", device, profile)
-	f := dl.Frame{Fn: in.lib["libinput_device_config_accel_set_speed"]}
-	f.Ints[0], f.Floats[0] = device, math.Float64bits(set.Speed)
-	f.Call()
-}
-
-// own is how one device behaves: what is set for all, and what device files say of it,
-// the machine's (/etc/system-config/devices) and then the person's own.
-func (in *Input) own(device uintptr) setup.Input {
-	d, ok := devices.Root("").Input(dl.GoString(in.call("libinput_device_get_sysname", device)))
-	if !ok {
-		return in.set
-	}
-	dirs := []string{devices.FilesDir}
-	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, devices.UserDir))
-	}
-	files, err := devices.ReadFiles(dirs...)
-	if err != nil {
-		log.Printf("device files: %v", err)
-	}
-	said := devices.Settings(files, d.Properties())
-	if len(said) > 0 {
-		log.Printf("%s (%s, %s): device files say %v", d.Event, d.Name, d.Kind, said)
-	}
-	return in.set.With(said)
-}
-
 // Suspend gives all devices back while another console is in front.
 func (in *Input) Suspend() { in.do(func() { in.call("libinput_suspend", in.context) }) }
 
@@ -434,6 +381,7 @@ func (in *Input) event(e uintptr) (Event, bool) {
 				in.pads.Add(-1)
 			}
 			delete(in.known, d)
+			delete(in.scroll, d)
 			in.call("libinput_device_unref", d)
 		}
 		return Event{Kind: Devices, Tablet: Tablet{ID: d}}, true // Tablet: what went
@@ -480,6 +428,9 @@ func (in *Input) event(e uintptr) (Event, bool) {
 		}
 		if ev.Across {
 			ev.X = in.number(value, p, 1)
+		}
+		if f, ok := in.scroll[in.call("libinput_event_get_device", e)]; ok && f > 0 {
+			ev.X, ev.Y = ev.X*f, ev.Y*f
 		}
 	default:
 		return ev, false // the older form of scrolling, sent beside the new one

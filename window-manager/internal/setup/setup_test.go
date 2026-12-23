@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"math/rand"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -123,13 +122,16 @@ func TestOneArea(t *testing.T) {
 	}
 }
 
-func TestInputWith(t *testing.T) {
-	got := Usual.With(map[string]string{"Speed": "-50", "LeftHanded": "yes", "Tap": "no", "Natural": "maybe"})
-	if got.Speed != -.5 || !got.LeftHanded || got.PadTap || got.Natural != Usual.Natural || got.RepeatRate != Usual.RepeatRate {
-		t.Fatalf("%+v", got)
+func TestDeviceValue(t *testing.T) {
+	for _, good := range [][2]string{{"Speed", "-50"}, {"ScrollSpeed", "1.5"}, {"Rotation", "90"}, {"ScrollMethod", "edge"}, {"ClickMethod", "Fingers"}, {"TapButtons", "lmr"}, {"Tap", "no"}} {
+		if !DeviceValue(good[0], good[1]) {
+			t.Errorf("%s=%s refused", good[0], good[1])
+		}
 	}
-	if same := Usual.With(map[string]string{"Speed": "300"}); !reflect.DeepEqual(same, Usual) {
-		t.Fatalf("%+v", same)
+	for _, bad := range [][2]string{{"Speed", "300"}, {"ScrollSpeed", "0"}, {"Rotation", "360"}, {"ScrollMethod", "wheel"}, {"Tap", "maybe"}, {"Unknown", "yes"}} {
+		if DeviceValue(bad[0], bad[1]) {
+			t.Errorf("%s=%s taken", bad[0], bad[1])
+		}
 	}
 }
 
