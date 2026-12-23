@@ -140,7 +140,7 @@ func newWindow(post func(func())) *window {
 	w.held, w.wrongs, w.forms, w.picked = map[string]settings.Values{}, map[string]*settings.Error{}, map[string]*form{}, map[string]string{}
 	w.revert = widgets.NewButton("Reset", w.reset)
 	w.revert.Tip = "Show the settings as they are again"
-	w.put = widgets.NewButton("Apply", func() { w.applyHeld(nil) })
+	w.put = widgets.NewButton("Apply", func() { w.applyHeld("", nil) })
 	w.put.Primary = true
 	w.bar = widgets.NewRow().WithGap(10).WithPadding(24, 10, 24, 14).WithAlign(layout.AlignCenter)
 	w.bar.AddFlex(widgets.NewColumn(), 1)
@@ -476,6 +476,18 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 		for _, action := range r.Actions {
 			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
 		}
+	case s.Each && len(s.Records) > 0:
+		for _, r := range s.Records {
+			column.Add(widgets.NewLabel(r.Title))
+			column.Add(w.fields(a, s, r))
+			var own []widget.Component
+			for _, action := range r.Actions {
+				own = append(own, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
+			}
+			if len(own) > 0 {
+				column.Add(widgets.NewWrap(own...))
+			}
+		}
 	case s.List:
 		w.records(column, a, s)
 	case len(s.Records) > 0:
@@ -521,6 +533,10 @@ func (w *window) defaults(a settings.Area, s settings.Section, r settings.Record
 		w.held[key] = held
 	}
 	delete(w.wrongs, key)
+	if s.Instant {
+		w.applyHeld(key, nil)
+		return
+	}
 	w.draw(w.shown)
 }
 
@@ -554,7 +570,7 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 		grid.AddRow("Device", c)
 	}
 	var line *widgets.Wrap // the line of the field before, for one beside it; it folds where narrow
-	for _, field := range s.Fields {
+	for _, field := range r.Fields(s.Fields) {
 		if !r.Has(field.ID) {
 			continue
 		}
@@ -638,13 +654,20 @@ func (w *window) edited(f *form, e *entry) {
 	}
 	e.say("")
 	delete(w.wrongs, key)
+	if f.s.Instant && len(held) > 0 {
+		w.applyHeld(key, nil) // as a volume is: at once
+		return
+	}
 	w.marks()
 }
 
 // marks shows Apply and Reset where the page has something to set, ready when
 // something was.
 func (w *window) marks() {
-	some := len(w.forms) > 0
+	some := false
+	for _, f := range w.forms {
+		some = some || !f.s.Instant
+	}
 	w.bar.SetVisible(some)
 	changed := w.changed()
 	w.put.SetEnabled(changed)
@@ -685,8 +708,8 @@ func (w *window) reset() {
 
 // applyHeld applies what was set on the page, a record at a time, those of every device
 // and not only of the one shown, and then runs next, which may be nil. A value that is
-// wrong stops it, and is shown where it is.
-func (w *window) applyHeld(next func()) {
+// wrong stops it, and is shown where it is. With only it applies that record alone.
+func (w *window) applyHeld(only string, next func()) {
 	if w.working > 0 && next == nil {
 		return
 	}
@@ -700,7 +723,7 @@ func (w *window) applyHeld(next func()) {
 	var parts []part
 	for _, s := range w.shown.Sections {
 		for _, r := range s.Records {
-			if key := formKey(w.shown, s, r); len(w.held[key]) > 0 {
+			if key := formKey(w.shown, s, r); len(w.held[key]) > 0 && (only == "" || key == only) {
 				parts = append(parts, part{key, s, r, w.held[key]})
 			}
 		}
@@ -733,7 +756,7 @@ func (w *window) applyHeld(next func()) {
 			if !errors.As(err, &known) || known.Field == "" {
 				return false
 			}
-			if field, ok := settings.FindField(p.s.Fields, known.Field); !ok || !p.r.Has(field.ID) || !field.Holds() {
+			if field, ok := settings.FindField(p.r.Fields(p.s.Fields), known.Field); !ok || !p.r.Has(field.ID) || !field.Holds() {
 				return false // nowhere to show it: a message says it
 			}
 			w.wrongs[p.key] = known
@@ -749,7 +772,7 @@ func (w *window) applyHeld(next func()) {
 			return true
 		}
 		for id, value := range p.values {
-			if field, ok := settings.FindField(p.s.Fields, id); ok {
+			if field, ok := settings.FindField(p.r.Fields(p.s.Fields), id); ok {
 				if err := field.Check(value); err != nil {
 					wrong(err)
 					w.draw(w.shown)
@@ -765,6 +788,9 @@ func (w *window) applyHeld(next func()) {
 		w.put.SetEnabled(false)
 		w.apply(request, title, false, func(err error) bool {
 			if err != nil {
+				if p.s.Instant {
+					delete(w.held, p.key) // it shows as it is, and is not tried again by itself
+				}
 				w.marks()
 				return wrong(err)
 			}
@@ -777,6 +803,22 @@ func (w *window) applyHeld(next func()) {
 	one(0)
 }
 
+// applyInstant applies what is set and not applied yet in sections that take changes
+// at once.
+func (w *window) applyInstant() {
+	if w.working > 0 {
+		return
+	}
+	for _, s := range w.shown.Sections {
+		for _, r := range s.Records {
+			if key := formKey(w.shown, s, r); s.Instant && len(w.held[key]) > 0 && w.wrongs[key] == nil {
+				w.applyHeld(key, nil)
+				return
+			}
+		}
+	}
+}
+
 // leaving runs then, to show another page, once what was set on this one is applied
 // or given up.
 func (w *window) leaving(then func()) {
@@ -787,7 +829,7 @@ func (w *window) leaving(then func()) {
 	title := w.shown.Title
 	widgets.Confirm(w.root, "Not applied", "The changes on "+title+" are not applied yet.", func(yes bool) {
 		if yes {
-			w.applyHeld(then)
+			w.applyHeld("", then)
 			return
 		}
 		w.forget()
@@ -830,7 +872,7 @@ func (w *window) records(column *widgets.FlexBox, a settings.Area, s settings.Se
 // summary says a record's values in one line. Switches count only when on.
 func summary(s settings.Section, r settings.Record) string {
 	var parts []string
-	for _, f := range s.Fields {
+	for _, f := range r.Fields(s.Fields) {
 		value := r.Values[f.ID]
 		switch {
 		case value == "" || f.Kind == settings.Secret || f.Show(value) == r.Title:
@@ -899,7 +941,7 @@ func (w *window) change(a settings.Area, s settings.Section, r settings.Record) 
 	if s.List {
 		title = r.Title
 	}
-	w.ask(title, "Apply", s.Fields, r.Values, settings.Request{Area: a.ID, Section: s.ID, Key: r.Key}, false)
+	w.ask(title, "Apply", r.Fields(s.Fields), r.Values, settings.Request{Area: a.ID, Section: s.ID, Key: r.Key}, false)
 }
 
 func (w *window) do(a settings.Area, s settings.Section, r settings.Record, action settings.Action) {
@@ -951,6 +993,9 @@ func (w *window) apply(request settings.Request, title string, long bool, handle
 		return func() {
 			if w.working--; w.working == 0 {
 				w.say("")
+				// What was set in a section that takes changes at once while this one
+				// was applied goes next.
+				defer w.applyInstant()
 			}
 			if long {
 				delete(w.running, request.Area)

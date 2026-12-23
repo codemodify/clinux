@@ -33,6 +33,7 @@ type machine struct {
 	hold    chan struct{} // an update waits for it, where there is one
 	keys    Values        // as the keyboard's section has them
 	mice    map[string]Values
+	apps    map[string]Values // apps playing sound, changed at once
 }
 
 func (m *machine) About() Area {
@@ -80,7 +81,15 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 		}
 		mice.Records = append(mice.Records, r)
 	}
-	return []Section{keys, mice, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
+	apps := Section{ID: "playing", Title: "Apps playing", List: true, Each: true, Instant: true, Fields: []Field{
+		{ID: "volume", Title: "Volume", Kind: Number, Unit: "%", Max: 150, Required: true},
+		{ID: "out", Title: "Plays on", Kind: Choice, Required: true},
+	}}
+	for _, key := range []string{"music", "film"} {
+		apps.Records = append(apps.Records, Record{Key: key, Title: key + " player", Values: maps.Clone(m.apps[key]),
+			Options: map[string][]Option{"out": Options(key+"-speakers", key+"-headphones")}})
+	}
+	return []Section{keys, mice, apps, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
 		{ID: "automatic", Title: "Set automatically", Kind: Switch}},
 		Records: []Record{{Values: maps.Clone(m.clock)}},
@@ -100,6 +109,10 @@ func (m *machine) Apply(_ context.Context, c Change) (*Request, error) {
 	case "":
 		if c.Section == "keys" {
 			maps.Copy(m.keys, c.Values)
+			return nil, nil
+		}
+		if c.Section == "playing" {
+			maps.Copy(m.apps[c.Key], c.Values)
 			return nil, nil
 		}
 		if c.Section == "mice" {
@@ -136,7 +149,8 @@ type screen struct {
 func start(t *testing.T, guard int) (*machine, *screen) {
 	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
 		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"},
-		mice: map[string]Values{"mouse-a": {"connection": "USB", "speed": "-20", "rotation": "0"}, "mouse-b": {"connection": "Bluetooth", "speed": "10"}}}
+		mice: map[string]Values{"mouse-a": {"connection": "USB", "speed": "-20", "rotation": "0"}, "mouse-b": {"connection": "Bluetooth", "speed": "10"}},
+		apps: map[string]Values{"music": {"volume": "80", "out": "music-speakers"}, "film": {"volume": "50", "out": "film-speakers"}}}
 	e, err := engine.New(t.TempDir(), m)
 	if err != nil {
 		t.Fatal(err)
@@ -604,4 +618,25 @@ func TestDevicesOneAtATime(t *testing.T) {
 		defer m.mu.Unlock()
 		return m.mice["mouse-a"]["speed"] == "30" && m.mice["mouse-b"]["speed"] == "0"
 	})
+}
+
+func TestSoundChangesAtOnce(t *testing.T) {
+	m, s := start(t, 0)
+	s.see("music player", "film player", "music-speakers", "film-speakers")
+	var volume *widgets.NumberField // the film player's
+	for _, c := range s.all() {
+		if n, ok := c.(*widgets.NumberField); ok && n.AccessibleName() == "Volume" {
+			volume = n
+		}
+	}
+	volume.SetValue(20)
+	volume.OnInput(20)
+	s.until("the volume to apply without Apply", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.apps["film"]["volume"] == "20"
+	})
+	if s.w.put.Enabled() {
+		t.Fatal("Apply waits for a change that is made already")
+	}
 }
