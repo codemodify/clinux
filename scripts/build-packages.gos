@@ -30,11 +30,6 @@ var r886 = map[string]string{
 	"desktop-ui": "2b8d757", "desktop-ui-platform-wayland": "095d149", "desktop-ui-platform-x11": "358f6b8",
 }
 
-// R958 (a list's heading line, indent and icons), R959 and R982 (the device icons) are on
-// goframework's r958 and r959 branches until the release after v0.0.7: Settings
-// builds against them.
-var r958 = map[string]string{"desktop-ui-widgets": "40a1d5b", "desktop-ui": "23ec06b"}
-
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
 const terminal = "3fae249"
 
@@ -197,19 +192,6 @@ func build(args []string) (err error) {
 		exec.Command("chmod", "-R", "u+rwX", work).Run()
 		os.RemoveAll(work)
 	}()
-	for _, name := range sorted(r958) {
-		// Kept past the build, so that the module's go.work still works for its tests.
-		into := filepath.Join(buildDir, "goframework-pins", name+"@"+r958[name])
-		if _, err := os.Stat(filepath.Join(into, "go.mod")); err != nil {
-			if err := archive(filepath.Join(framework, name), r958[name], into); err != nil {
-				return err
-			}
-		}
-		if err := run(filepath.Join(root, "settings"), nil, "go", "work", "edit",
-			"-dropuse="+filepath.Join(framework, name), "-use="+into); err != nil {
-			return err
-		}
-	}
 	out := filepath.Join(work, "out")
 	if err := os.Mkdir(out, 0o755); err != nil {
 		return err
