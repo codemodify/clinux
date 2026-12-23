@@ -345,3 +345,36 @@ func TestSetArrange(t *testing.T) {
 		t.Fatal("an unknown way was taken")
 	}
 }
+
+// A window's menu on the dock moves it to another workspace, or shows its app's windows.
+func TestSpaceAndExpose(t *testing.T) {
+	l := withStore(memory{})
+	l.app(1, "files")
+	l.app(2, "terminal")
+	l.app(3, "files")
+	s := *l.Handle(link.Report{Wish: &link.Wish{Window: 3, What: "expose"}}).Scene
+	if s.Overview == nil || len(s.Overview.Cells) != 2 {
+		t.Fatalf("one app's windows: %+v", s.Overview)
+	}
+	for _, c := range s.Overview.Cells {
+		check(t, "only files", c.ID == 1 || c.ID == 3, true)
+	}
+	check(t, "begins with it", s.Overview.Cells[s.Overview.At].ID, uint32(3))
+	s = l.keys("Escape", "Super+w")
+	check(t, "all again", len(s.Overview.Cells), 3)
+	l.keys("Escape")
+	s = *l.Handle(link.Report{Wish: &link.Wish{Window: 1, What: "space", Space: 3}}).Scene
+	for _, w := range s.All {
+		want := 1
+		if w.ID == 1 {
+			want = 3
+		}
+		check(t, "workspace", w.Space, want)
+	}
+	s = *l.Handle(link.Report{Wish: &link.Wish{Window: 2, What: "space", Space: 11}}).Scene
+	for _, w := range s.All {
+		if w.ID == 2 {
+			check(t, "no such workspace", w.Space, 1)
+		}
+	}
+}

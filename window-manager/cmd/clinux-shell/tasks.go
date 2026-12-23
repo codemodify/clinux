@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"slices"
 	"strconv"
 
 	"github.com/codemodify/clinux/window-manager/internal/entries"
+	"github.com/codemodify/clinux/window-manager/internal/link"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 	widgets "goframework.io/desktop-ui-widgets"
 	"goframework.io/desktop-ui/style"
@@ -316,6 +318,7 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 		wid := w.ID
 		lines = append(lines, &widgets.MenuItem{Separator: true},
 			&widgets.MenuItem{Text: "Put away", Icon: style.IconMinus, Disabled: w.Minimized, OnClick: func() { s.send(talk.Order{Minimize: wid}) }},
+			s.toSpace(*w),
 			&widgets.MenuItem{Text: "Take a picture of it", Icon: style.IconImage, OnClick: func() { s.picture(talk.Picture{Window: wid}) }},
 			&widgets.MenuItem{Separator: true},
 			&widgets.MenuItem{Text: "End task", Icon: style.IconStop, OnClick: func() { s.send(talk.Order{End: wid}) }},
@@ -326,6 +329,10 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 			wid := w.ID
 			lines = append(lines, &widgets.MenuItem{Text: s.title(w), Icon: style.IconWindows, OnClick: func() { s.send(talk.Order{Activate: wid}) }})
 		}
+		first := list[0].ID
+		lines = append(lines, &widgets.MenuItem{Text: "Show all its windows", Icon: style.IconGrid, OnClick: func() {
+			s.send(talk.Order{Wish: &link.Wish{Window: first, What: "expose"}})
+		}})
 		lines = append(lines, &widgets.MenuItem{Separator: true}, &widgets.MenuItem{Text: "Close all", Icon: style.IconClose, OnClick: func() {
 			for _, w := range list {
 				s.send(talk.Order{Close: w.ID})
@@ -333,6 +340,23 @@ func (s *shell) appLines(id string, window uint32) []*widgets.MenuItem {
 		}})
 	}
 	return lines
+}
+
+// toSpace is the menu that moves a window to another workspace: those in use, and one
+// more, at least four.
+func (s *shell) toSpace(w talk.Window) *widgets.MenuItem {
+	n := max(4, s.state.Space)
+	for _, o := range s.state.Windows {
+		n = max(n, o.Space)
+	}
+	n = min(n+1, 10)
+	var sub []*widgets.MenuItem
+	for i := 1; i <= n; i++ {
+		sub = append(sub, &widgets.MenuItem{Text: fmt.Sprintf("Workspace %d", i), Disabled: i == w.Space, OnClick: func() {
+			s.send(talk.Order{Wish: &link.Wish{Window: w.ID, What: "space", Space: i}})
+		}})
+	}
+	return &widgets.MenuItem{Text: "Move to", Icon: style.IconWindows, Submenu: sub}
 }
 
 // windowsOf are an app's windows, on every workspace.

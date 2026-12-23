@@ -965,6 +965,9 @@ func (s *shell) tellDocked() {
 		}
 		place := s.dockPlace(d.screen, d.edge, false)
 		for _, w := range s.state.Windows {
+			if own := s.docks[w.Screen]; own != nil && own != d && !own.thin && own.win != nil && !own.win.Closed() {
+				continue // it goes into the dock on its own screen
+			}
 			if t := d.apps[s.appID(w)]; t != nil && t.Parent() != nil {
 				r := widget.ToWindow(t, t.LocalBounds())
 				at[w.ID] = link.Rect{X: place.X + int(r.Min.X), Y: place.Y + int(r.Min.Y), W: int(r.Dx()), H: int(r.Dy())}

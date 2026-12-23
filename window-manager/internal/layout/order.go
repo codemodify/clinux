@@ -432,6 +432,9 @@ func (l *Layout) typed(name string) bool {
 
 // matches says whether a window is one of those looked for.
 func (l *Layout) matches(w *window) bool {
+	if l.oneApp != "" && w.is.App != l.oneApp {
+		return false
+	}
 	if l.search == "" {
 		return true
 	}

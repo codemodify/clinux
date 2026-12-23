@@ -99,6 +99,7 @@ type Layout struct {
 	piled    bool   // the overview shows the windows one behind the other
 	seen     int    // the window chosen in the overview
 	search   string // typed in the overview
+	oneApp   string // the only app the overview shows, when it was asked for one app's windows
 
 	// Store keeps the session, the saved sets and the rules; Now says the time. Both may be nil.
 	Store   Store
@@ -499,6 +500,22 @@ func (l *Layout) wish(wish link.Wish) {
 		l.minimize(w)
 	case "activate":
 		l.activate(wish.Window)
+	case "space":
+		if wish.Space >= 1 && wish.Space <= spaces {
+			l.sendWindow(w, wish.Space-1)
+		}
+	case "expose":
+		if l.overview {
+			l.showAll(false)
+		}
+		l.showAll(false)
+		l.oneApp = w.is.App
+		l.seen = 0
+		for i, c := range l.cells() {
+			if c.ID == l.root(w).is.ID {
+				l.seen = i
+			}
+		}
 	}
 }
 

@@ -227,6 +227,9 @@ func (d *display) obey(o talk.Order) {
 		if o.Minimize != 0 {
 			d.desk.Report(link.Report{Wish: &link.Wish{Window: o.Minimize, What: "minimize", On: true}})
 		}
+		if o.Wish != nil {
+			d.desk.Report(link.Report{Wish: o.Wish})
+		}
 		if o.Key != "" && !d.desk.Locked() {
 			d.desk.Report(link.Report{Key: o.Key})
 		}

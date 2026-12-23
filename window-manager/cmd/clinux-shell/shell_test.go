@@ -5,6 +5,7 @@ import (
 	"github.com/codemodify/clinux/window-manager/internal/applet"
 	batteries "github.com/codemodify/clinux/window-manager/internal/battery"
 	"github.com/codemodify/clinux/window-manager/internal/players"
+	widgets "goframework.io/desktop-ui-widgets"
 	"image"
 	"image/color"
 	"image/png"
@@ -883,13 +884,21 @@ func TestDock(t *testing.T) {
 	}
 	d.see(k.win, "dock")
 	told := false
-	for _, o := range d.orders {
-		if r, ok := o.Docked[2]; ok && r.W > 0 && r.X < 100 {
-			told = true
+	for end := time.Now().Add(2 * time.Second); !told && time.Now().Before(end); d.pump() {
+		for _, o := range d.orders {
+			if r, ok := o.Docked[2]; ok && r.W > 0 && r.X < 100 {
+				told = true
+			}
 		}
 	}
 	if !told {
-		t.Error("the display is not told where Mail's window goes when put away")
+		var sent []map[uint32]link.Rect
+		for _, o := range d.orders {
+			if o.Docked != nil {
+				sent = append(sent, o.Docked)
+			}
+		}
+		t.Error("the display is not told where Mail's window goes when put away", sent, d.s.state.Windows)
 	}
 	// The one window of Mail comes forward; the terminal's three are listed.
 	k.click("org.example.Mail")
@@ -1088,4 +1097,37 @@ func TestDockKeysAndChoices(t *testing.T) {
 		t.Fatal("labels, or one dock with every window", len(d.s.docks), k.apps["clinux-terminal"].text, k.apps["clinux-terminal"].dots)
 	}
 	d.see(k.win, "dock-labels")
+}
+
+// An app's menu moves one of its windows to another workspace, and shows all its windows.
+func TestWindowMenus(t *testing.T) {
+	d := begin(t)
+	w := d.s.state.Windows[0]
+	var move *widgets.MenuItem
+	for _, l := range d.s.appLines("", w.ID) {
+		if l.Text == "Move to" {
+			move = l
+		}
+	}
+	if move == nil || len(move.Submenu) < 4 || !move.Submenu[w.Space-1].Disabled {
+		t.Fatalf("no workspaces to move to: %+v", move)
+	}
+	move.Submenu[2].OnClick()
+	if o := d.last(); o.Wish == nil || o.Wish.What != "space" || o.Wish.Space != 3 || o.Wish.Window != w.ID {
+		t.Fatalf("moved: %+v", o.Wish)
+	}
+	id := d.s.appID(w)
+	var expose *widgets.MenuItem
+	for _, l := range d.s.appLines(id, 0) {
+		if l.Text == "Show all its windows" {
+			expose = l
+		}
+	}
+	if expose == nil {
+		t.Fatal("no Show all its windows")
+	}
+	expose.OnClick()
+	if o := d.last(); o.Wish == nil || o.Wish.What != "expose" {
+		t.Fatalf("exposed: %+v", o.Wish)
+	}
 }

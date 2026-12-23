@@ -98,8 +98,11 @@ type Screen struct {
 // Wish is what an app or a button on the title bar asks for a window.
 type Wish struct {
 	Window uint32
-	What   string // "maximize", "fullscreen", "minimize", "turn" (maximize or not), "activate"
+	// What is "maximize", "fullscreen", "minimize", "turn" (maximize or not), "activate",
+	// "space" (to workspace Space, from 1) or "expose" (the overview of its app's windows).
+	What   string
 	On     bool
+	Space  int    `json:",omitempty"`
 	Screen string `json:",omitempty"` // where to fill the screen, if the app has said
 }
 

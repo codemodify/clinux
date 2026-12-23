@@ -696,7 +696,7 @@ func (l *Layout) toggleOverview() { l.showAll(false) }
 func (l *Layout) toggleDepth() { l.showAll(true) }
 
 func (l *Layout) showAll(piled bool) {
-	l.overview, l.choice, l.drag, l.search, l.piled = !l.overview, nil, nil, "", piled
+	l.overview, l.choice, l.drag, l.search, l.oneApp, l.piled = !l.overview, nil, nil, "", "", piled
 	if !l.overview {
 		l.piled = false
 		return

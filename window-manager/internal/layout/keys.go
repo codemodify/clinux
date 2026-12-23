@@ -292,10 +292,14 @@ func (l *Layout) visit(to int) {
 
 // send puts the window with the keyboard on another workspace.
 func (l *Layout) send(to int) {
-	w := l.windows[l.focus]
-	if w == nil {
-		return
+	if w := l.windows[l.focus]; w != nil {
+		l.sendWindow(w, to)
 	}
+}
+
+// sendWindow moves a window, with the windows it belongs to and those that belong to it,
+// to another workspace, from 0.
+func (l *Layout) sendWindow(w *window, to int) {
 	l.drag = nil
 	for l.windows[w.is.Parent] != nil {
 		w = l.windows[w.is.Parent]

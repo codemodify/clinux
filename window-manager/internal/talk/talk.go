@@ -91,19 +91,22 @@ type Order struct {
 	Visit    int                  `json:",omitempty"` // a workspace
 	Activate uint32               `json:",omitempty"` // a window
 	Minimize uint32               `json:",omitempty"`
-	Close    uint32               `json:",omitempty"`
-	End      uint32               `json:",omitempty"` // a window whose program is to be ended: End task
-	Language *int                 `json:",omitempty"`
-	Run      []string             `json:",omitempty"`
-	Copy     *string              `json:",omitempty"`
-	Picture  *Picture             `json:",omitempty"`
-	Share    *Share               `json:",omitempty"`
-	Unshare  uint32               `json:",omitempty"` // a Share's ID
-	Lock     bool                 `json:",omitempty"`
-	Leave    bool                 `json:",omitempty"` // ends the session
-	Unlock   bool                 `json:",omitempty"` // only from the lock screen
-	Key      string               `json:",omitempty"` // a shortcut, as if it was pressed
-	Press    *Press               `json:",omitempty"` // a key of the keyboard on the screen
+	// Wish is any other wish about a window, as a window's own menu makes it: to another
+	// workspace, or the overview of its app's windows.
+	Wish     *link.Wish `json:",omitempty"`
+	Close    uint32     `json:",omitempty"`
+	End      uint32     `json:",omitempty"` // a window whose program is to be ended: End task
+	Language *int       `json:",omitempty"`
+	Run      []string   `json:",omitempty"`
+	Copy     *string    `json:",omitempty"`
+	Picture  *Picture   `json:",omitempty"`
+	Share    *Share     `json:",omitempty"`
+	Unshare  uint32     `json:",omitempty"` // a Share's ID
+	Lock     bool       `json:",omitempty"`
+	Leave    bool       `json:",omitempty"` // ends the session
+	Unlock   bool       `json:",omitempty"` // only from the lock screen
+	Key      string     `json:",omitempty"` // a shortcut, as if it was pressed
+	Press    *Press     `json:",omitempty"` // a key of the keyboard on the screen
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.
