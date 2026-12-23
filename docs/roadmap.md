@@ -256,8 +256,12 @@ Settings (system-config and its three windows):
    under the LVFS CA with goframework's cryptography-cms), release requirements as fwupd
    reads them (hardware ids from SMBIOS, vendor, versions), and hands checked capsules
    to the firmware (archives by goframework's CAB reader); Settings, Firmware looks and
-   installs. Not yet tried on real hardware. **Open:** fingerprint sign-in, our own
-   system-fingerprint on goframework's system-usb (R1001), needs a real reader to test.
+   installs. Not yet tried on real hardware. Fingerprint sign-in: alinux
+   system-fingerprint, our own, **done 2026-12-23** but for drivers: readers found on
+   USB (goframework's system-usb, R1001), each person's fingers kept by the service,
+   the lock screen and Settings ask it on its socket; a virtual reader proves the whole
+   way in the VM test. **Open:** a driver for each real reader (the owner's machine has a
+   Synaptics 06cb:0123); written against the reader itself.
 
 Desktop (clinux-shell, clinux-display):
 
@@ -291,11 +295,13 @@ Desktop (clinux-shell, clinux-display):
     the calendar were there already.
 12. Quick settings that can be arranged; a small panel per topic by key; a searchable
     menu of system commands; emoji picker; screen recording; focus timer.
-    **Done 2026-12-23**, but for screen recording: quick settings' tiles arranged,
+    **Done 2026-12-23**: quick settings' tiles arranged,
     taken away and brought back; small cards for sound, the network and power, from the
     panel or Super+Alt+V, N, B; the launcher finds the system's commands and Settings'
-    pages; an emoji picker (Super+.) that pastes; a focus timer. Recording needs a video
-    encoder, which goframework does not have: the owner's choice.
+    pages; an emoji picker (Super+.) that pastes; a focus timer. Screen recording:
+    Ctrl+Print (or the launcher) films the screen into Videos/Screen recordings as WebM
+    (VP9) with goframework's video-encode (R995), in clinux-display beside screen
+    sharing; the panel's camera shows it and stops it. No sound yet.
 13. Experiences to pick from, each a set of settings: today's bar, Familiar (Windows),
     Studio (macOS, with a dock), Workbench (KDE and GNOME), Keyboard (Omarchy).
     **Done 2026-12-23**: Settings' Experience sets the panel (keeping the pinned apps),
