@@ -232,7 +232,18 @@ func (d *display) applyInput() {
 	if i.NoRepeat {
 		rate = 0 // as Wayland has it: no repeating
 	}
-	d.desk.SetKeys(rate, i.RepeatDelay, i.NumLock)
+	// Num Lock is set at the start, and when its setting changes; not when another
+	// setting does, which would undo the key pressed since.
+	numLock := i.NumLock
+	if i.NumLockLast {
+		numLock = lastNumLock()
+	}
+	if now := [2]bool{i.NumLock, i.NumLockLast}; d.numLockSet == nil || *d.numLockSet != now {
+		d.numLockSet = &now
+	} else {
+		numLock = d.desk.Lights()&1 != 0
+	}
+	d.desk.SetKeys(rate, i.RepeatDelay, numLock)
 	if size := float32(i.PointerSize); size != d.desk.PointerSize {
 		d.desk.PointerSize = size
 		d.desk.Repaint()
@@ -252,11 +263,47 @@ func (d *display) applyNight() {
 	}
 }
 
-// light lights Caps Lock and the like on keyboards.
+// light lights Caps Lock and the like on keyboards, and keeps Num Lock for the next
+// start when it is to be as it was.
 func (d *display) light() {
 	if now := d.desk.Lights(); now != d.lights {
+		if (now^d.lights)&1 != 0 && d.inputSettings().NumLockLast {
+			keepNumLock(now&1 != 0)
+		}
 		d.lights = now
 		d.input.Light(now)
+	}
+}
+
+// numLockFile keeps Num Lock as it was last.
+func numLockFile() (string, error) {
+	folder, err := stateFolder()
+	return filepath.Join(folder, "num-lock"), err
+}
+
+func lastNumLock() bool {
+	path, err := numLockFile()
+	if err != nil {
+		return false
+	}
+	text, _ := os.ReadFile(path)
+	return string(text) == "on\n"
+}
+
+func keepNumLock(on bool) {
+	path, err := numLockFile()
+	if err != nil {
+		return
+	}
+	text := "off\n"
+	if on {
+		text = "on\n"
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+		err = os.WriteFile(path, []byte(text), 0o600)
+	}
+	if err != nil {
+		log.Printf("keep Num Lock: %v", err)
 	}
 }
 

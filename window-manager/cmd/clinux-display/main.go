@@ -45,6 +45,8 @@ type display struct {
 	refused   map[*kms.Screen]map[string]bool // modes that did not work
 	screens   []*screen                       // those that are on, the main one first
 	paces     chan *screen
+	// numLockSet is the Num Lock setting last set: Num Lock is set again only when it changes.
+	numLockSet *[2]bool
 	// identified counts the times the screens showed their names.
 	identified int
 	settings   setup.Wanted
