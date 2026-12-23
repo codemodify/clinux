@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"os/user"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -35,6 +36,9 @@ const (
 	greeterService = "clinux-login-greeter" // pam.d for the login screen
 	greeterUser    = "greeter"
 	socketDir      = "/run/clinux-login"
+	autoService    = "clinux-login-automatic" // pam.d for the one signed in by itself
+	automaticFile  = "/etc/clinux-login/automatic"
+	sessionProgram = "clinux-session"
 )
 
 func main() {
@@ -84,6 +88,14 @@ func serve(vt int, greeter []string) error {
 	if err := os.MkdirAll(socketDir, 0o755); err != nil {
 		return err
 	}
+	if err := activate(vt); err != nil {
+		log.Printf("clinux-login: console %d: %v", vt, err)
+	}
+	if who := automatic(automaticFile, socketDir+"/automatic-done"); who != "" {
+		if err := signIn(who, vt); err != nil {
+			log.Printf("clinux-login: signing %s in by itself: %v", who, err)
+		}
+	}
 	for {
 		if err := activate(vt); err != nil {
 			log.Printf("clinux-login: console %d: %v", vt, err)
@@ -101,6 +113,42 @@ func serve(vt int, greeter []string) error {
 			next.wait()
 		}
 	}
+}
+
+// automatic is the person to sign in by itself, the first time after the machine
+// started: done, in /run, says it was. A restart of the service, or a logout, shows the
+// login screen.
+func automatic(file, done string) string {
+	b, err := os.ReadFile(file)
+	who := strings.TrimSpace(string(b))
+	if err != nil || who == "" {
+		return ""
+	}
+	if f, err := os.OpenFile(done, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
+		return ""
+	} else {
+		f.Close()
+	}
+	return who
+}
+
+// signIn runs a session for a person with no password, through its own pam.d service,
+// and waits until it ends.
+func signIn(who string, vt int) error {
+	s, err := spawn(who, autoService, "user", vt)
+	if err != nil {
+		return err
+	}
+	if n, err := s.next(); err != nil || !n.Ready {
+		s.stop()
+		return fmt.Errorf("refused: %v %s", err, n.Refused)
+	}
+	s.start = []string{sessionProgram}
+	if err := s.begin(); err != nil {
+		return err
+	}
+	s.wait()
+	return nil
 }
 
 // activate brings a console to the front, VT_ACTIVATE and VT_WAITACTIVE.

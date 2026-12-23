@@ -78,6 +78,7 @@ package() {
   install -Dm644 -t "$lib/systemd/system" "$here/clinux-login.service"
   install -Dm644 "$here/clinux-login.pam" "$lib/pam.d/clinux-login"
   install -Dm644 "$here/clinux-login-greeter.pam" "$lib/pam.d/clinux-login-greeter"
+  install -Dm644 "$here/clinux-login-automatic.pam" "$lib/pam.d/clinux-login-automatic"
   install -Dm644 "$here/sysusers.conf" "$lib/sysusers.d/clinux-login.conf"
   install -d "$lib/systemd/system/graphical.target.wants"
   ln -s ../clinux-login.service "$lib/systemd/system/graphical.target.wants/clinux-login.service"

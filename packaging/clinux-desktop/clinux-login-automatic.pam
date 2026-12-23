@@ -1,0 +1,7 @@
+#%PAM-1.0
+# The person chosen in Settings, Users, is signed in by clinux-login with no password,
+# once after the machine starts (/etc/clinux-login/automatic, which only root writes).
+auth      required  pam_env.so
+auth      required  pam_permit.so
+account   include   system-local-login
+session   include   system-local-login

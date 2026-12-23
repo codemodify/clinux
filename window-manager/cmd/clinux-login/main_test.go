@@ -121,3 +121,19 @@ func TestSplitWords(t *testing.T) {
 func putLength(frame []byte, n int) { copy(frame, nativeLength(n)) }
 
 func length(b []byte) int { return int(nativeUint32(b)) }
+
+// The person named is signed in by itself once; after that, the login screen shows.
+func TestAutomatic(t *testing.T) {
+	dir := t.TempDir()
+	file, done := dir+"/automatic", dir+"/done"
+	if automatic(file, done) != "" {
+		t.Fatal("signed in with no file")
+	}
+	os.WriteFile(file, []byte("ann\n"), 0o644)
+	if who := automatic(file, done); who != "ann" {
+		t.Fatalf("%q", who)
+	}
+	if who := automatic(file, done); who != "" {
+		t.Fatalf("signed %q in twice", who)
+	}
+}
