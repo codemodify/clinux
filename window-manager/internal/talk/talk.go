@@ -53,10 +53,6 @@ type Window struct {
 	Minimized  bool `json:",omitempty"`
 	Active     bool `json:",omitempty"`
 	Private    bool `json:",omitempty"` // its title is not shown while the screen is shared
-	// Menus and MenusAt are where the app has the window's menus, as com.canonical.dbusmenu
-	// has them: a name on the session bus and a path. The panel shows them.
-	Menus   string `json:",omitempty"`
-	MenusAt string `json:",omitempty"`
 }
 
 // Saved says where a picture of the screen is, or why there is none.

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/talk"
-	widgets "goframework.io/desktop-ui-widgets"
 	dbus "goframework.io/system-dbus"
 	"goframework.io/system-dbus/dbustest"
 )
@@ -359,90 +358,5 @@ func TestAccessLook(t *testing.T) {
 	}
 	if later["accent-color"].Signature() != "(ddd)" {
 		t.Fatal(later["accent-color"].Signature())
-	}
-}
-
-// The menus of the window in use show on the panel, read from the app; a line chosen is
-// told to it.
-func TestAppMenus(t *testing.T) {
-	d := begin(t)
-	bus, app := onBus(d)
-	shell, err := dbus.Connect(context.Background(), bus.Address())
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.Cleanup(func() { shell.Close() })
-	clicked := make(chan int32, 1)
-	leaf := func(id int32, label string) dbus.Variant {
-		return dbus.MakeVariant(entry{ID: id, Props: map[string]dbus.Variant{"label": dbus.MakeVariant(label)}, Kids: []dbus.Variant{}})
-	}
-	file := entry{ID: 1, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("_File"), "children-display": dbus.MakeVariant("submenu")},
-		Kids: []dbus.Variant{leaf(11, "_New"), leaf(12, "Open…")}}
-	edit := entry{ID: 2, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("_Edit")}, Kids: []dbus.Variant{leaf(21, "Undo")}}
-	hidden := entry{ID: 3, Props: map[string]dbus.Variant{"label": dbus.MakeVariant("Secret"), "visible": dbus.MakeVariant(false)}, Kids: []dbus.Variant{}}
-	err = app.Export("/MenuBar/1", dbus.Interface{Name: menuIs, Methods: map[string]any{
-		"GetLayout": func(parent, depth int32, props []string) (uint32, entry) {
-			switch parent {
-			case 1:
-				return 1, file
-			case 2:
-				return 1, edit
-			}
-			return 1, entry{ID: 0, Props: map[string]dbus.Variant{}, Kids: []dbus.Variant{dbus.MakeVariant(file), dbus.MakeVariant(edit), dbus.MakeVariant(hidden)}}
-		},
-		"AboutToShow": func(id int32) bool { return false },
-		"Event":       func(id int32, kind string, data dbus.Variant, at uint32) { clicked <- id },
-	}})
-	if err == nil {
-		err = ours(app, "org.test.Menus")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.s.bus = shell
-	d.s.state.Windows = []talk.Window{{ID: 1, App: "test", Title: "A", Space: 1, Screen: "A", Active: true, Menus: "org.test.Menus", MenusAt: "/MenuBar/1"}}
-	d.s.statusChanged()
-	p := d.s.panels["A"]
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatal(what)
-			}
-			d.s.app.DrainPosted()
-		}
-	}
-	until("no menus on the panel", func() bool { return len(p.appMenus.tops) == 2 })
-	if p.appMenus.tops[0].t.text != "File" || p.appMenus.tops[1].t.text != "Edit" || !p.appMenus.row.Visible() {
-		t.Fatal(p.appMenus.tops)
-	}
-	d.see(p.win, "panel-menus")
-	until("apps are not told the panel shows menus", func() bool {
-		ctx, done := context.WithTimeout(context.Background(), time.Second)
-		defer done()
-		owner, _ := app.GetNameOwner(ctx, registrar)
-		return owner != ""
-	})
-	var lines []*widgets.MenuItem
-	p.appMenus.opened = func(l []*widgets.MenuItem) { lines = l }
-	p.appMenus.tops[0].t.do()
-	until("the menu is not shown", func() bool { return len(lines) == 2 })
-	if lines[0].Text != "New" || lines[1].Text != "Open…" {
-		t.Fatal(lines[0].Text, lines[1].Text)
-	}
-	lines[1].OnClick()
-	select {
-	case id := <-clicked:
-		if id != 12 {
-			t.Error("the app was told of", id)
-		}
-	case <-time.After(5 * time.Second):
-		t.Error("the app was not told")
-	}
-	// Another window, with no menus: they go.
-	d.s.state.Windows[0].Active = false
-	d.s.statusChanged()
-	if len(p.appMenus.tops) != 0 || p.appMenus.row.Visible() {
-		t.Error("the menus stay")
 	}
 }

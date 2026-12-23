@@ -57,7 +57,7 @@ func (p *panel) panelApps() (ids []string, windows map[string][]talk.Window) {
 func (p *panel) windows() {
 	s := p.s
 	ids, windows := p.panelApps()
-	if s.dockOn() { // the dock shows them
+	if s.dockOn() && !s.dockPrefs.Bar { // the dock shows them
 		ids, windows = nil, nil
 	}
 	var order []*tile

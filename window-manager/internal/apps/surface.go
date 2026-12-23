@@ -148,7 +148,6 @@ type Surface struct {
 	frames   []*wire.Object
 	moments  []*wire.Object
 	kde      *wire.Object // asks us to draw the title bar
-	menus    [2]string    // where its menus are: a name on the session bus, and a path
 	on       []*Screen    // where it is seen, as the app knows
 	told     float64      // the scale the app knows
 	exact    *wire.Object // wp_fractional_scale_v1

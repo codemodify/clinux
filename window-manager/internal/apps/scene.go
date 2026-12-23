@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"image"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/link"
@@ -108,35 +107,6 @@ func (d *Desk) bindBarsKDE(o *wire.Object) {
 			}
 		}
 		set(protocols.KdeModeServer)
-	}
-}
-
-// bindMenus hears where an app has the menus of a window, for the panel to show them.
-func (d *Desk) bindMenus(o *wire.Object) {
-	o.Handle = func(r *wire.Request) {
-		if r.Name != "create" {
-			return
-		}
-		made, s := r.Made(0), surfaceOf(r.Other(1))
-		made.Handle = func(r *wire.Request) {
-			if r.Name != "set_address" {
-				return
-			}
-			at := [2]string{r.Text(0), r.Text(1)}
-			if len(at[0]) > 255 || len(at[1]) > 1024 || !strings.HasPrefix(at[1], "/") {
-				at = [2]string{}
-			}
-			if s.menus != at {
-				s.menus = at
-				d.settle()
-			}
-		}
-		made.Gone = func() {
-			if s.menus != ([2]string{}) {
-				s.menus = [2]string{}
-				d.settle()
-			}
-		}
 	}
 }
 

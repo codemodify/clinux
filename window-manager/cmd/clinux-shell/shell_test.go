@@ -883,6 +883,15 @@ func TestDock(t *testing.T) {
 	if a := d.s.panels["A"]; len(a.bar.tasks.Children()) != 0 {
 		t.Error("the panel shows the apps too")
 	}
+	// Chosen, the panel shows them as well.
+	d.s.dockPrefs.Bar = true
+	d.s.layPanels()
+	if a := d.s.panels["A"]; len(a.bar.tasks.Children()) == 0 {
+		t.Error("the apps chosen on the panel too, and not there")
+	}
+	d.s.dockPrefs.Bar = false
+	d.s.layPanels()
+	k = d.s.docks["A"]
 	d.see(k.win, "dock")
 	told := false
 	for end := time.Now().Add(2 * time.Second); !told && time.Now().Before(end); d.pump() {

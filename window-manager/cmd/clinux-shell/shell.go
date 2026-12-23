@@ -46,8 +46,6 @@ type shell struct {
 	launchers  map[string]launcher // what apps tell of themselves, by app
 	media      players.All         // players of music and video
 	desk       deskWidgets         // the widgets on the desktop
-	registered bool                // has the name of the registrar of menus
-	exported   bool                // the registrar is on the bus
 	previewing *preview            // a window's picture by the panel
 	focus      *focus              // a time of work, if one runs
 

@@ -57,6 +57,9 @@ type dockPrefs struct {
 	// Buttons are what a click, a middle click, Shift with a click and the wheel do on an
 	// app, where not as at first (dockButtons).
 	Buttons map[string]string `json:"buttons,omitempty"`
+	// Bar has the panel show the apps too, as when there is no dock; at first only the dock
+	// shows them.
+	Bar bool `json:"bar,omitempty"`
 	// Groups are sub-docks: apps behind one picture.
 	Groups []dockGroup `json:"groups,omitempty"`
 	// Looks are reflections, glow and tint.
@@ -106,7 +109,7 @@ func (dp dockPrefs) edge(panel string) string {
 }
 
 func (dp dockPrefs) equal(o dockPrefs) bool {
-	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons) && sameGroups(dp.Groups, o.Groups) && dp.Looks == o.Looks
+	return dp.Off == o.Off && dp.Edge == o.Edge && dp.Hide == o.Hide && dp.size() == o.size() && slices.Equal(dp.Parts, o.Parts) && dp.Magnify == o.Magnify && dp.Recent == o.Recent && dp.Screens == o.Screens && dp.Labels == o.Labels && dp.Spaces == o.Spaces && maps.Equal(dp.Buttons, o.Buttons) && sameGroups(dp.Groups, o.Groups) && dp.Looks == o.Looks && dp.Bar == o.Bar
 }
 
 func (s *shell) dockOn() bool { return !s.dockPrefs.Off }

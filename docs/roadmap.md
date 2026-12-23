@@ -209,7 +209,8 @@ Settings (system-config and its three windows):
    setting tried for this session only, then kept or dropped; a lock mark on what needs a
    password, and how long an approval still lasts; links between related pages, and
    settings links any app or notice can open. **Done 2026-12-23.**
-2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, but for company cable networks (wired 802.1X).
+2. VPN (WireGuard, OpenVPN) and company Wi-Fi (802.1X). **Done 2026-12-23**, but for company cable networks (wired 802.1X):
+   the owner chose our own 802.1X client in Go for them (2026-12-23), not wpa_supplicant.
 3. Keyboard shortcuts: every one in one place, clashes found. **Done 2026-12-23**:
    the Keyboard shortcuts page, your own shortcuts, and the shell's list (Super+/) says
    what was changed.
@@ -217,8 +218,8 @@ Settings (system-config and its three windows):
    colour filters, mono sound. **Done 2026-12-23**, but for the screen reader: sticky,
    slow and bounce keys in the display; colour filters by the card's colour matrix or as
    pictures are copied; mono sound by WirePlumber; a keyboard on the screen from quick
-   settings; zoom was there (Super+Alt+= and -). The screen reader waits for a choice:
-   our own in Go, reading AT-SPI, or none for now (Orca needs GTK).
+   settings; zoom was there (Super+Alt+= and -). The screen reader: none for now; a
+   local language model will do it later (the owner, 2026-12-23).
 5. Privacy by permission: camera, microphone, screen, files, location, and which apps
    have each. **Done 2026-12-23**: the Privacy page lists, for the microphone, the camera
    (now access of its own, off unless granted) and your folders, which apps may use
@@ -242,8 +243,11 @@ Settings (system-config and its three windows):
    backup of files and settings. **In part 2026-12-23**: Health shows the device's
    security (Secure Boot, the TPM, disk encryption, the firewall, signing in); Users
    names one person signed in by itself once after each start (clinux-login, its own
-   pam.d service). Firmware updates, fingerprint, PIN and backup wait for the owner's
-   choices.
+   pam.d service). The owner's choices (2026-12-23): firmware updates by fwupd;
+   fingerprint by fprintd; a PIN for the lock screen only (the first login after a
+   start still needs the password; a few wrong PINs, and only the password works);
+   backup by our own Go tool, the person's files to a drive or a network folder,
+   encrypted, kept by day, week and month.
 
 Desktop (clinux-shell, clinux-display):
 
@@ -256,8 +260,8 @@ Desktop (clinux-shell, clinux-display):
    or menu line), applets installed by a file in clinux/applets, run in their sandbox
    with `system-sandbox run`, started again when they end; the shell draws them at the
    start, beside the clock or at the end; Settings has Panel add-ons; one of our own,
-   clinux-applet-load. Left: App Katalog to install and sign them (its repository is
-   not ours to change here), and our own parts moved onto the same model with step 10.
+   clinux-applet-load. Only the add-ons clinux ships, for now: App Katalog does not
+   install them (the owner, 2026-12-23). Left: our own parts moved onto the same model.
 10. The bar as settings: on any edge, floating, hiding when covered; an edit mode, and
     every part on or off.
     **Done 2026-12-23**: the display keeps room at any edge (for the dock too); the
@@ -304,11 +308,9 @@ Desktop (clinux-shell, clinux-display):
     window, made again when what they show changes, gone while locked. An applet's
     card shows there while the applet is on the panel.
 16. The menus of the app in use in the top bar.
-    **Done 2026-12-23** on our side: the display hears where a window's menus are (KDE's
-    appmenu, which Qt uses), the panel shows them and opens each from the app
-    (dbusmenu), and the shell has the registrar's name so apps leave their own bar out.
-    On by default; Familiar, Workbench and Keyboard turn it off. goframework's MenuBar
-    does not hand its menus over yet: asked of the framework (2026-12-23).
+    **Dropped 2026-12-23** by the owner: no app menus in the top bar, ever; apps keep
+    their own. What was built (KDE's appmenu in the display, the panel's menus, the
+    registrar) is taken out, and goframework's R992 is closed, not built.
 17. A dock, from [dock-study.md](dock-study.md) (owner, 2026-12-23): the bar and the dock
     each on one edge, never the same one, so they never overlap; at first the bar on
     top and the dock on the left, the dock as DockX and Plank are (small, floating,
