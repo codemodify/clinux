@@ -44,6 +44,22 @@ type window struct {
 	// background is opened again rather than started twice.
 	running map[string]*progress
 	again   *widgets.Button // opens a long change sent to the background
+	// held are the values set on the page and not applied yet, by section: they
+	// outlast the page being drawn again.
+	held   map[string]settings.Values
+	wrongs map[string]*settings.Error // what was wrong with them, by section
+	forms  map[string]*form           // the sections shown, by section
+	bar    *widgets.FlexBox           // Reset and Apply
+	put    *widgets.Button            // Apply
+	revert *widgets.Button            // Reset
+}
+
+// form is a section's fields on the page.
+type form struct {
+	a       settings.Area
+	s       settings.Section
+	r       settings.Record
+	entries []*entry
 }
 
 // row is a line of the sidebar: a page, or a group's heading (area is -1).
@@ -78,7 +94,7 @@ func newWindow(post func(func())) *window {
 	w := &window{post: post, title: widgets.NewTitle("Settings"), help: widgets.NewLabel(""), status: widgets.NewLabel("")}
 	w.list = widgets.NewListView(0, func(i int) string { return w.rows[i].title }, func(i int) {
 		if a := w.rows[i].area; a >= 0 {
-			w.show(w.areas[a].ID)
+			w.leaving(func() { w.show(w.areas[a].ID) })
 		}
 	})
 	w.list.Header = func(i int) bool { return i < len(w.rows) && w.rows[i].area < 0 }
@@ -119,8 +135,19 @@ func newWindow(post func(func())) *window {
 	top.Add(w.status)
 	top.Add(w.again)
 	top.Add(changes)
+	w.held, w.wrongs, w.forms = map[string]settings.Values{}, map[string]*settings.Error{}, map[string]*form{}
+	w.revert = widgets.NewButton("Reset", w.reset)
+	w.revert.Tip = "Show the settings as they are again"
+	w.put = widgets.NewButton("Apply", func() { w.applyHeld(nil) })
+	w.put.Primary = true
+	w.bar = widgets.NewRow().WithGap(10).WithPadding(24, 10, 24, 14).WithAlign(layout.AlignCenter)
+	w.bar.AddFlex(widgets.NewColumn(), 1)
+	w.bar.Add(w.revert)
+	w.bar.Add(w.put)
 	right := widgets.NewColumn(top).WithAlign(layout.AlignStretch)
 	right.AddFlex(w.scroll, 1)
+	right.Add(w.bar)
+	w.marks()
 	left := widgets.NewColumn(w.find).WithGap(10).WithPadding(8, 14, 8, 8).WithAlign(layout.AlignStretch)
 	left.AddFlex(w.list, 1)
 	w.root = widgets.NewRow(widgets.NewWidthBoxShare(300, 0.35, left)).WithAlign(layout.AlignStretch)
@@ -193,6 +220,8 @@ func (w *window) search(typed string) {
 	w.help.SetText("Settings that fit “" + typed + "”")
 	w.shown = settings.Area{}
 	w.page.ClearChildren()
+	clear(w.forms)
+	w.marks()
 	w.scroll.OffsetY = 0
 	defer w.page.RequestLayout()
 	if w.index == nil {
@@ -238,6 +267,10 @@ func (w *window) search(typed string) {
 
 // open shows a page found by a search, and marks it in the sidebar.
 func (w *window) open(area string) {
+	w.leaving(func() { w.opened(area) })
+}
+
+func (w *window) opened(area string) {
 	w.find.SetText("")
 	for i, r := range w.rows {
 		if r.area >= 0 && w.areas[r.area].ID == area {
@@ -328,6 +361,8 @@ func (w *window) message(a settings.Area, text string) {
 	w.help.SetText(a.Help)
 	w.shown = a
 	w.page.ClearChildren()
+	clear(w.forms)
+	w.marks()
 	l := widgets.NewLabel(text)
 	l.Wrap = true
 	w.page.Add(l)
@@ -344,10 +379,12 @@ func (w *window) draw(a settings.Area) {
 	w.help.SetText(a.Help)
 	w.shown = a
 	w.page.ClearChildren()
+	clear(w.forms)
 	for _, s := range a.Sections {
 		w.page.Add(w.section(a, s))
 	}
 	w.page.RequestLayout()
+	w.marks()
 }
 
 // update draws only the sections that changed, so that news does not take the
@@ -363,6 +400,9 @@ func (w *window) update(a settings.Area) {
 	for i, s := range a.Sections {
 		if reflect.DeepEqual(old[i], s) {
 			continue
+		}
+		if len(w.held[sectionKey(a, s)]) > 0 {
+			continue // what is being set stays as it is, until applied or reset
 		}
 		box := boxes[i].(*widgets.FlexBox)
 		focused := slices.Index(widget.Focusables(box), widget.FocusOwner(box))
@@ -426,25 +466,7 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 		w.records(column, a, s)
 	} else if len(s.Records) > 0 {
 		r := s.Records[0]
-		grid := widgets.NewForm()
-		asks := false // whether something needs more than a switch
-		for _, f := range s.Fields {
-			if f.Kind == settings.Switch && !f.ReadOnly {
-				grid.AddRow(f.Title, w.toggle(a, s, r, f))
-				continue
-			}
-			asks = asks || !f.ReadOnly
-			if f.Kind == settings.Secret || f.ReadOnly && r.Values[f.ID] == "" {
-				continue
-			}
-			value := widgets.NewLabel(f.Show(r.Values[f.ID]))
-			value.Wrap = true
-			grid.AddRow(f.Title, value)
-		}
-		column.Add(grid)
-		if asks {
-			buttons = append(buttons, widgets.NewButton("Change…", func() { w.change(a, s, r) }))
-		}
+		column.Add(w.fields(a, s, r))
 		for _, action := range r.Actions {
 			buttons = append(buttons, widgets.NewButton(action.Title, func() { w.do(a, s, r, action) }))
 		}
@@ -459,16 +481,212 @@ func (w *window) fill(column *widgets.FlexBox, a settings.Area, s settings.Secti
 	}
 }
 
-// toggle is a switch that applies at once.
-func (w *window) toggle(a settings.Area, s settings.Section, r settings.Record, f settings.Field) *widgets.Switch {
-	t := widgets.NewSwitch("", r.Values[f.ID] == settings.On, nil)
-	t.SetAccessibleName(f.Title)
-	t.SetAccessibleDescription(f.Help)
-	t.OnInput = func(on bool) {
-		request := settings.Request{Area: a.ID, Section: s.ID, Key: r.Key, Values: settings.Values{f.ID: settings.SwitchValue(on)}}
-		w.apply(request, f.Title, false, nil)
+// fields shows a section's values, each ready to be changed. A change waits for Apply.
+func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) widget.Component {
+	key := sectionKey(a, s)
+	f := &form{a: a, s: s, r: r}
+	if s.Settable() {
+		w.forms[key] = f
 	}
-	return t
+	grid := widgets.NewForm()
+	var line *widgets.Wrap // the line of the field before, for one beside it; it folds where narrow
+	for _, field := range s.Fields {
+		switch {
+		case field.Kind == settings.Try:
+			t := widgets.NewTextField("", field.Help, nil)
+			t.PreferredWidth = 420
+			t.SetAccessibleName(field.Title)
+			grid.AddRow(field.Title, t)
+			line = nil
+			continue
+		case field.ReadOnly:
+			if value := r.Values[field.ID]; value != "" && field.Kind != settings.Secret {
+				l := widgets.NewLabel(field.Show(value))
+				l.Wrap = true
+				grid.AddRow(field.Title, l)
+			}
+			line = nil
+			continue
+		}
+		start := field.Start(r.Values)
+		if field.Kind == settings.Secret {
+			start = "" // never shown; left empty, it stays as it is
+		}
+		if v, ok := w.held[key][field.ID]; ok {
+			start = v
+		}
+		var e *entry
+		e = newEntry(field, start, func() { w.edited(f, e) })
+		f.entries = append(f.entries, e)
+		if wrong := w.wrongs[key]; wrong != nil && wrong.Field == field.ID {
+			e.say(sentence(wrong.Message))
+		}
+		if field.Beside && line != nil {
+			line.Add(widgets.NewRow(widgets.NewLabel(field.Title+":"), e.component()).WithGap(8).WithAlign(layout.AlignCenter))
+			continue
+		}
+		line = widgets.NewWrap(e.component())
+		line.Gap = 18
+		grid.AddRow(field.Title, line)
+	}
+	return grid
+}
+
+func sectionKey(a settings.Area, s settings.Section) string { return a.ID + "/" + s.ID }
+
+// edited keeps what was set in a field, unless it is what the field holds already.
+func (w *window) edited(f *form, e *entry) {
+	key := sectionKey(f.a, f.s)
+	value, _ := e.value()
+	was := f.r.Values[e.field.ID]
+	if e.field.Kind == settings.Secret {
+		was = ""
+	}
+	held := w.held[key]
+	if value == was {
+		delete(held, e.field.ID)
+	} else {
+		if held == nil {
+			held = settings.Values{}
+			w.held[key] = held
+		}
+		held[e.field.ID] = value
+	}
+	if len(held) == 0 {
+		delete(w.held, key)
+	}
+	e.say("")
+	delete(w.wrongs, key)
+	w.marks()
+}
+
+// marks shows Apply and Reset where the page has something to set, ready when
+// something was.
+func (w *window) marks() {
+	some := len(w.forms) > 0
+	w.bar.SetVisible(some)
+	changed := w.changed()
+	w.put.SetEnabled(changed)
+	w.revert.SetEnabled(changed)
+	w.bar.RequestLayout()
+}
+
+// changed tells whether the page has values not applied yet.
+func (w *window) changed() bool {
+	for _, s := range w.shown.Sections {
+		if len(w.held[sectionKey(w.shown, s)]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// reset forgets what was set on the page and shows the values as they are.
+func (w *window) reset() {
+	for _, s := range w.shown.Sections {
+		delete(w.held, sectionKey(w.shown, s))
+		delete(w.wrongs, sectionKey(w.shown, s))
+	}
+	w.draw(w.shown)
+}
+
+// applyHeld applies what was set on the page, a section at a time, and then runs
+// next, which may be nil. A value that is wrong stops it, and is shown where it is.
+func (w *window) applyHeld(next func()) {
+	if w.working > 0 && next == nil {
+		return
+	}
+	// The page is drawn again after each, so what to apply is taken now.
+	type part struct {
+		key    string
+		f      *form
+		values settings.Values
+	}
+	var parts []part
+	for _, s := range w.shown.Sections {
+		if key := sectionKey(w.shown, s); len(w.held[key]) > 0 && w.forms[key] != nil {
+			parts = append(parts, part{key, w.forms[key], w.held[key]})
+		}
+	}
+	// What cannot be read, as a number that is not one, is told where it is.
+	for _, p := range parts {
+		for _, e := range p.f.entries {
+			if _, err := e.value(); err != nil {
+				e.say(sentence(err.Error()))
+				widget.FocusFirstIn(e.shown)
+				return
+			}
+		}
+	}
+	var one func(int)
+	one = func(i int) {
+		if i == len(parts) {
+			w.marks()
+			if next != nil {
+				next()
+			}
+			return
+		}
+		key, f, values := parts[i].key, parts[i].f, parts[i].values
+		wrong := func(err error) bool {
+			var known *settings.Error
+			if !errors.As(err, &known) || known.Field == "" {
+				return false
+			}
+			w.wrongs[key] = known
+			if f := w.forms[key]; f != nil {
+				for _, e := range f.entries {
+					if e.field.ID == known.Field {
+						e.say(sentence(known.Message))
+						widget.FocusFirstIn(e.shown)
+					}
+				}
+			}
+			return true
+		}
+		for id, value := range values {
+			if field, ok := settings.FindField(f.s.Fields, id); ok {
+				if err := field.Check(value); err != nil {
+					wrong(err)
+					return
+				}
+			}
+		}
+		request := settings.Request{Area: f.a.ID, Section: f.s.ID, Key: f.r.Key, Values: values}
+		w.put.SetEnabled(false)
+		w.apply(request, f.s.Title, false, func(err error) bool {
+			if err != nil {
+				w.marks()
+				return wrong(err)
+			}
+			delete(w.held, key)
+			delete(w.wrongs, key)
+			one(i + 1)
+			return false
+		})
+	}
+	one(0)
+}
+
+// leaving runs go, to show another page, once what was set on this one is applied
+// or given up.
+func (w *window) leaving(then func()) {
+	if !w.changed() {
+		then()
+		return
+	}
+	title := w.shown.Title
+	widgets.Confirm(w.root, "Not applied", "The changes on "+title+" are not applied yet.", func(yes bool) {
+		if yes {
+			w.applyHeld(then)
+			return
+		}
+		for _, s := range w.shown.Sections {
+			delete(w.held, sectionKey(w.shown, s))
+			delete(w.wrongs, sectionKey(w.shown, s))
+		}
+		then()
+	}, widgets.ButtonLabels("Apply", "Discard"), widgets.DefaultButton(widgets.ResultYes))
 }
 
 // Lists longer than this are a table.
@@ -838,3 +1056,4 @@ var pageIcons = map[string]style.ToolIcon{
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
 	"about": style.IconInfo,
 }
+

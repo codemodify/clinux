@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log"
 	"path/filepath"
@@ -38,7 +39,7 @@ func (d *display) applyLanguages() {
 		}
 	}
 	const most = 4 // layouts that a keymap can have
-	keys := apps.Keymap{Model: m.Model, Options: m.Options}
+	keys := apps.Keymap{Model: cmp.Or(d.inputSettings().Model, m.Model), Options: m.Options}
 	var list []apps.Language
 	var methods []string
 	for _, id := range ids {

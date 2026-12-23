@@ -212,7 +212,11 @@ func (d *display) applyInput() {
 	i := d.inputSettings()
 	d.input.Set(i)
 	d.applyLanguages()
-	d.desk.SetKeys(i.RepeatRate, i.RepeatDelay, i.NumLock)
+	rate := i.RepeatRate
+	if i.NoRepeat {
+		rate = 0 // as Wayland has it: no repeating
+	}
+	d.desk.SetKeys(rate, i.RepeatDelay, i.NumLock)
 	if size := float32(i.PointerSize); size != d.desk.PointerSize {
 		d.desk.PointerSize = size
 		d.desk.Repaint()

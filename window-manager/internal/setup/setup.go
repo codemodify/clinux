@@ -37,6 +37,9 @@ type Input struct {
 	RepeatRate  int     `json:"repeat_rate"`
 	RepeatDelay int     `json:"repeat_delay"`
 	NumLock     bool    `json:"num_lock"`
+	NoRepeat    bool    `json:"no_repeat,omitempty"` // held keys do not repeat
+	// Model is the kind of keyboard, as "pc105"; "" is the machine's.
+	Model string `json:"model,omitempty"`
 	// PointerSize is how much larger than usual the pointer is drawn: 0 or 1 is usual.
 	PointerSize float64 `json:"pointer_size,omitempty"`
 	// Languages can be typed in besides those of the machine's keyboard.
@@ -206,6 +209,9 @@ func (w Wanted) Check() error {
 		}
 		if i.PointerSize < 0 || i.PointerSize > 4 {
 			return fmt.Errorf("a pointer %v times its size", i.PointerSize)
+		}
+		if i.Model != "" && (!language.Valid(i.Model) || strings.Contains(i.Model, ":")) {
+			return fmt.Errorf("%q is no keyboard", i.Model)
 		}
 		if len(i.Languages) > 100 {
 			return fmt.Errorf("%d languages", len(i.Languages))

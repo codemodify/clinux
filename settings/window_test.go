@@ -31,6 +31,7 @@ type machine struct {
 	stopped string // a service that stopped by itself
 	applied []Change
 	hold    chan struct{} // an update waits for it, where there is one
+	keys    Values        // as the keyboard's section has them
 }
 
 func (m *machine) About() Area {
@@ -57,7 +58,15 @@ func (m *machine) Read(context.Context) ([]Section, error) {
 	for i := range 30 {
 		many.Records = append(many.Records, Record{Key: fmt.Sprint(i), Title: fmt.Sprintf("Service %02d", i), Values: Values{"on": SwitchValue(i%2 == 0 && fmt.Sprint(i) != m.stopped)}})
 	}
-	return []Section{{ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
+	keys := Section{ID: "keys", Title: "Keyboard", Fields: []Field{
+		{ID: "model", Title: "Model", Kind: Choice, Options: Titled("", "The machine's", "pc104", "Generic 104-key PC", "pc105", "Generic 105-key PC")},
+		{ID: "numlock", Title: "Num Lock on at start", Kind: Switch},
+		{ID: "repeat", Title: "Key repeat", Kind: Switch},
+		{ID: "delay", Title: "Delay", Kind: Number, Unit: "ms", Min: 100, Max: 2000, Required: true, Beside: true},
+		{ID: "rate", Title: "Rate", Kind: Number, Unit: "repeats/s", Min: 1, Max: 100, Required: true, Beside: true},
+		{ID: "try", Title: "Test area", Help: "Type here to test the settings", Kind: Try},
+	}, Records: []Record{{Values: maps.Clone(m.keys)}}}
+	return []Section{keys, {ID: "clock", Title: "Clock", KeepWithin: m.guard, Fields: []Field{{ID: "now", Title: "Now", Kind: Text, ReadOnly: true},
 		{ID: "zone", Title: "Time zone", Kind: Choice, Required: true, Options: Options(zones...)},
 		{ID: "automatic", Title: "Set automatically", Kind: Switch}},
 		Records: []Record{{Values: maps.Clone(m.clock)}},
@@ -75,6 +84,10 @@ func (m *machine) Apply(_ context.Context, c Change) (*Request, error) {
 	m.applied = append(m.applied, c)
 	switch c.Action {
 	case "":
+		if c.Section == "keys" {
+			maps.Copy(m.keys, c.Values)
+			return nil, nil
+		}
 		if c.Section != "clock" {
 			return nil, nil
 		}
@@ -103,7 +116,8 @@ type screen struct {
 }
 
 func start(t *testing.T, guard int) (*machine, *screen) {
-	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard}
+	m := &machine{clock: Values{"now": "noon", "zone": "UTC", "automatic": On}, guard: guard,
+		keys: Values{"model": "", "numlock": Off, "repeat": On, "delay": "600", "rate": "25"}}
 	e, err := engine.New(t.TempDir(), m)
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +166,8 @@ func (s *screen) text() string {
 			fmt.Fprintln(&b, "["+c.Text+"]")
 		case *widgets.TextArea:
 			fmt.Fprintln(&b, c.Text)
+		case *widgets.ComboBox:
+			fmt.Fprintln(&b, c.Text())
 		case *widgets.MessageBox:
 			fmt.Fprintln(&b, c.Text())
 		case *widgets.Panel:
@@ -219,6 +235,18 @@ func last[T widget.Component](s *screen) T {
 	return found
 }
 
+func first[T widget.Component](s *screen) T {
+	s.Helper()
+	for _, c := range s.all() {
+		if x, is := c.(T); is {
+			return x
+		}
+	}
+	var none T
+	s.Fatalf("no %T:\n%s", none, s.text())
+	return none
+}
+
 // shot keeps a picture when SHOTS names a folder for them.
 func (s *screen) shot(name string) {
 	if folder := os.Getenv("SHOTS"); folder != "" {
@@ -229,33 +257,46 @@ func (s *screen) shot(name string) {
 	}
 }
 
-func TestSwitchAppliesAtOnce(t *testing.T) {
+func TestSwitchWaitsForApply(t *testing.T) {
 	m, s := start(t, 0)
 	s.shot("page")
+	if s.w.put.Enabled() {
+		t.Fatal("Apply is ready before anything was set")
+	}
 	s.win.ClickComponent(last[*widgets.Switch](s))
+	if !s.w.put.Enabled() || m.value("automatic") != On {
+		t.Fatal("the switch did not wait for Apply")
+	}
+	s.press("Apply")
 	s.until("the switch to apply", func() bool { return m.value("automatic") == Off })
 	if m.value("zone") != "UTC" {
 		t.Fatal("the switch changed the time zone")
 	}
-	s.until("the page to follow", func() bool { return !last[*widgets.Switch](s).On })
+	s.until("the page to follow", func() bool { return !last[*widgets.Switch](s).On && !s.w.put.Enabled() })
 }
 
-func TestFormStaysOpenOnAMistake(t *testing.T) {
+func TestMistakeShowsWhereItIs(t *testing.T) {
 	m, s := start(t, 0)
-	s.press("Change…")
-	s.see("Apply")
-	s.shot("form")
 	zone := last[*widgets.ComboBox](s)
 	zone.SetText("Nowhere")
+	zone.OnEdit(zone.Text())
 	s.press("Apply")
 	s.see(`"Nowhere" is not in the list.`)
 	s.shot("mistake")
+	zone = last[*widgets.ComboBox](s)
 	zone.SetText("europe/city07")
+	zone.OnEdit(zone.Text())
 	s.press("Apply")
-	s.gone("[Apply]")
-	s.see("Europe/City07")
-	if m.value("zone") != "Europe/City07" {
-		t.Fatal(m.value("zone"))
+	s.until("the zone to apply", func() bool { return m.value("zone") == "Europe/City07" })
+	s.until("the page to follow", func() bool { return !s.w.put.Enabled() })
+}
+
+func TestResetForgetsWhatWasSet(t *testing.T) {
+	m, s := start(t, 0)
+	s.win.ClickComponent(last[*widgets.Switch](s))
+	s.press("Reset")
+	if s.w.put.Enabled() || !last[*widgets.Switch](s).On || m.value("automatic") != On {
+		t.Fatal("Reset did not show the settings as they are")
 	}
 }
 
@@ -333,7 +374,7 @@ func TestLongActionInTheBackground(t *testing.T) {
 
 func TestKeepOrReverse(t *testing.T) {
 	m, s := start(t, 60)
-	turn := func() { s.win.ClickComponent(last[*widgets.Switch](s)) }
+	turn := func() { s.win.ClickComponent(last[*widgets.Switch](s)); s.press("Apply") }
 	turn()
 	s.see("Keep this change?", "reversed in")
 	s.shot("keep")
@@ -352,6 +393,7 @@ func TestKeepOrReverse(t *testing.T) {
 func TestNoAnswerReverses(t *testing.T) {
 	m, s := start(t, 1)
 	s.win.ClickComponent(last[*widgets.Switch](s))
+	s.press("Apply")
 	s.see("Keep this change?")
 	s.gone("Keep this change?")
 	s.until("the change to be reversed", func() bool { return m.value("automatic") == On })
@@ -361,6 +403,7 @@ func TestNoAnswerReverses(t *testing.T) {
 func TestUndoFromTheHistory(t *testing.T) {
 	m, s := start(t, 0)
 	s.win.ClickComponent(last[*widgets.Switch](s))
+	s.press("Apply")
 	s.until("the change", func() bool { return m.value("automatic") == Off })
 	s.press("Changes…")
 	s.see("[Undo]")
@@ -484,5 +527,26 @@ func TestPageIcons(t *testing.T) {
 				t.Errorf("page %q has no icon", p.ID)
 			}
 		}
+	}
+}
+
+func TestOneApplyForThePage(t *testing.T) {
+	m, s := start(t, 0)
+	s.see("Model", "The machine's", "Key repeat", "Delay:", "ms", "Rate:", "repeats/s", "Test area")
+	delay := first[*widgets.NumberField](s)
+	delay.SetValue(200)
+	delay.OnInput(200)
+	s.win.ClickComponent(last[*widgets.Switch](s)) // the clock's, in another section
+	s.shot("keyboard")
+	s.press("Apply")
+	s.until("both to apply", func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.keys["delay"] == "200" && m.clock["automatic"] == Off
+	})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.keys["rate"] != "25" || m.keys["model"] != "" {
+		t.Fatalf("more than the delay changed: %v", m.keys)
 	}
 }

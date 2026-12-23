@@ -79,21 +79,39 @@ type entry struct {
 // Choices of more options than this can be typed, to find one.
 const manyOptions = 12
 
-func newEntry(f settings.Field, value string) *entry {
+// newEntry shows a field holding value. changed, which may be nil, hears each edit.
+func newEntry(f settings.Field, value string, changed func()) *entry {
 	e := &entry{field: f, wrong: widgets.NewLabel("")}
 	e.wrong.Tone, e.wrong.Wrap = widgets.ToneDanger, true
 	e.wrong.SetVisible(false)
-	switch f.Kind {
-	case settings.Switch:
+	edited := func() {
+		if changed != nil {
+			changed()
+		}
+	}
+	switch {
+	case f.Kind == settings.Switch:
 		s := widgets.NewSwitch("", value == settings.On, nil)
 		s.SetAccessibleName(f.Title)
+		s.OnInput = func(bool) { edited() }
 		e.shown, e.value = s, func() (string, error) { return settings.SwitchValue(s.On), nil }
-	case settings.Secret:
-		s := widgets.NewSecretField("")
+	case f.Kind == settings.Secret:
+		s := widgets.NewSecretField(value)
 		s.SetAccessibleName(f.Title)
 		s.PreferredWidth = 320
+		s.OnChange = func(*widgets.SecretField) { edited() }
 		e.shown, e.value = s, func() (string, error) { return string(s.Bytes()), nil }
-	case settings.Choice:
+	case f.Kind == settings.Number && f.Required && f.Max > f.Min:
+		// A number that is always there, from its least to its most: a spinner.
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			n = f.Min
+		}
+		s := widgets.NewNumberField(float64(f.Min), float64(f.Max), float64(n), 1, nil)
+		s.SetAccessibleName(f.Title)
+		s.OnInput = func(float64) { edited() }
+		e.shown, e.value = s, func() (string, error) { return strconv.FormatInt(int64(s.Value), 10), nil }
+	case f.Kind == settings.Choice:
 		labels, chosen := make([]string, len(f.Options)), -1
 		for i, o := range f.Options {
 			labels[i] = o.Label()
@@ -104,6 +122,7 @@ func newEntry(f settings.Field, value string) *entry {
 		c := widgets.NewComboBox(labels, chosen, nil)
 		c.Placeholder, c.MinWidth, c.MaxWidth = "Choose…", 320, 420
 		c.SetAccessibleName(f.Title)
+		c.OnInput = func(int) { edited() }
 		e.shown = c
 		if len(labels) <= manyOptions {
 			e.value = func() (string, error) {
@@ -115,6 +134,7 @@ func newEntry(f settings.Field, value string) *entry {
 			break
 		}
 		c.SetEditable(true)
+		c.OnEdit = func(string) { edited() }
 		if chosen >= 0 {
 			c.SetText(labels[chosen])
 		}
@@ -128,18 +148,19 @@ func newEntry(f settings.Field, value string) *entry {
 					return o.Value, nil
 				}
 			}
-			return "", settings.Errorf(f.ID, "%q is not in the list", text)
+			return text, settings.Errorf(f.ID, "%q is not in the list", text)
 		}
 	default:
 		// A number is typed as text, because it may also be left out.
 		t := widgets.NewTextField(value, "", nil)
 		t.PreferredWidth = 320
 		t.SetAccessibleName(f.Title)
+		t.OnInput = func(string) { edited() }
 		e.shown, e.value = t, func() (string, error) {
 			text := strings.TrimSpace(t.Text)
 			if f.Kind == settings.Number && text != "" {
 				if _, err := strconv.ParseInt(text, 10, 64); err != nil {
-					return "", settings.Errorf(f.ID, "%s must be a number", f.Title)
+					return text, settings.Errorf(f.ID, "%s must be a number", f.Title)
 				}
 			}
 			return text, nil
@@ -149,7 +170,14 @@ func newEntry(f settings.Field, value string) *entry {
 }
 
 func (e *entry) component() widget.Component {
-	c := widgets.NewColumn(e.shown).WithGap(3).WithAlign(layout.AlignStart)
+	shown := e.shown
+	if _, spins := shown.(*widgets.NumberField); spins {
+		shown = widgets.NewWidthBox(140, shown)
+	}
+	if e.field.Unit != "" {
+		shown = widgets.NewRow(shown, widgets.NewLabel(e.field.Unit)).WithGap(6).WithAlign(layout.AlignCenter)
+	}
+	c := widgets.NewColumn(shown).WithGap(3).WithAlign(layout.AlignStart)
 	if e.field.Help != "" {
 		c.Add(widgets.NewWidthBox(320, muted(e.field.Help)))
 	}
@@ -169,8 +197,8 @@ func (w *window) ask(title, submit string, fields []settings.Field, values setti
 	grid := widgets.NewForm()
 	var entries []*entry
 	for _, f := range fields {
-		if !f.ReadOnly {
-			e := newEntry(f, f.Start(values))
+		if f.Holds() {
+			e := newEntry(f, f.Start(values), nil)
 			entries = append(entries, e)
 			grid.AddRow(f.Title, e.component())
 		}
