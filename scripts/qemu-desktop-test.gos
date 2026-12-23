@@ -1149,7 +1149,14 @@ func (d *desktop) twice(home string) {
 	command := strings.Join(entryCommand(d.session("cat "+home+"/.local/share/applications/"+name)), " ")
 	before := len(d.windows())
 	d.session("setsid -f " + command + " >/tmp/app-katalog-1.log 2>&1")
-	d.until("App Katalog's window", 180*time.Second, func() bool { return len(d.windows()) > before })
+	if !try(func() bool {
+		d.until("App Katalog's window", 180*time.Second, func() bool { return len(d.windows()) > before })
+		return true
+	}) {
+		fmt.Println(d.session("cat /tmp/app-katalog-1.log; ps -eo pid,comm,args | grep -i [a]ppkatalog"))
+		fmt.Println(d.guest("journalctl -b --no-pager -n 60 _UID=1000"))
+		require(false, "App Katalog's window did not open")
+	}
 	time.Sleep(5 * time.Second)
 	one := len(d.windows())
 	d.session("setsid -f " + command + " >/tmp/app-katalog-2.log 2>&1")
