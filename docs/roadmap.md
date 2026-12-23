@@ -220,7 +220,11 @@ Settings (system-config and its three windows):
    settings; zoom was there (Super+Alt+= and -). The screen reader waits for a choice:
    our own in Go, reading AT-SPI, or none for now (Orca needs GTK).
 5. Privacy by permission: camera, microphone, screen, files, location, and which apps
-   have each.
+   have each. **Done 2026-12-23**: the Privacy page lists, for the microphone, the camera
+   (now access of its own, off unless granted) and your folders, which apps may use
+   each; the panel shows when an app uses the microphone or a camera. The screen is not
+   gatekept (the owner's rule), and no app knows the location: there is no location
+   service.
 6. A health page first, and each service's logs.
 7. Region formats; firewall per network; Wi-Fi hotspot and paid connections; disk
    clean-up.
