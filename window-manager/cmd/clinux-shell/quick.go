@@ -91,7 +91,7 @@ func (s *shell) quick() *card {
 		}
 	}
 	update()
-	c := s.show(368, 300, atEnd, all, nil)
+	c := s.show(368, 300, s.atEnd, all, nil)
 	if c == nil {
 		return nil
 	}

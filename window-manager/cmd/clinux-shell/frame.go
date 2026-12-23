@@ -61,9 +61,42 @@ func (f *frame) MousePress(e widget.MouseEvent) bool {
 }
 
 // Where cards go.
-func inMiddle(free link.Rect) (int, int)   { return free.X + free.W/2, free.Y + free.H/5 }
-func underClock(free link.Rect) (int, int) { return free.X + free.W/2, free.Y + panelHeight + 8 }
-func atEnd(free link.Rect) (int, int)      { return free.X + free.W - 8, free.Y + panelHeight + 8 }
+func inMiddle(free link.Rect) (int, int) { return free.X + free.W/2, free.Y + free.H/5 }
+
+// underClock and atEnd are beside the panel: at its middle and at its end, on the
+// side of the screen it is on.
+func (s *shell) underClock(free link.Rect) (int, int) {
+	x, y := free.X+free.W/2, free.Y+8
+	switch s.panelPrefs.edge() {
+	case "bottom":
+		y = free.Y + free.H - 8
+	case "left":
+		x = free.X + 8
+	case "right":
+		x = free.X + free.W - 8
+	}
+	return x, y
+}
+
+func (s *shell) atEnd(free link.Rect) (int, int) {
+	x, y := free.X+free.W-8, free.Y+8
+	switch s.panelPrefs.edge() {
+	case "bottom", "right":
+		y = free.Y + free.H - 8
+	case "left":
+		x, y = free.X+8, free.Y+free.H-8
+	}
+	return x, y
+}
+
+// free is the part of the screen in use that the panel leaves.
+func (s *shell) free() link.Rect {
+	x := s.screen()
+	pp := s.panelPrefs
+	pp.Hide = false // what a hidden panel covers when it comes back
+	_, e := pp.place(x.Area, false)
+	return link.From(e.Inside(x.Area.Image()))
+}
 
 func column(gap float32, kids ...widget.Component) *widgets.FlexBox {
 	return widgets.NewColumn(kids...).WithGap(gap).WithAlign(layout.AlignStretch)

@@ -584,3 +584,47 @@ while read line; do echo "$line" >> '` + events + `'; echo '{"mark":"cloud","tex
 		t.Fatal("the applet stays")
 	}
 }
+
+// The panel on each edge, floating, with parts turned off, and hidden when covered.
+func TestPanelEdges(t *testing.T) {
+	d := begin(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := func(pp panelPrefs) *panel {
+		t.Helper()
+		if err := d.s.savePanelPrefs(pp); err != nil {
+			t.Fatal(err)
+		}
+		return d.s.panels["A"]
+	}
+	p := set(panelPrefs{Edge: "left", Off: []string{"clock"}})
+	if w, h := p.win.Size(); w != panelWidth || h != 800 || d.last().Strips["A"] != (link.Edges{Left: panelWidth}) {
+		t.Fatalf("a panel at the left is %dx%d, keeps %+v", w, h, d.last().Strips["A"])
+	}
+	if p.clock.Visible() || p.tasks[1].text != "" {
+		t.Error("the clock is shown, or the windows' titles")
+	}
+	d.see(p.win, "panel-left")
+	if x, _ := d.s.underClock(d.s.free()); x != panelWidth+8 {
+		t.Error("a card is not beside the panel at the left", x)
+	}
+	p = set(panelPrefs{Edge: "bottom", Floating: true})
+	if d.last().Strips["A"] != (link.Edges{Bottom: panelHeight + 2*panelGap}) || !p.clock.Visible() {
+		t.Fatalf("a floating panel at the bottom keeps %+v", d.last().Strips["A"])
+	}
+	d.see(p.win, "panel-bottom")
+	// Hidden: windows have the whole screen, and the one in front covers the panel's place.
+	st := d.s.state
+	st.Windows[0].Place = link.Rect{W: 1280, H: 800}
+	d.s.hear(talk.News{State: &st})
+	p = set(panelPrefs{Hide: true})
+	if !p.thin || d.last().Strips["A"] != (link.Edges{}) {
+		t.Fatalf("a hidden panel: thin %v, keeps %+v", p.thin, d.last().Strips["A"])
+	}
+	if w, h := p.win.Size(); w != 1280 || h != panelThin {
+		t.Fatalf("the line of a hidden panel is %dx%d", w, h)
+	}
+	p.hovered(true)
+	if now := d.s.panels["A"]; now.thin || !now.hover {
+		t.Fatal("the pointer at the edge does not bring the panel back")
+	}
+}

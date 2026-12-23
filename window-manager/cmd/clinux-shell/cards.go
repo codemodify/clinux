@@ -65,7 +65,7 @@ func (s *shell) dayCard() *card {
 		}
 	}
 	update()
-	if c = s.show(380, 400, underClock, all, nil); c != nil {
+	if c = s.show(380, 400, s.underClock, all, nil); c != nil {
 		c.update = update
 	}
 	return c

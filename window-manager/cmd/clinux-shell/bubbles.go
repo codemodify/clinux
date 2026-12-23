@@ -138,7 +138,7 @@ func hovered(c widget.Component) bool {
 
 // under is where the next one goes.
 func (s *shell) under() int {
-	y := s.screen().Area.Y + panelHeight + 8
+	y := s.free().Y + 8
 	for _, b := range s.shown {
 		_, h := b.win.Size()
 		y = b.at.Y + h + 8
@@ -148,8 +148,8 @@ func (s *shell) under() int {
 
 // stack moves them together.
 func (s *shell) stack() {
-	on := s.screen().Area
-	y := on.Y + panelHeight + 8
+	on := s.free()
+	y := on.Y + 8
 	for _, b := range s.shown {
 		if b.win.Closed() {
 			continue

@@ -42,6 +42,9 @@ type shell struct {
 
 	applets applets
 
+	panelPrefs panelPrefs
+	panelAt    time.Time // when the file of the panel's settings was changed, as read
+
 	panels map[string]*panel
 	strips map[string]link.Edges
 
@@ -311,7 +314,7 @@ func (s *shell) toggle(name string, open func() *card) {
 // show puts a card on the screen and gives it the keyboard. Its height is that of what is
 // in it.
 func (s *shell) show(width, height int, place func(screen link.Rect) (x, y int), root, focus widget.Component) *card {
-	on := s.screen().Area
+	on := s.free()
 	width = min(width, on.W-16)
 	x, y := place(link.Rect{X: on.X, Y: on.Y, W: on.W - width, H: on.H - height})
 	c := &card{root: root}

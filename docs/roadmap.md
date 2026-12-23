@@ -260,6 +260,11 @@ Desktop (clinux-shell, clinux-display):
    not ours to change here), and our own parts moved onto the same model with step 10.
 10. The bar as settings: on any edge, floating, hiding when covered; an edit mode, and
     every part on or off.
+    **Done 2026-12-23**: the display keeps room at any edge (for the dock too); the
+    panel goes on any edge, upright at the left and right, floats, and hides when a
+    window covers it, coming back at the pointer; a right click on it is the edit menu
+    (edge, parts, floating, hiding); Settings has Panel; cards and bubbles follow its
+    edge. Dragging parts to new places waits for step 13's experiences.
 11. Smart app icons (pinned and open in one row, Super+1..9, previews, right-click
     actions, badges and progress, End task); status extras (privacy dots, media controls,
     a clock with a calendar, the tray folded, workspace styles).
