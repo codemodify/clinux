@@ -285,6 +285,9 @@ func (d *Desk) arrange(s *link.Scene) {
 		}
 	}
 	for _, w := range d.windows {
+		if w.visible && !slices.Contains(order, w) && !turning {
+			d.goingAway(w, s.All)
+		}
 		if w.visible && !slices.Contains(order, w) {
 			for len(w.menus) > 0 {
 				w.menus[len(w.menus)-1].dismiss()

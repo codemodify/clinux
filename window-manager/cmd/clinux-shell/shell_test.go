@@ -882,6 +882,15 @@ func TestDock(t *testing.T) {
 		t.Error("the panel shows the apps too")
 	}
 	d.see(k.win, "dock")
+	told := false
+	for _, o := range d.orders {
+		if r, ok := o.Docked[2]; ok && r.W > 0 && r.X < 100 {
+			told = true
+		}
+	}
+	if !told {
+		t.Error("the display is not told where Mail's window goes when put away")
+	}
 	// The one window of Mail comes forward; the terminal's three are listed.
 	k.click("org.example.Mail")
 	if o := d.orders[len(d.orders)-1]; o.Activate != 2 {

@@ -16,6 +16,8 @@ type Effects struct {
 	Wobbly bool // a window that is dragged wobbles
 	// Vertical turns the cube up and down: the next workspace comes from below.
 	Vertical bool
+	// Genie pours a window put away into its picture on the dock; else it shrinks there.
+	Genie bool
 }
 
 // Slow makes the effects take this many times longer, to see them at work.
@@ -25,6 +27,7 @@ const (
 	fadeTime  = 160 * time.Millisecond
 	slideTime = 260 * time.Millisecond
 	cubeTime  = 520 * time.Millisecond
+	goTime    = 380 * time.Millisecond // a window put away into the dock
 )
 
 const strips = 32 // a wobbling window is drawn in this many strips

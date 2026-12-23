@@ -58,6 +58,8 @@ type Desk struct {
 	zoom     float64 // how much larger the screen is shown around the pointer; 0 or 1: not
 	corner   string  // the corner of the screen the pointer was pushed into
 	Effects  Effects
+	docked   map[uint32]link.Rect     // where windows go when put away, on the dock
+	goings   []*going                 // windows on their way there
 	turning  *turn                    // going to another workspace
 	snapping bool                     // a picture of the windows alone is painted
 	moving   bool                     // an effect goes on: paint again

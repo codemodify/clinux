@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"image"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/layout"
 	"github.com/codemodify/clinux/window-manager/internal/link"
+	paint2d "goframework.io/graphics-paint2d"
 )
 
 // panelled puts up a surface of the shell, in green. It gives the surface and its role.
@@ -246,4 +249,48 @@ func TestLayerBelow(t *testing.T) {
 			t.Error("it is not found beside the window", at)
 		}
 	})
+}
+
+// A window put away goes into its app's picture on the dock: drawn on its way there, as
+// it shrinks or as a genie, and then gone.
+func TestGoingIntoDock(t *testing.T) {
+	for _, genie := range []bool{false, true} {
+		r := startWith(t, layout.New())
+		Slow = 1
+		r.do(func() { r.Effects = Effects{Fade: true, Genie: genie} })
+		a := r.raw(t)
+		a.window()
+		settled := func() { a.trip(); a.trip(); a.trip() }
+		settled()
+		var id uint32
+		r.do(func() {
+			id = r.windows[0].id
+			r.SetDocked(map[uint32]link.Rect{id: {X: 480, Y: 740, W: 48, H: 48}})
+			r.Report(link.Report{Wish: &link.Wish{Window: id, What: "minimize", On: true}})
+		})
+		settled()
+		var n int
+		r.do(func() { n = len(r.goings) })
+		if n != 1 {
+			t.Fatalf("genie %v: nothing goes into the dock", genie)
+		}
+		r.middle()                                     // drawn on its way
+		if to := os.Getenv("CLINUX_SHOTS"); to != "" { // half way, for the eye
+			time.Sleep(goTime / 2)
+			r.do(func() {
+				img := paint2d.NewImage(1000, 800)
+				c := paint2d.NewContext(img)
+				r.Draw(c, r.screens[0], image.Rect(0, 0, 1000, 800), func(c *paint2d.Context) {
+					c.DrawRect(paint2d.XYWH(0, 0, 1000, 800), paint2d.Fill(paint2d.RGB(.1, .1, .15)))
+				})
+				img.WritePNGFile(filepath.Join(to, fmt.Sprintf("going-genie-%v.png", genie)))
+			})
+		}
+		time.Sleep(goTime + 50*time.Millisecond)
+		r.middle()
+		r.do(func() { n = len(r.goings) })
+		if n != 0 {
+			t.Errorf("genie %v: it never gets there", genie)
+		}
+	}
 }

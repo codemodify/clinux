@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -251,6 +252,8 @@ func (s *shell) newDock(x talk.Screen, dp dockPrefs, edge string, thin bool) (*d
 	}
 	d.win = w
 	d.bar.later = func(after time.Duration, fn func()) { w.AfterFunc(after, fn) }
+	d.bar.placed = func() { w.AfterFunc(0, s.tellDocked) }
+	w.AfterFunc(0, s.tellDocked)
 	if !thin {
 		d.bar.shaped = func() {
 			w.AfterFunc(0, func() {
@@ -440,6 +443,9 @@ func (d *dock) update() {
 		}
 	}
 	d.bar.set(order)
+	if d.win != nil && !d.win.Closed() {
+		d.win.AfterFunc(0, s.tellDocked)
+	}
 }
 
 // click on an app: it starts; its one window comes forward, or goes away if it is in
@@ -553,6 +559,7 @@ type dockBar struct {
 	later   func(time.Duration, func())
 	// lastGrown are the grown pictures the window's shape has.
 	lastGrown []paint2d.Rect
+	placed    func() // the parts have their places
 }
 
 func newDockBar(edge string) *dockBar {
@@ -625,6 +632,9 @@ func (b *dockBar) Arrange(r paint2d.Rect) {
 		}
 	}
 	b.line.Arrange(at)
+	if b.placed != nil && !b.wide {
+		b.placed()
+	}
 	if g := b.grown(); b.wide && b.shaped != nil && !slices.Equal(g, b.lastGrown) {
 		b.lastGrown = g
 		b.shaped() // the grown pictures moved
@@ -943,4 +953,27 @@ func (d *dock) walk(from *tile, by int) {
 		return
 	}
 	d.win.RequestFocus(tiles[(i+by+len(tiles))%len(tiles)])
+}
+
+// tellDocked tells the display where each window's app is on the docks, for a window put
+// away to go there.
+func (s *shell) tellDocked() {
+	at := map[uint32]link.Rect{}
+	for _, d := range s.docks {
+		if d.thin || d.win == nil || d.win.Closed() {
+			continue
+		}
+		place := s.dockPlace(d.screen, d.edge, false)
+		for _, w := range s.state.Windows {
+			if t := d.apps[s.appID(w)]; t != nil && t.Parent() != nil {
+				r := widget.ToWindow(t, t.LocalBounds())
+				at[w.ID] = link.Rect{X: place.X + int(r.Min.X), Y: place.Y + int(r.Min.Y), W: int(r.Dx()), H: int(r.Dy())}
+			}
+		}
+	}
+	if maps.Equal(at, s.docked) {
+		return
+	}
+	s.docked = at
+	s.send(talk.Order{Docked: at})
 }

@@ -205,6 +205,9 @@ func (d *display) tellState() {
 
 // obey carries out what the shell wants.
 func (d *display) obey(o talk.Order) {
+	if o.Docked != nil {
+		d.desk.SetDocked(o.Docked)
+	}
 	if o.Strips != nil {
 		d.desk.SetStrips(o.Strips)
 	}

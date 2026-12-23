@@ -391,6 +391,7 @@ func (d *Desk) draw(c *paint2d.Context, on *Screen, pixels image.Rectangle, back
 			d.eachBelow(func(s *Surface, at image.Point) { d.drawSurface(c, s, at, area) })
 		}
 		d.drawWindows(c, area)
+		d.drawGoing(c, area)
 	}
 	if d.snapping {
 		return

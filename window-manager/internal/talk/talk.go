@@ -82,25 +82,28 @@ type Share struct {
 
 // Order is what the program wants. All its parts are carried out.
 type Order struct {
-	Strips   map[string]link.Edges `json:",omitempty"` // the room the panel and the dock keep at the edges of each screen
-	Keys     *link.Point           `json:",omitempty"` // what we show there gets the keyboard
-	NoKeys   bool                  `json:",omitempty"` // the windows get it back
-	Visit    int                   `json:",omitempty"` // a workspace
-	Activate uint32                `json:",omitempty"` // a window
-	Minimize uint32                `json:",omitempty"`
-	Close    uint32                `json:",omitempty"`
-	End      uint32                `json:",omitempty"` // a window whose program is to be ended: End task
-	Language *int                  `json:",omitempty"`
-	Run      []string              `json:",omitempty"`
-	Copy     *string               `json:",omitempty"`
-	Picture  *Picture              `json:",omitempty"`
-	Share    *Share                `json:",omitempty"`
-	Unshare  uint32                `json:",omitempty"` // a Share's ID
-	Lock     bool                  `json:",omitempty"`
-	Leave    bool                  `json:",omitempty"` // ends the session
-	Unlock   bool                  `json:",omitempty"` // only from the lock screen
-	Key      string                `json:",omitempty"` // a shortcut, as if it was pressed
-	Press    *Press                `json:",omitempty"` // a key of the keyboard on the screen
+	Strips map[string]link.Edges `json:",omitempty"` // the room the panel and the dock keep at the edges of each screen
+	// Docked are where the windows' apps are on the dock, by window: a window put away goes
+	// into its app's picture there. An empty map is none.
+	Docked   map[uint32]link.Rect `json:",omitempty"`
+	Keys     *link.Point          `json:",omitempty"` // what we show there gets the keyboard
+	NoKeys   bool                 `json:",omitempty"` // the windows get it back
+	Visit    int                  `json:",omitempty"` // a workspace
+	Activate uint32               `json:",omitempty"` // a window
+	Minimize uint32               `json:",omitempty"`
+	Close    uint32               `json:",omitempty"`
+	End      uint32               `json:",omitempty"` // a window whose program is to be ended: End task
+	Language *int                 `json:",omitempty"`
+	Run      []string             `json:",omitempty"`
+	Copy     *string              `json:",omitempty"`
+	Picture  *Picture             `json:",omitempty"`
+	Share    *Share               `json:",omitempty"`
+	Unshare  uint32               `json:",omitempty"` // a Share's ID
+	Lock     bool                 `json:",omitempty"`
+	Leave    bool                 `json:",omitempty"` // ends the session
+	Unlock   bool                 `json:",omitempty"` // only from the lock screen
+	Key      string               `json:",omitempty"` // a shortcut, as if it was pressed
+	Press    *Press               `json:",omitempty"` // a key of the keyboard on the screen
 }
 
 // Picture is a picture to take: of a window, a part of the screens, or a screen.

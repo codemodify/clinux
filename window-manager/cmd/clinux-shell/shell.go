@@ -58,7 +58,8 @@ type shell struct {
 	// dockPrefs are how the person wants the dock; dockAt is when its file changed.
 	dockPrefs  dockPrefs
 	dockAt     time.Time
-	recentApps []string // used lately, newest first, for the dock
+	recentApps []string             // used lately, newest first, for the dock
+	docked     map[uint32]link.Rect // told to the display: where windows go when put away
 	strips     map[string]link.Edges
 
 	card       *card // the one that is open
