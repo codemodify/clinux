@@ -30,6 +30,7 @@ var shell = map[string]string{
 	"Super+space":  "launcher", // where there is one language only
 	"Super+d":      "launcher",
 	"Super+v":      "clipboard",
+	"Super+period": "emoji",
 	"Super+a":      "quick",
 	"Super+slash":  "keys",
 	"Super+Escape": "leave",

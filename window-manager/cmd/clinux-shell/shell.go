@@ -218,6 +218,8 @@ func (s *shell) do(what string) bool {
 		s.toggle(what, s.launcher)
 	case "clipboard":
 		s.toggle(what, s.clipboard)
+	case "emoji":
+		s.toggle(what, s.emojiCard)
 	case "quick":
 		s.toggle(what, s.quick)
 	case "notices":

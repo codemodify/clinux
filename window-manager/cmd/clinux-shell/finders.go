@@ -35,13 +35,17 @@ func (s *shell) launcher() *card {
 		s.refresh()
 	}
 	var found []entries.App
+	var orders []command
 	var command []string
 	list := newRows(48, 8, nil)
 	list.pick = func(i int) {
 		s.close()
-		if i < len(found) {
+		switch {
+		case i < len(found):
 			s.start(found[i])
-		} else {
+		case i < len(found)+len(orders):
+			orders[i-len(found)].do(s)
+		default:
 			s.run(command...)
 		}
 	}
@@ -59,6 +63,10 @@ func (s *shell) launcher() *card {
 				r.mark = style.IconWindows
 			}
 			lines = append(lines, r)
+		}
+		orders = findCommands(text)
+		for _, c := range orders {
+			lines = append(lines, row{title: c.title, detail: c.detail, mark: c.mark})
 		}
 		if words := strings.Fields(text); len(words) > 0 {
 			if _, err := exec.LookPath(words[0]); err == nil {

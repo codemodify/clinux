@@ -778,3 +778,38 @@ func TestFocusAndQuick(t *testing.T) {
 	}
 	d.see(d.s.card.win, "quick-arranged")
 }
+
+// The launcher finds the system's commands and Settings' pages; the emoji card pastes.
+func TestCommandsAndEmoji(t *testing.T) {
+	d := begin(t)
+	if c := findCommands("wifi"); len(c) != 1 || c[0].title != "Network" {
+		t.Fatalf("wifi finds %+v", c)
+	}
+	if c := findCommands("lock"); len(c) == 0 || c[0].title != "Lock the screen" {
+		t.Fatalf("lock finds %+v", c)
+	}
+	if e := findEmoji("thumbs up"); len(e) != 1 || e[0].glyph != "👍" {
+		t.Fatalf("thumbs up finds %+v", e)
+	}
+	if len(findEmoji("")) < 300 {
+		t.Error("too few emoji")
+	}
+	d.s.do("emoji")
+	if d.s.card == nil {
+		t.Fatal("no emoji card")
+	}
+	d.see(d.s.card.win, "emoji")
+	before := len(d.orders)
+	d.s.paste()
+	time.Sleep(300 * time.Millisecond)
+	d.s.app.DrainPosted()
+	var keys []uint32
+	for _, o := range d.orders[before:] {
+		if o.Press != nil && o.Press.Down {
+			keys = append(keys, o.Press.Code)
+		}
+	}
+	if !slices.Equal(keys, []uint32{keyLeftCtrl, keyLeftShift, keyV}) { // the window in front is a terminal
+		t.Errorf("pasted with %v", keys)
+	}
+}

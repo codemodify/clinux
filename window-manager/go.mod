@@ -8,6 +8,7 @@ require (
 	goframework.io/desktop-ui-platform-all v0.0.7
 	goframework.io/desktop-ui-platform-freedesktop v0.0.7
 	goframework.io/desktop-ui-platform-wayland v0.0.7
+	goframework.io/desktop-ui-text-complex v0.0.7
 	goframework.io/desktop-ui-themes-all v0.0.7
 	goframework.io/desktop-ui-themes-desktop v0.0.7
 	goframework.io/desktop-ui-themes-win95 v0.0.7

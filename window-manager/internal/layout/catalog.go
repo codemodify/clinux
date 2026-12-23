@@ -29,6 +29,7 @@ var about = []struct{ name, title, group string }{
 	{"Super+f", "Web browser", "Apps"},
 	{"Super+comma", "Settings", "Apps"},
 	{"Super+grave", "The terminal that drops down", "Apps"},
+	{"Super+period", "Emoji", "Apps"},
 
 	{"Alt+Tab", "The window used before", "Windows"},
 	{"Alt+Shift+Tab", "The window used before, the other way", "Windows"},
