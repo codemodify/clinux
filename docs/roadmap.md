@@ -260,8 +260,11 @@ Settings (system-config and its three windows):
    system-fingerprint, our own, **done 2026-12-23** but for drivers: readers found on
    USB (goframework's system-usb, R1001), each person's fingers kept by the service,
    the lock screen and Settings ask it on its socket; a virtual reader proves the whole
-   way in the VM test. **Open:** a driver for each real reader (the owner's machine has a
-   Synaptics 06cb:0123); written against the reader itself.
+   way in the VM test. Synaptics match-on-chip readers (06cb, 34 products, the owner's
+   06cb:0123 among them): our own driver, written 2026-12-23 and tested against a
+   played sensor. **Open:** tried on the real reader, passed into a test machine
+   (qemu-desktop-test --only reader; READER_TOUCH=1 with someone there to touch it);
+   other makers' readers when one is at hand.
 
 Desktop (clinux-shell, clinux-display):
 

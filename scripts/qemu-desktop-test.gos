@@ -18,7 +18,10 @@
 //	                release before, and its update channel must be the one
 //	                --channel-url prints
 //	--only STEPS    these steps, comma separated, on an installed test machine; it is
-//	                started if it is not running
+//	                started if it is not running; "reader" (never run unless named)
+//	                passes a real fingerprint reader of the host's in: READER=VID:PID
+//	                (06cb:0123 by default), readable by the user; READER_TOUCH=1 when
+//	                someone is there to touch it
 //
 // scripts/test-matrix.gos runs the combinations that every release must pass.
 
@@ -587,6 +590,56 @@ func (d *desktop) fingerprint() {
 	d.until("unlocked by the finger", 40*time.Second, func() bool { return lock() == "" })
 	d.session("system-fingerprint delete")
 	d.guest("rm /etc/system-fingerprint/virtual && systemctl restart system-fingerprint")
+}
+
+// reader passes a real fingerprint reader of the host's in (named with --only reader,
+// never in a release's run): its driver opens it, and with READER_TOUCH=1 someone at the
+// machine enrols a finger and unlocks the lock screen with it. The reader goes back to
+// the host at the end, passed or not.
+func (d *desktop) reader() {
+	id := os.Getenv("READER")
+	if id == "" {
+		id = "06cb:0123"
+	}
+	vid, err := strconv.ParseUint(strings.Split(id, ":")[0], 16, 16)
+	check(err)
+	pid, err := strconv.ParseUint(strings.Split(id+":", ":")[1], 16, 16)
+	check(err)
+	d.step("a real reader: " + id)
+	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-host", "id": "reader0", "bus": "usb.0", "vendorid": vid, "productid": pid})
+	check(err)
+	defer func() {
+		d.vm.QMP("device_del", map[string]any{"id": "reader0"})
+		fmt.Println("desktop-test: the reader is back with the host")
+	}()
+	d.until("the reader seen", 30*time.Second, func() bool { return strings.Contains(d.guest("system-fingerprint readers"), id) })
+	fmt.Println("desktop-test: " + strings.TrimSpace(d.guest("system-fingerprint readers")))
+	d.guest("systemctl stop system-fingerprint")
+	r := d.run("system-fingerprint probe", 60*time.Second)
+	fmt.Println("desktop-test: probe: " + strings.TrimSpace(string(r.Stdout)+string(r.Stderr)))
+	d.guest("systemctl start system-fingerprint")
+	require(r.Code == 0, "the driver did not open the reader")
+	if os.Getenv("READER_TOUCH") != "1" {
+		return
+	}
+	lock := func() string { return d.running("clinux-lock", user) }
+	d.until("the reader service", 30*time.Second, func() bool { return d.succeeds("test -S /run/system-fingerprint/socket") })
+	d.session("setsid -f bash -c 'system-fingerprint enroll right-index-finger </dev/null >/tmp/enrolled 2>&1' </dev/null >/dev/null 2>&1")
+	fmt.Println("desktop-test: TOUCH THE READER now, again and again, until it says enrolled")
+	d.untilOr("a finger enrolled", 3*time.Minute, func() { fmt.Println(d.guest("cat /tmp/enrolled; journalctl -b --no-pager -u system-fingerprint | tail -30; true")) },
+		func() bool {
+			out := d.guest("cat /tmp/enrolled")
+			fmt.Print("\r" + strings.ReplaceAll(strings.TrimSpace(out), "\n", " | "))
+			return strings.Contains(out, "Enrolled.")
+		})
+	fmt.Println()
+	d.key("meta_l", "l")
+	d.until("the lock screen", 40*time.Second, func() bool { return lock() != "" })
+	fmt.Println("desktop-test: the screen is locked: TOUCH THE READER with the same finger")
+	d.untilOr("unlocked by the finger", 2*time.Minute, func() { fmt.Println(d.guest("journalctl -b --no-pager -u system-fingerprint | tail -30; true")) },
+		func() bool { return lock() == "" })
+	d.session("system-fingerprint delete")
+	require(!strings.Contains(d.session("system-fingerprint status"), "right-index-finger"), "the finger is still listed")
 }
 
 // sharing films the screen and a window through the portal, as an app does, and reads
@@ -1367,7 +1420,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")
