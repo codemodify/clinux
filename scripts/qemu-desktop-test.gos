@@ -606,6 +606,16 @@ func (d *desktop) reader() {
 	pid, err := strconv.ParseUint(strings.Split(id+":", ":")[1], 16, 16)
 	check(err)
 	d.step("a real reader: " + id)
+	if b := os.Getenv("READER_BINARY"); b != "" { // a system-fingerprint built since the release
+		check(d.vm.Upload(b, "/tmp/system-fingerprint"))
+		// The system is read-only: the new one is laid over it until the machine restarts.
+		r := d.run("n=/run/system-fingerprint.$(date +%s%N); install -m 755 /tmp/system-fingerprint $n && { umount -l /usr/bin/system-fingerprint; umount -l /usr/bin/system-fingerprint; mount --bind $n /usr/bin/system-fingerprint; } 2>&1 && systemctl restart system-fingerprint 2>&1", 3*time.Minute)
+		fmt.Println("desktop-test: the new system-fingerprint:", r.Code, strings.TrimSpace(string(r.Stdout)+string(r.Stderr)))
+		require(r.Code == 0, "the new system-fingerprint is not in place")
+	}
+	if os.Getenv("READER_TRACE") == "1" { // every transfer in the journal
+		d.guest("mkdir -p /run/systemd/system/system-fingerprint.service.d && printf '[Service]\\nEnvironment=SYSTEM_FINGERPRINT_TRACE=1\\n' > /run/systemd/system/system-fingerprint.service.d/trace.conf && systemctl daemon-reload && systemctl restart system-fingerprint")
+	}
 	_, err = d.vm.QMP("device_add", map[string]any{"driver": "usb-host", "id": "reader0", "bus": "usb.0", "vendorid": vid, "productid": pid})
 	check(err)
 	defer func() {
@@ -615,7 +625,7 @@ func (d *desktop) reader() {
 	d.until("the reader seen", 30*time.Second, func() bool { return strings.Contains(d.guest("system-fingerprint readers"), id) })
 	fmt.Println("desktop-test: " + strings.TrimSpace(d.guest("system-fingerprint readers")))
 	d.guest("systemctl stop system-fingerprint")
-	r := d.run("system-fingerprint probe", 60*time.Second)
+	r := d.run("SYSTEM_FINGERPRINT_TRACE="+os.Getenv("READER_TRACE")+" system-fingerprint probe 2>&1", 60*time.Second)
 	fmt.Println("desktop-test: probe: " + strings.TrimSpace(string(r.Stdout)+string(r.Stderr)))
 	d.guest("systemctl start system-fingerprint")
 	require(r.Code == 0, "the driver did not open the reader")
@@ -623,10 +633,15 @@ func (d *desktop) reader() {
 		return
 	}
 	lock := func() string { return d.running("clinux-lock", user) }
+	if lock() != "" { // left locked by a run before: its lock asked for a finger when there was no reader
+		d.typeText(password + "\n")
+		d.until("unlocking", 40*time.Second, func() bool { return lock() == "" })
+	}
 	d.until("the reader service", 30*time.Second, func() bool { return d.succeeds("test -S /run/system-fingerprint/socket") })
+	d.session("system-fingerprint delete || true") // fingers of runs before, off the reader's chip
 	d.session("setsid -f bash -c 'system-fingerprint enroll right-index-finger </dev/null >/tmp/enrolled 2>&1' </dev/null >/dev/null 2>&1")
 	fmt.Println("desktop-test: TOUCH THE READER now, again and again, until it says enrolled")
-	d.untilOr("a finger enrolled", 3*time.Minute, func() { fmt.Println(d.guest("cat /tmp/enrolled; journalctl -b --no-pager -u system-fingerprint | tail -30; true")) },
+	d.untilOr("a finger enrolled", 3*time.Minute, func() { fmt.Println(d.guest("cat /tmp/enrolled; journalctl -b --no-pager -u system-fingerprint | tail -60; true")) },
 		func() bool {
 			out := d.guest("cat /tmp/enrolled")
 			fmt.Print("\r" + strings.ReplaceAll(strings.TrimSpace(out), "\n", " | "))
@@ -1420,7 +1435,11 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader}
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
+	}, "journal": func() {
+		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
+	}}
 	var order []string
 	if *only != "" {
 		order = strings.Split(*only, ",")

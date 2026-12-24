@@ -261,10 +261,10 @@ Settings (system-config and its three windows):
    USB (goframework's system-usb, R1001), each person's fingers kept by the service,
    the lock screen and Settings ask it on its socket; a virtual reader proves the whole
    way in the VM test. Synaptics match-on-chip readers (06cb, 34 products, the owner's
-   06cb:0123 among them): our own driver, written 2026-12-23 and tested against a
-   played sensor. **Open:** tried on the real reader, passed into a test machine
-   (qemu-desktop-test --only reader; READER_TOUCH=1 with someone there to touch it);
-   other makers' readers when one is at hand.
+   06cb:0123 among them): our own driver, **proven 2026-12-23 on the owner's reader**
+   passed into a test machine (qemu-desktop-test --only reader, READER_TOUCH=1 with
+   someone to touch it): a finger enrolled in 8 touches unlocked the lock screen, then
+   was forgotten. **Open:** other makers' readers when one is at hand.
 
 Desktop (clinux-shell, clinux-display):
 
