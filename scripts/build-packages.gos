@@ -21,7 +21,7 @@ import (
 )
 
 // File Explorer is worked on elsewhere too: this commit was tested on this desktop.
-const fileExplorer = "0f79f6d"
+const fileExplorer = "92091f5" // Show in folder reuses the tab at the folder; R886 adopted (2026-12-24)
 
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
 const terminal = "e9ba4c1" // 3fae249 with every look linked (branch clinux-looks; the owner, 2026-12-24)
