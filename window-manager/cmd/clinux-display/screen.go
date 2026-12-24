@@ -39,6 +39,7 @@ type screen struct {
 
 	damage   []paint2d.Rect // what must be painted again
 	waiting  bool           // a picture is on its way to the screen
+	since    time.Time      // when it went
 	pacing   bool           // it will say when the next one would have been
 	trouble  error          // why the last picture was not shown
 	shown    *paint2d.FrameBuffer
@@ -192,6 +193,7 @@ func (s *screen) PresentBuffer(b *paint2d.FrameBuffer, _ []paint2d.Rect, fence i
 		return paint2d.ErrFrameBusy // it is not the buffer's fault
 	}
 	s.next, s.waiting = b, true
+	s.since = time.Now()
 	return nil
 }
 
@@ -248,6 +250,7 @@ func (s *screen) PresentImage(img *paint2d.Image, damage []paint2d.Rect) error {
 		return err
 	}
 	s.turn, s.waiting = 1-s.turn, true
+	s.since = time.Now()
 	return nil
 }
 
@@ -320,4 +323,29 @@ func (s *screen) close() {
 	}
 	s.renew()
 	s.device.Close()
+}
+
+// flipPatience is how long a picture may take to reach the screen before the card is
+// taken to have forgotten to say so. A screen waits for that word before it paints
+// again, and one word lost would stop it for good: on a mini PC's first start the
+// installer was never shown, and the pointer neither.
+const flipPatience = time.Second
+
+// flipDue is how long until the card's word is overdue; 0 for a screen that waits for
+// nothing, or whose word is overdue already.
+func (s *screen) flipDue(now time.Time) time.Duration {
+	if !s.waiting {
+		return 0
+	}
+	return max(0, flipPatience-now.Sub(s.since))
+}
+
+// lateFlip goes on without the card's word once it is overdue.
+func (s *screen) lateFlip(now time.Time) bool {
+	if !s.waiting || s.flipDue(now) > 0 {
+		return false
+	}
+	log.Printf("%s: the card has not said for %v that the picture is shown; going on", s.Name, now.Sub(s.since).Round(time.Millisecond))
+	s.flipped()
+	return true
 }

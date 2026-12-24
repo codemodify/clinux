@@ -229,6 +229,11 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		if d.active && d.stale && !d.dark {
 			d.setup()
 		}
+		for _, s := range d.screens {
+			if s.lateFlip(time.Now()) {
+				d.desk.Shown(s.is, now(), false)
+			}
+		}
 		d.paint()
 		d.logic.tick(d.desk)
 		d.readyToSleep()
@@ -238,6 +243,11 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 		}
 		if next == 0 || film > 0 && film < next {
 			next = film
+		}
+		for _, s := range d.screens {
+			if wait := s.flipDue(time.Now()); wait > 0 && (next == 0 || wait < next) {
+				next = wait
+			}
 		}
 		if due := d.keyHelp.Due(); !due.IsZero() { // a slow key held long enough
 			if wait := max(time.Until(due), time.Millisecond); next == 0 || wait < next {
