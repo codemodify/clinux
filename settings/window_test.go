@@ -941,3 +941,24 @@ func TestFileField(t *testing.T) {
 		t.Fatal("a large file is read")
 	}
 }
+
+// A field that counts only while a switch is on is greyed while it is off, and
+// comes back as the switch is turned on, before Apply.
+func TestFieldGreyedUntilItCounts(t *testing.T) {
+	s := Section{ID: "typing", Fields: []Field{{ID: "slow", Title: "Slow keys", Kind: Switch},
+		{ID: "slow_for", Title: "Held for", Kind: Number, Min: 50, Max: 5000, Required: true, When: "slow"}}}
+	f := &form{s: s, r: Record{Values: Values{"slow": Off, "slow_for": "300"}}}
+	for _, field := range s.Fields {
+		f.entries = append(f.entries, newEntry(field, f.r.Values[field.ID], nil))
+	}
+	f.grey()
+	on, time := f.entries[0].shown.(*widgets.Switch), f.entries[1].shown.(*widgets.NumberField)
+	if time.Enabled() || !on.Enabled() {
+		t.Fatal("the time is not greyed while slow keys are off")
+	}
+	on.On = true
+	f.grey()
+	if !time.Enabled() {
+		t.Fatal("the time is still greyed with slow keys on")
+	}
+}

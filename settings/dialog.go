@@ -235,6 +235,16 @@ func (e *entry) component() widget.Component {
 	return c
 }
 
+// enable lets the field be changed, or greys it.
+func (e *entry) enable(on bool) {
+	if s, ok := e.shown.(interface{ SetEnabled(bool) }); ok {
+		s.SetEnabled(on)
+	}
+	if e.slider != nil {
+		e.slider.SetEnabled(on)
+	}
+}
+
 func (e *entry) say(text string) {
 	e.wrong.SetText(text)
 	e.wrong.SetVisible(text != "")

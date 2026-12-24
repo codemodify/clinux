@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -887,7 +888,26 @@ func (w *window) fields(a settings.Area, s settings.Section, r settings.Record) 
 		line.Gap = 18
 		grid.AddRow(field.Title, line)
 	}
+	f.grey()
 	return grid
+}
+
+// grey greys each field that does not count with what the form holds now, as slow
+// keys' time while slow keys are off: a change there would do nothing.
+func (f *form) grey() {
+	fields := f.r.Fields(f.s.Fields)
+	values := settings.Values{}
+	maps.Copy(values, f.r.Values)
+	for _, e := range f.entries {
+		if v, err := e.value(); err == nil && !e.field.Kind.Private() {
+			values[e.field.ID] = v
+		}
+	}
+	for _, e := range f.entries {
+		if e.field.When != "" {
+			e.enable(settings.Waits(fields, e.field, values) == "")
+		}
+	}
 }
 
 // formKey names a record's values set and not applied yet: "area/section/record".
@@ -929,6 +949,7 @@ func (w *window) edited(f *form, e *entry) {
 	}
 	e.say("")
 	delete(w.wrongs, key)
+	f.grey()
 	if f.s.Instant && len(held) > 0 && !typed(f.r.Fields(f.s.Fields), held) {
 		w.applyHeld(key, nil) // as a volume is: at once; a name typed waits for Apply
 		return
