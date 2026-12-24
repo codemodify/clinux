@@ -3,6 +3,7 @@ package apps
 import (
 	"testing"
 
+	"github.com/codemodify/clinux/window-manager/internal/layout"
 	wayland "goframework.io/system-wayland"
 )
 
@@ -60,5 +61,29 @@ func TestActivation(t *testing.T) {
 	a.trip()
 	if active() {
 		t.Error("a pass worked twice")
+	}
+}
+
+// With the window logic, as the desktop runs: a pass made for a program the user
+// started (Pass) brings another app's window to the front.
+func TestActivationWithLogic(t *testing.T) {
+	r := startWith(t, layout.New())
+	a, b := r.app(t), r.app(t)
+	a.show([4]byte{0, 0, 0, 255})
+	b.show([4]byte{0, 0, 0, 255}) // in use now
+	first := a.activation()
+	var of *Surface
+	r.do(func() { of = r.windows[0].surface })
+	active := func() (yes bool) { r.do(func() { yes = r.Active() != nil && r.Active().surface == of }); return }
+	if active() {
+		t.Fatal("the second window should be in use")
+	}
+	var text string
+	r.do(func() { text = r.Pass() })
+	first.Activate(text, a.surface)
+	a.trip()
+	a.trip()
+	if !active() {
+		t.Error("a pass made for a started program did not bring the window forward")
 	}
 }

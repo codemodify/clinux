@@ -1554,7 +1554,7 @@ var pageIcons = map[string]style.ToolIcon{
 	"graphics": style.IconDisplay, "encryption": style.IconSafe, "vpn": style.IconGlobe,
 	"shortcuts": style.IconKeyboard, "privacy": style.IconEye, "health": style.IconCheckCircle, "applets": style.IconLayout, "widgets": style.IconGrid, "panel": style.IconSidebar, "dock": style.IconLayout, "experience": style.IconStyles,
 	"sharing": style.IconShare, "updates": style.IconUpdate, "services": style.IconSettings,
-	"about": style.IconInfo,
+	"about": style.IconInfo, "signin": style.IconPassword, "firmware": style.IconAdvanced,
 }
 
 // close stops what follows the service.

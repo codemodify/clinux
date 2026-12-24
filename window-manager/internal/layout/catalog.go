@@ -218,7 +218,7 @@ func Bound(k *link.Keys) (names map[string]string, own map[string][]string, err 
 			return "", fmt.Errorf("%q is not a shortcut, as Super+E or Ctrl+Alt+T are", keys)
 		}
 		if other, taken := titles[n]; taken {
-			return "", fmt.Errorf("%s is %s already; give one of them other keys", n, other)
+			return "", fmt.Errorf("%s is %s already, and would be %s too; give one of them other keys", n, other, title)
 		}
 		titles[n] = title
 		return n, nil
