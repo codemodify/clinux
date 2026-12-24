@@ -18,6 +18,10 @@
 // A machine from `new` gets the easy login at once: the disk password is 1, and the
 // account is "user" with the password 1.
 //
+// With LAN=1 `serve` answers on this computer's address in the local network too, for
+// a real machine there (one installed from a test build looks for 10.0.2.2, which must
+// then be led to this computer). It is for trying only, never for real use.
+//
 // FORWARD=1 forwards this computer's 127.0.0.1:12222, :15900 and :13389 to the machine's
 // SSH, VNC and RDP, for viewers here. It is for trying only, never for real use.
 //
@@ -270,7 +274,17 @@ func run(args []string) error {
 			return fmt.Errorf("the update server's port is taken, perhaps by a desktop test: %w", err)
 		}
 		fmt.Println("Serving the updates in", channel, "to the machine at http://10.0.2.2:8737")
-		return http.Serve(listener, http.FileServer(http.Dir(channel)))
+		files := http.FileServer(http.Dir(channel))
+		if os.Getenv("LAN") == "1" {
+			lan, err := lanListener()
+			if err != nil {
+				listener.Close()
+				return err
+			}
+			fmt.Println("and to real machines on the local network, at this computer's address there, port 8737")
+			go http.Serve(lan, files)
+		}
+		return http.Serve(listener, files)
 	case "shot":
 		if len(args) != 2 {
 			return fmt.Errorf("%s", usage)
@@ -326,4 +340,20 @@ func run(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("%s", usage)
+}
+
+
+// lanListener listens on port 8737 of the address this computer reaches the local
+// network with: the one its default route leaves from. Nothing is sent to find it.
+func lanListener() (net.Listener, error) {
+	probe, err := net.Dial("udp", "192.0.2.1:9")
+	if err != nil {
+		return nil, fmt.Errorf("no local network: %w", err)
+	}
+	at := probe.LocalAddr().(*net.UDPAddr).IP
+	probe.Close()
+	if !at.IsPrivate() {
+		return nil, fmt.Errorf("this computer's address is no local network's; serving there would serve the internet")
+	}
+	return net.Listen("tcp", net.JoinHostPort(at.String(), "8737"))
 }
