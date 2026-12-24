@@ -378,9 +378,16 @@ can be turned on again (alinux 3b208a3); ScreenView's switch is not offered befo
 server exists; every look linked into the panel, the lock screen, Settings and the
 Terminal (clinux 1619378, 7bb76e1; about 12 MB more each, the owner's choice), so
 Look of everything draws all of them. A window brought forward by another (R886) comes
-forward on 0.1.402. Still open: Secure Boot refuses clinux's media (systemd-boot is
-not signed); hibernation not tried there; File Explorer's ShowItems always opens a new
-tab; PipeWire sets the volume to 100 after a profile change.
+forward on 0.1.402. Then, the same day: hibernation works there, with Secure Boot
+enforced on the machine's own keys (turned on in Settings, the 16 GB file made, the
+machine woken by its clock: the same boot, a process in /tmp carried on after 162 s,
+the lock screen first, the windows, Wi-Fi and sound on HDMI and analog as before; the
+kernel's "hda control stopped" lines come while it powers off, and are harmless).
+Show in folder and Open folder from another program use File Explorer's tab already at
+the folder (file-explorer 92091f5). The volume is kept per socket by PipeWire (a new
+socket starts at 40; the 100 seen was the muted stand-in output while the card is off):
+not a fault. Open: clinux's install media cannot start on a machine enforcing Secure
+Boot, by design (the installer image is not signed); the owner's choice pending.
 
 ## D. Public release
 
