@@ -390,10 +390,18 @@ func (s *screen) finger() {
 
 // lockTry checks what was typed at the lock: a PIN unlocks the screen of the person who
 // set it; the password always does, and lets the PIN work again after too many wrong.
+//
+// Digits typed while the PIN works are a PIN only, never also tried as the password: PAM
+// counts every wrong password (pam_faillock locks the account after 3, for sudo and SSH
+// too), so three wrong PINs locked the person out of everything for 10 minutes. After
+// too many wrong PINs the field takes the password, digits or not.
 func lockTry(me string, password func(string, []byte) (string, error)) func(string, []byte) (string, error) {
 	return func(who string, typed []byte) (string, error) {
-		if who == me && pin.Usable() && pin.Valid(string(typed)) && pin.Check(typed) {
-			return "", nil
+		if who == me && pin.Usable() && pin.Valid(string(typed)) {
+			if pin.Check(typed) {
+				return "", nil
+			}
+			return "", errWrong
 		}
 		said, err := password(who, typed)
 		if err == nil && who == me {

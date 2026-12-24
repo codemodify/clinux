@@ -204,8 +204,12 @@ func TestLockPIN(t *testing.T) {
 	if _, err := try("bob", []byte("1357")); err == nil {
 		t.Fatal("ann's PIN unlocked bob")
 	}
+	asked = 0
 	for range pin.MaxWrong {
 		try("ann", []byte("0000"))
+	}
+	if asked != 0 {
+		t.Fatal("wrong PINs were tried as the password, which PAM counts", asked)
 	}
 	if _, err := try("ann", []byte("1357")); err == nil {
 		t.Fatal("the PIN still works after too many wrong")
@@ -215,5 +219,18 @@ func TestLockPIN(t *testing.T) {
 	}
 	if _, err := try("ann", []byte("1357")); err != nil {
 		t.Fatal("the password did not let the PIN work again")
+	}
+	// A password of digits works once the PIN no longer does.
+	for range pin.MaxWrong {
+		try("ann", []byte("0000"))
+	}
+	password = func(who string, typed []byte) (string, error) {
+		if string(typed) == "24682468" {
+			return "", nil
+		}
+		return "", errWrong
+	}
+	if _, err := lockTry("ann", password)("ann", []byte("24682468")); err != nil {
+		t.Fatal("a password of digits after too many wrong PINs", err)
 	}
 }
