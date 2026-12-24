@@ -130,7 +130,9 @@ func newScreen(card *kms.Card, k *kms.Screen) (*screen, error) {
 		}
 	}
 	var err error
-	s.device, err = gles.NewDeviceFrames(paint2d.FramesOptions{Width: s.w, Height: s.h, Formats: formats, DeviceFD: card.FD(), Presenter: s})
+	// Scanout: the card shows these buffers as they are; xe (Intel since Lunar Lake)
+	// refuses any made without saying so (R1004).
+	s.device, err = gles.NewDeviceFrames(paint2d.FramesOptions{Width: s.w, Height: s.h, Formats: formats, DeviceFD: card.FD(), Scanout: true, Presenter: s})
 	if err != nil {
 		return nil, fmt.Errorf("paint for %s: %w", k.Name, err)
 	}
