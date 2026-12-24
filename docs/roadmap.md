@@ -367,6 +367,21 @@ Desktop (clinux-shell, clinux-display):
    brightness, Wi-Fi, Bluetooth and sound.
 10. The owner's machine of every day: steps 3 and 4 of blinux's order of work.
 
+**The mini PC (an Intel N-series, installed 2026-12-23 over the NanoKVM).** 2026-12-24:
+every editable setting in about 48 areas was set, read back and restored on it, and
+every add and remove action was tried (own shortcut, typing language, own service,
+firewall port, group, user, hotspot name, rebinding a built-in shortcut). Fixed from it:
+fields that count only with a switch or a choice are greyed in Settings until they do,
+and system-config refuses a change made only of them, instead of dropping it silently
+(alinux 3b208a3, clinux 3617927); Sound cards, a profile per card, so a card turned off
+can be turned on again (alinux 3b208a3); ScreenView's switch is not offered before the
+server exists; every look linked into the panel, the lock screen, Settings and the
+Terminal (clinux 1619378, 7bb76e1; about 12 MB more each, the owner's choice), so
+Look of everything draws all of them. A window brought forward by another (R886) comes
+forward on 0.1.402. Still open: Secure Boot refuses clinux's media (systemd-boot is
+not signed); hibernation not tried there; File Explorer's ShowItems always opens a new
+tab; PipeWire sets the volume to 100 after a profile change.
+
 ## D. Public release
 
 11. The repositories pushed, documentation, images to download, and a first release
@@ -381,6 +396,10 @@ Each of these must be true first. Strike one out only once it is checked.
   first login; without the fix its tray icon never shows from the sandbox. Once it is
   published, make the desktop test's tray line a hard check (scripts/qemu-desktop-test.gos).
   Asked for by the owner, 2026-12-22.
+- **The Terminal pin is on its dev branch again.** scripts/build-packages.gos pins
+  terminal e9ba4c1 on branch clinux-looks (3fae249 with every look linked); the same
+  change is c2c8cdd on dev. Move the pin to dev once the Terminal's dev is tested in
+  clinux. (2026-12-24)
 - **goframework v0.0.8 is published, with R886, R958 and R959.** clinux builds
   against the published framework, not the workspace. (Their branch pins are gone:
   R886, R958 and R959 are on goframework dev.)
