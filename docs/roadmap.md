@@ -381,6 +381,6 @@ Each of these must be true first. Strike one out only once it is checked.
   first login; without the fix its tray icon never shows from the sandbox. Once it is
   published, make the desktop test's tray line a hard check (scripts/qemu-desktop-test.gos).
   Asked for by the owner, 2026-12-22.
-- **goframework v0.0.8 is published, with R886, R958 and R959.** Remove the
-  `r886` and `r958` maps in scripts/build-packages.gos. clinux builds against the
-  published framework, not branches.
+- **goframework v0.0.8 is published, with R886, R958 and R959.** clinux builds
+  against the published framework, not the workspace. (Their branch pins are gone:
+  R886, R958 and R959 are on goframework dev.)

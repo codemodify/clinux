@@ -17,18 +17,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
 // File Explorer is worked on elsewhere too: this commit was tested on this desktop.
 const fileExplorer = "0f79f6d"
-
-// R886 (a window comes forward with the caller's activation token) is on goframework's
-// r886-activate branch until the release after v0.0.7: File Explorer builds against it.
-var r886 = map[string]string{
-	"desktop-ui": "602efaa", "desktop-ui-platform-wayland": "58ed6c4", "desktop-ui-platform-x11": "aa975da",
-}
 
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
 const terminal = "3fae249"
@@ -95,15 +88,6 @@ func commitDate(repository, commit string) (string, error) {
 		return "", fmt.Errorf("the date of %s in %s: %w", commit, repository, err)
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-func sorted(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func copyPKGBUILD(from, dir string) error {
@@ -208,16 +192,6 @@ func build(args []string) (err error) {
 	}
 	if err := workspace(framework, fileExplorerSource); err != nil {
 		return err
-	}
-	for _, name := range sorted(r886) {
-		into := filepath.Join(work, "goframework", name)
-		if err := archive(filepath.Join(framework, name), r886[name], into); err != nil {
-			return err
-		}
-		if err := run(fileExplorerSource, nil, "go", "work", "edit",
-			"-dropuse="+filepath.Join(framework, name), "-use="+into); err != nil {
-			return err
-		}
 	}
 	fileExplorerVersion, err := commitDate(filepath.Join(apps, "file-explorer"), fileExplorer)
 	if err != nil {
