@@ -20,7 +20,7 @@ import (
 	_ "goframework.io/desktop-ui-platform-freedesktop"
 	_ "goframework.io/desktop-ui-platform-wayland"
 	_ "goframework.io/desktop-ui-text-complex" // colour emoji, and scripts that join
-	_ "goframework.io/desktop-ui-themes-desktop"
+	_ "goframework.io/desktop-ui-themes-all" // every look Settings offers for everything (the owner, 2026-12-24)
 	"goframework.io/desktop-ui/platform"
 )
 

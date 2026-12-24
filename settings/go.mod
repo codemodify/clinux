@@ -6,6 +6,7 @@ require (
 	github.com/codemodify/alinux/system-config v0.0.0
 	goframework.io/desktop-ui v0.0.7
 	goframework.io/desktop-ui-platform-all v0.0.7
+	goframework.io/desktop-ui-themes-all v0.0.7
 	goframework.io/desktop-ui-themes-desktop v0.0.7
 	goframework.io/desktop-ui-widgets v0.0.7
 )

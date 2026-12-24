@@ -11,7 +11,7 @@ import (
 	"github.com/codemodify/alinux/system-config/settings"
 	ui "goframework.io/desktop-ui"
 	_ "goframework.io/desktop-ui-platform-all"
-	_ "goframework.io/desktop-ui-themes-desktop"
+	_ "goframework.io/desktop-ui-themes-all" // every look Settings offers for everything (the owner, 2026-12-24)
 	"goframework.io/desktop-ui/platform"
 )
 
