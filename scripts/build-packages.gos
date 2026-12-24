@@ -24,7 +24,7 @@ import (
 const fileExplorer = "0f79f6d"
 
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
-const terminal = "3fae249"
+const terminal = "e9ba4c1" // 3fae249 with every look linked (branch clinux-looks; the owner, 2026-12-24)
 
 func main() {
 	if err := build(os.Args[1:]); err != nil {
