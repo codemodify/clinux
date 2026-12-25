@@ -220,7 +220,7 @@ func build(args []string) (err error) {
 		if err := copyPKGBUILD(filepath.Join(root, "packaging", name, "PKGBUILD"), dir); err != nil {
 			return err
 		}
-		if err := makepkg(dir, "CLINUX_VERSION="+version,
+		if err := makepkg(dir, "CLINUX_VERSION="+version, "CLINUX_PKGREL="+packageRelease(version),
 			"FILE_EXPLORER_SOURCE="+fileExplorerSource, "FILE_EXPLORER_VERSION="+fileExplorerVersion,
 			"TERMINAL_SOURCE="+terminalSource, "TERMINAL_VERSION="+terminalVersion); err != nil {
 			return err
@@ -241,4 +241,17 @@ func build(args []string) (err error) {
 	}
 	fmt.Printf("clinux packages %s: %s\n", version, packages)
 	return nil
+}
+
+// packageRelease is the release number of the apps' packages: the third part of
+// clinux's version (0.1.406.… is 406). Their own version is their commit's date,
+// the same from one release to the next, and their files are built again each time;
+// without it a machine's package cache holds the older file under the same name, and
+// the update finds it corrupted.
+func packageRelease(version string) string {
+	parts := strings.Split(version, ".")
+	if len(parts) > 2 && regexp.MustCompile(`^[0-9]+$`).MatchString(parts[2]) {
+		return parts[2]
+	}
+	return "1"
 }

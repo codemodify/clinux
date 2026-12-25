@@ -4,7 +4,7 @@
 # TERMINAL_SOURCE.
 pkgname=terminal
 pkgver=${TERMINAL_VERSION:?}
-pkgrel=1
+pkgrel=${CLINUX_PKGREL:-1} # the clinux release that built it: each release builds it again (the cache keeps one file per name)
 pkgdesc="Terminal: a window with a program in a terminal"
 arch=(x86_64)
 url=https://github.com/codemodify/terminal
