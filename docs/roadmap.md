@@ -386,8 +386,15 @@ kernel's "hda control stopped" lines come while it powers off, and are harmless)
 Show in folder and Open folder from another program use File Explorer's tab already at
 the folder (file-explorer 92091f5). The volume is kept per socket by PipeWire (a new
 socket starts at 40; the 100 seen was the muted stand-in output while the card is off):
-not a fault. Open: clinux's install media cannot start on a machine enforcing Secure
-Boot, by design (the installer image is not signed); the owner's choice pending.
+not a fault. 2026-12-25, the owner's choice: the installer image is signed with a
+release key whose certificate machines add to their firmware's database (alinux
+79ce715, 0eb8659; release.gos bdf1cb3). Checked on the mini PC: the update to 0.1.407
+added it by an append signed with the machine's KEK ("The firmware now also starts
+clinux's signed installer images"), the machine still starts, and the 0.1.407 image
+started from the KVM's USB with Secure Boot enforced, up to the installer's first step
+(4 min there: archiso copies its 2.2 GB to memory, slow over the KVM's USB). File
+Explorer and the Terminal take the release as their package release, so a machine's
+cache no longer holds an older file of the same name (68106dc).
 
 ## D. Public release
 
@@ -403,6 +410,10 @@ Each of these must be true first. Strike one out only once it is checked.
   first login; without the fix its tray icon never shows from the sandbox. Once it is
   published, make the desktop test's tray line a hard check (scripts/qemu-desktop-test.gos).
   Asked for by the owner, 2026-12-22.
+- **The Secure Boot release key is the real one.** Until then the development key in
+  alinux/.dev-key/secure-boot signs the image, and the machines tried so far (the mini
+  PC) trust its certificate: clear their firmware's keys and enroll again, or rewrite db,
+  once the release key exists (`ALINUX_SIGNING_HOME`/secure-boot). (2026-12-25)
 - **The Terminal pin is on its dev branch again.** scripts/build-packages.gos pins
   terminal e9ba4c1 on branch clinux-looks (3fae249 with every look linked); the same
   change is c2c8cdd on dev. Move the pin to dev once the Terminal's dev is tested in
