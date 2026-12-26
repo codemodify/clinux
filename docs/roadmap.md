@@ -418,8 +418,8 @@ Each of these must be true first. Strike one out only once it is checked.
   on dev (terminald's tabbed window; a first window opens a shell when the sessions came
   back ended after a reboot), checked by the desktop test on 0.1.409: the window closed
   and opened again on the same shell, terminald killed and started again by its user
-  unit, and the shell kept past logout (alinux df09168: lingering, a switch per user in
-  Settings, on where the Terminal is installed).
+  unit. Sessions end at logout: lingering is a switch per user in Settings, off unless
+  asked for (alinux a01527a; the owner, 2026-12-26).
 - **goframework v0.0.8 is published, with R886, R958 and R959.** clinux builds
   against the published framework, not the workspace. (Their branch pins are gone:
   R886, R958 and R959 are on goframework dev.)

@@ -1344,8 +1344,7 @@ func (d *desktop) terminald() string {
 
 // terminalSessions: the Terminal's sessions are terminald's, which the window starts as
 // the user's service. Closing the window only lets go of them; killed, terminald comes
-// back and the window with it. Ends with one session, whose shell terminalKept finds
-// again after logging out.
+// back and the window with it. Nobody lingers unless asked for: logout stops everything.
 func (d *desktop) terminalSessions() {
 	d.step("the Terminal keeps its sessions: the window closed and opened again, terminald killed")
 	d.key("meta_l", "ret")
@@ -1387,26 +1386,7 @@ func (d *desktop) terminalSessions() {
 	time.Sleep(3 * time.Second)
 	kept := d.shellOf("term-kept")
 	require(kept != shell, "the shell from before terminald was killed is still there")
-	require(d.succeeds("test -e /var/lib/systemd/linger/"+user), "%s does not linger", user)
-}
-
-// terminalKept, after logging out: the session goes on, and the next login's Terminal
-// window is on it.
-func (d *desktop) terminalKept() {
-	d.step("the Terminal's session goes on after logging out, and is there at the next login")
-	kept := strings.TrimSpace(d.guest("cat /home/" + user + "/term-kept"))
-	require(kept != "" && d.succeeds("kill -0 "+kept), "the Terminal's shell ended with the logout")
-	d.until("the login screen", 60*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
-	time.Sleep(3 * time.Second)
-	d.typeText(password + "\n")
-	d.until("the session", 60*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
-	time.Sleep(3 * time.Second)
-	d.key("meta_l", "ret")
-	d.until("the Terminal", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") != nil })
-	time.Sleep(3 * time.Second)
-	require(d.shellOf("term-again") == kept, "the Terminal after logging in again is not on the session from before")
-	d.screen("terminal-kept")
-	d.logout()
+	require(!d.succeeds("test -e /var/lib/systemd/linger/"+user), "%s lingers, and nobody asked for it", user)
 }
 
 func (d *desktop) logout() {
@@ -1514,7 +1494,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "terminal_kept": d.terminalKept, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
 		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
 	}, "journal": func() {
 		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
@@ -1533,7 +1513,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "terminal", "check", "logout", "terminal_kept", "full_disk")
+		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "terminal", "check", "logout", "full_disk")
 	}
 	for _, name := range order {
 		if steps[name] == nil {

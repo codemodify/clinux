@@ -1,7 +1,7 @@
 # Terminal: terminald keeps the person's sessions, and the window shows them as tabs
 # (Super+Return). With a command, a window of its own: the drop-down terminal and apps
-# that run in a terminal. The window starts terminald through its user unit, which runs
-# past logout for a user who lingers (Settings, Users). Run by scripts/build-packages.gos,
+# that run in a terminal. The window starts terminald through its user unit; closing the
+# window only detaches from its sessions, and logging out ends them. Run by scripts/build-packages.gos,
 # which puts the committed sources in TERMINAL_SOURCE.
 pkgname=terminal
 pkgver=${TERMINAL_VERSION:?}
