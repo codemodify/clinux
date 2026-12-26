@@ -24,7 +24,7 @@ import (
 const fileExplorer = "92091f5" // Show in folder reuses the tab at the folder; R886 adopted (2026-12-24)
 
 // The Terminal is worked on elsewhere too: this commit was tested on this desktop.
-const terminal = "c2c8cdd" // dev: terminald's tabbed window, every look linked (the owner, 2026-12-25)
+const terminal = "ef454d5" // dev: terminald's tabbed window, every look linked, a shell after a reboot (the owner, 2026-12-25)
 
 func main() {
 	if err := build(os.Args[1:]); err != nil {
