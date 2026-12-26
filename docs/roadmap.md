@@ -414,10 +414,12 @@ Each of these must be true first. Strike one out only once it is checked.
   alinux/.dev-key/secure-boot signs the image, and the machines tried so far (the mini
   PC) trust its certificate: clear their firmware's keys and enroll again, or rewrite db,
   once the release key exists (`ALINUX_SIGNING_HOME`/secure-boot). (2026-12-25)
-- **The Terminal pin is on its dev branch again.** scripts/build-packages.gos pins
-  terminal e9ba4c1 on branch clinux-looks (3fae249 with every look linked); the same
-  change is c2c8cdd on dev. Move the pin to dev once the Terminal's dev is tested in
-  clinux. (2026-12-24)
+- ~~**The Terminal pin is on its dev branch again.**~~ Done 2026-12-26: terminal ef454d5
+  on dev (terminald's tabbed window; a first window opens a shell when the sessions came
+  back ended after a reboot), checked by the desktop test on 0.1.409: the window closed
+  and opened again on the same shell, terminald killed and started again by its user
+  unit, and the shell kept past logout (alinux df09168: lingering, a switch per user in
+  Settings, on where the Terminal is installed).
 - **goframework v0.0.8 is published, with R886, R958 and R959.** clinux builds
   against the published framework, not the workspace. (Their branch pins are gone:
   R886, R958 and R959 are on goframework dev.)
