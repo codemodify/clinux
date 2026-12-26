@@ -299,7 +299,7 @@ func (d *desktop) login() {
 	require(d.running("clinux-shell", "") == "", "a wrong password was enough")
 	// Super+E starts what the person's CLINUX_FILE_EXPLORER says, over the system's.
 	conf := "/home/" + user + "/.config/environment.d"
-	d.guest("runuser -u " + user + " -- sh -c 'mkdir -p " + conf + " && echo CLINUX_FILE_EXPLORER=terminal --app-id files-role > " + conf + "/60-files.conf'")
+	d.guest("runuser -u " + user + " -- sh -c 'mkdir -p " + conf + " && echo CLINUX_FILE_EXPLORER=terminal --app-id files-role -- bash > " + conf + "/60-files.conf'")
 	d.typeText(password + "\n")
 	d.until("the session", 60*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
 	time.Sleep(3 * time.Second)
@@ -1330,6 +1330,85 @@ func (d *desktop) unlock(name string) {
 	d.until("typing after unlocking", 40*time.Second, func() bool { return d.guest("ls /home/"+user+"/"+name) != "" })
 }
 
+// shellOf is the process ID the Terminal's focused tab writes to name, typed there.
+func (d *desktop) shellOf(name string) string {
+	d.typeText("echo $$ > ~/" + name + "\n")
+	file := "/home/" + user + "/" + name
+	d.until("typing in the Terminal ("+name+")", 40*time.Second, func() bool { return strings.TrimSpace(d.guest("cat "+file+" 2>/dev/null")) != "" })
+	return strings.TrimSpace(d.guest("cat " + file))
+}
+
+func (d *desktop) terminald() string {
+	return strings.TrimSpace(d.session("systemctl --user show -P MainPID terminald"))
+}
+
+// terminalSessions: the Terminal's sessions are terminald's, which the window starts as
+// the user's service. Closing the window only lets go of them; killed, terminald comes
+// back and the window with it. Ends with one session, whose shell terminalKept finds
+// again after logging out.
+func (d *desktop) terminalSessions() {
+	d.step("the Terminal keeps its sessions: the window closed and opened again, terminald killed")
+	d.key("meta_l", "ret")
+	d.until("terminald, the user's service", 40*time.Second, func() bool {
+		return strings.TrimSpace(d.session("systemctl --user is-active terminald")) == "active"
+	})
+	time.Sleep(3 * time.Second)
+	shell := d.shellOf("term-shell")
+	d.screen("terminal-tabs")
+	d.key("meta_l", "q")
+	d.guest("pkill -x -u " + user + " terminal || true") // the window of an earlier step
+	d.until("no Terminal window", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") == nil })
+	require(d.succeeds("kill -0 "+shell), "closing the window ended its session")
+	d.key("meta_l", "ret")
+	d.until("the Terminal again", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") != nil })
+	time.Sleep(3 * time.Second)
+	require(d.shellOf("term-shell2") == shell, "the window opened again is not on the same session")
+
+	before := d.terminald()
+	d.session("systemctl --user kill -s KILL terminald")
+	d.until("terminald started again", 40*time.Second, func() bool {
+		now := d.terminald()
+		return now != "" && now != "0" && now != before
+	})
+	time.Sleep(5 * time.Second)
+	require(d.window("net.codemodify.Terminal") != nil, "the window went with terminald")
+	d.screen("terminal-after-terminald")
+	// Its session came back ended: closing the last one closes the window.
+	d.until("the ended session closed", 40*time.Second, func() bool {
+		if d.window("net.codemodify.Terminal") == nil {
+			return true
+		}
+		d.key("ctrl", "shift", "w")
+		time.Sleep(2 * time.Second)
+		return d.window("net.codemodify.Terminal") == nil
+	})
+	d.key("meta_l", "ret")
+	d.until("the Terminal with a new session", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") != nil })
+	time.Sleep(3 * time.Second)
+	kept := d.shellOf("term-kept")
+	require(kept != shell, "the shell from before terminald was killed is still there")
+	require(d.succeeds("test -e /var/lib/systemd/linger/"+user), "%s does not linger", user)
+}
+
+// terminalKept, after logging out: the session goes on, and the next login's Terminal
+// window is on it.
+func (d *desktop) terminalKept() {
+	d.step("the Terminal's session goes on after logging out, and is there at the next login")
+	kept := strings.TrimSpace(d.guest("cat /home/" + user + "/term-kept"))
+	require(kept != "" && d.succeeds("kill -0 "+kept), "the Terminal's shell ended with the logout")
+	d.until("the login screen", 60*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	time.Sleep(3 * time.Second)
+	d.typeText(password + "\n")
+	d.until("the session", 60*time.Second, func() bool { return truthy(at(d.state(), "Panels")) })
+	time.Sleep(3 * time.Second)
+	d.key("meta_l", "ret")
+	d.until("the Terminal", 40*time.Second, func() bool { return d.window("net.codemodify.Terminal") != nil })
+	time.Sleep(3 * time.Second)
+	require(d.shellOf("term-again") == kept, "the Terminal after logging in again is not on the session from before")
+	d.screen("terminal-kept")
+	d.logout()
+}
+
 func (d *desktop) logout() {
 	d.step("log out, and the login screen is back")
 	d.key("meta_l", "esc")
@@ -1435,7 +1514,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "terminal_kept": d.terminalKept, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
 		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
 	}, "journal": func() {
 		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
@@ -1454,7 +1533,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "check", "logout", "full_disk")
+		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "terminal", "check", "logout", "terminal_kept", "full_disk")
 	}
 	for _, name := range order {
 		if steps[name] == nil {

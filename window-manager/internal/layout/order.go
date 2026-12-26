@@ -274,8 +274,13 @@ func (l *Layout) dropDown(a *link.Answer) {
 		}
 		return
 	}
-	a.Run = append(a.Run, []string{talk.Terminal, "--app-id=" + dropApp})
+	a.Run = append(a.Run, dropCommand)
 }
+
+// dropCommand starts the drop-down terminal: one shell of its own, the Terminal's
+// stand-alone window. Without a command the Terminal is terminald's window, whose tabs
+// are the sessions the Super+Return window shows too.
+var dropCommand = []string{talk.Terminal, "--app-id=" + dropApp, "--", "/bin/sh", "-c", `exec "${SHELL:-/bin/bash}"`}
 
 // dropPlace puts the drop-down terminal at the top of the screen in use.
 func (l *Layout) dropPlace(w *window) {
