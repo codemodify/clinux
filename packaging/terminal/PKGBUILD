@@ -1,42 +1,30 @@
-# Terminal: terminald keeps the person's sessions, and the window shows them as tabs
-# (Super+Return). With a command, a window of its own: the drop-down terminal and apps
-# that run in a terminal. The window starts terminald through its user unit; closing the
-# window only detaches from its sessions, and logging out ends them. Run by scripts/build-packages.gos,
-# which puts the committed sources in TERMINAL_SOURCE.
+# Terminal: the window that shows terminald's sessions as tabs (Super+Return). With a
+# command, a window of its own: the drop-down terminal and apps that run in a terminal.
+# terminald, its user unit and terminal-tui are blinux's terminald package, built from
+# the same commit (blinux's packaging/terminal.commit); the window starts terminald
+# through that unit, closing the window only detaches from its sessions, and logging
+# out ends them. Run by scripts/build-packages.gos, which puts the committed sources in
+# TERMINAL_SOURCE.
 pkgname=terminal
 pkgver=${TERMINAL_VERSION:?}
 pkgrel=${CLINUX_PKGREL:-1} # the clinux release that built it: each release builds it again (the cache keeps one file per name)
-pkgdesc="Terminal: sessions kept by terminald, shown as tabs"
+pkgdesc="Terminal: the window that shows terminald's sessions as tabs"
 arch=(x86_64)
 url=https://github.com/codemodify/terminal
 license=(custom)
 options=(!debug)
-depends=(glibc mesa)
+depends=(glibc mesa terminald)
 makedepends=(go)
 
 build() {
   export GOPROXY=off GOFLAGS=-trimpath GOTOOLCHAIN=local CGO_ENABLED=0
   cd "$TERMINAL_SOURCE"
   go build -ldflags="-s -w -X main.Version=$pkgver" -o "$srcdir/terminal" .
-  go build -ldflags="-s -w -X main.Version=$pkgver" -o "$srcdir/terminald" ./cmd/terminald
 }
 
 package() {
   local from="$TERMINAL_SOURCE"
-  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/terminal" "$srcdir/terminald"
-  # Started by the window when terminald does not answer (no [Install]: not at login).
-  install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/terminald.service" <<'EOF'
-[Unit]
-Description=terminal's daemon: the sessions every renderer shows
-Documentation=https://github.com/codemodify/terminal
-
-[Service]
-Type=exec
-ExecStart=/usr/bin/terminald
-Restart=on-failure
-RestartSec=5
-RestartPreventExitStatus=3
-EOF
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/terminal"
   install -Dm644 -t "$pkgdir/usr/share/applications" "$from/packaging/net.codemodify.Terminal.desktop"
   install -Dm644 "$from/license" "$pkgdir/usr/share/licenses/terminal/license"
 }
