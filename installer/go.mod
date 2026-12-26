@@ -9,4 +9,5 @@ require (
 	goframework.io/desktop-ui-platform-all v0.0.7
 	goframework.io/desktop-ui-themes-desktop v0.0.7
 	goframework.io/desktop-ui-widgets v0.0.7
+	goframework.io/terminal-text v0.0.7
 )

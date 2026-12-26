@@ -303,20 +303,6 @@ func TestFailure(t *testing.T) {
 	}
 }
 
-func TestPlain(t *testing.T) {
-	for in, want := range map[string]string{
-		"Writing inode tables:   0/248\b\b\b\b\b     \b\b\b\b\bdone\r": "Writing inode tables:   done",
-		"\t32768, 98304": "        32768, 98304",
-		"50%\r100%":      "100%",
-		"100%\r50%":      "50%%",
-		"\x1b[0mok":      "[0mok",
-	} {
-		if got := plain(in); got != want {
-			t.Errorf("%q: %q, not %q", in, got, want)
-		}
-	}
-}
-
 func TestNoDisk(t *testing.T) {
 	app := ui.New(ui.Options{Headless: true})
 	win, _ := app.NewWindow(platform.WindowOptions{Width: 860, Height: 720, Headless: true})

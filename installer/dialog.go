@@ -1,6 +1,7 @@
 package main
 
 import (
+	terminaltext "goframework.io/terminal-text"
 	"strconv"
 	"strings"
 
@@ -172,43 +173,11 @@ func (p *progress) add(text string) {
 	all := strings.Split(p.rest+text, "\n")
 	p.rest = all[len(all)-1]
 	for _, line := range all[:len(all)-1] {
-		p.lines = append(p.lines, plain(line))
+		p.lines = append(p.lines, terminaltext.Line(line)) // R1010
 	}
 	if extra := len(p.lines) - progressLines; extra > 0 {
 		p.lines = p.lines[extra:]
 	}
 	p.text.SetText(strings.Join(p.lines, "\n"))
 	p.text.ScrollTo(1e9)
-}
-
-// plain is a line as a terminal would leave it. A program redraws a line by starting
-// it over, or by stepping back and writing over what it wrote; the last state counts.
-func plain(line string) string {
-	line = strings.TrimSuffix(line, "\r")
-	var out []rune
-	at := 0
-	put := func(r rune) {
-		if at < len(out) {
-			out[at] = r
-		} else {
-			out = append(out, r)
-		}
-		at++
-	}
-	for _, r := range line {
-		switch {
-		case r == '\r':
-			at = 0
-		case r == '\b':
-			at = max(at-1, 0)
-		case r == '\t':
-			for put(' '); at%8 != 0; {
-				put(' ')
-			}
-		case r < ' ' || r == 0x7f:
-		default:
-			put(r)
-		}
-	}
-	return strings.TrimRight(string(out), " ")
 }
