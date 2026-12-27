@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemodify/clinux/window-manager/internal/kms"
+	"github.com/codemodify/blinux/display/kms"
 )
 
 // A card that never says a picture is shown does not stop the screen for good.

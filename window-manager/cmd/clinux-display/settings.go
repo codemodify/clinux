@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/keyhelp"
-	"github.com/codemodify/clinux/window-manager/internal/kms"
+	"github.com/codemodify/blinux/display/kms"
 	"github.com/codemodify/clinux/window-manager/internal/language"
 	"github.com/codemodify/clinux/window-manager/internal/layout"
 	"github.com/codemodify/clinux/window-manager/internal/setup"

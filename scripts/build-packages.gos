@@ -147,6 +147,14 @@ func build(args []string) (err error) {
 	if resolved, err := filepath.EvalSymlinks(alinux); err == nil {
 		alinux = resolved
 	}
+	// blinux's display module (the screens and the seat) is the window manager's too.
+	blinux := os.Getenv("BLINUX")
+	if blinux == "" {
+		blinux = filepath.Join(root, "../blinux")
+	}
+	if blinux, err = filepath.Abs(blinux); err != nil {
+		return err
+	}
 	// They may name another copy of alinux.
 	os.Remove(filepath.Join(root, "settings/go.work"))
 	os.Remove(filepath.Join(root, "installer/go.work"))
@@ -159,7 +167,7 @@ func build(args []string) (err error) {
 	if err := run(filepath.Join(root, "settings"), nil, "go", "work", "use", filepath.Join(alinux, "system-config")); err != nil {
 		return err
 	}
-	if err := run(filepath.Join(root, "window-manager"), nil, "go", "work", "use", filepath.Join(alinux, "system-config")); err != nil {
+	if err := run(filepath.Join(root, "window-manager"), nil, "go", "work", "use", filepath.Join(alinux, "system-config"), filepath.Join(blinux, "display")); err != nil {
 		return err
 	}
 	if err := run(filepath.Join(root, "installer"), nil, "go", "work", "use",
@@ -198,10 +206,6 @@ func build(args []string) (err error) {
 		return err
 	}
 
-	blinux := os.Getenv("BLINUX")
-	if blinux == "" {
-		blinux = filepath.Join(root, "../blinux")
-	}
 	terminal, err := terminalCommit(blinux)
 	if err != nil {
 		return err

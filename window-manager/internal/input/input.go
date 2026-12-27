@@ -14,7 +14,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/codemodify/clinux/window-manager/internal/seat"
+	"github.com/codemodify/blinux/display/seat"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 	dl "goframework.io/system-native-dl"
 )

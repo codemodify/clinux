@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/apps"
-	"github.com/codemodify/clinux/window-manager/internal/kms"
+	"github.com/codemodify/blinux/display/kms"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 	paint2d "goframework.io/graphics-paint2d"
 	gles "goframework.io/graphics-paint2d-gpu-gles"

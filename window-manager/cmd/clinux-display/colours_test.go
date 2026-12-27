@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/codemodify/clinux/window-manager/internal/kms"
+	"github.com/codemodify/blinux/display/kms"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 )
 

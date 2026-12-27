@@ -150,9 +150,9 @@ Known, and not solved:
 | `internal/apps` | surfaces, windows, title bars, menus, keyboard, pointer and clipboard, as apps see them |
 | `internal/language` | the languages there are to type in |
 | `internal/shared` | reads pictures that apps left in the graphics card's memory |
-| `internal/seat` | borrows devices from systemd-logind, so it needs no special rights |
+| `blinux/display/seat` | borrows devices from systemd-logind, so it needs no special rights (blinux's, shared with the Terminal Workspace's console) |
 | `internal/input` | keyboard, mouse and touchpad, through libinput |
-| `internal/kms` | puts pictures on the screens, through the kernel |
+| `blinux/display/kms` | puts pictures on the screens, through the kernel (blinux's, shared the same way) |
 
 It is Go only: the system's libraries are loaded while it runs. Build with
 

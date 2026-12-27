@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/codemodify/clinux/window-manager/internal/apps"
-	"github.com/codemodify/clinux/window-manager/internal/seat"
+	"github.com/codemodify/blinux/display/seat"
 	"github.com/codemodify/clinux/window-manager/internal/setup"
 	"github.com/codemodify/clinux/window-manager/internal/talk"
 )
