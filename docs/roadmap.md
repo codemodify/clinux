@@ -423,6 +423,6 @@ Each of these must be true first. Strike one out only once it is checked.
   terminal-tui and their unit are blinux's `terminald` package, and the commit is
   blinux's packaging/terminal.commit (4810b5c, now on the Terminal's dev); the `terminal` package here is the
   window only (b1368cc), checked by the plain desktop test on 0.1.416.
-- **goframework v0.0.8 is published, with R886, R958 and R959.** clinux builds
+- **goframework v0.0.7 is published, with R886, R958 and R959** (the next public release, VERSION in goframework.io/tools/workspace.py; this line said v0.0.8 by mistake until 2026-12-29). clinux builds
   against the published framework, not the workspace. (Their branch pins are gone:
   R886, R958 and R959 are on goframework dev.)
