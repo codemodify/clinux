@@ -730,6 +730,9 @@ func (d *desktop) install() {
 	d.until("the installer window", 3*time.Minute, func() bool { return d.succeeds("pgrep -x clinux-install && grep -q 'painted by' " + log) })
 	time.Sleep(5 * time.Second)
 	d.screen("installer")
+	if d.succeeds("test -x /usr/lib/clinux-installer/clinux-install-graphics") && !d.succeeds("grep -qw nomodeset /proc/cmdline") {
+		require(d.succeeds("grep -q 'clinux-install-graphics: Trying the graphics driver' "+log), "the installer chose no graphics driver: %s", d.guest("head -20 "+log))
+	}
 	// The running installer's own file: it is not in PATH.
 	if !d.succeeds("grep -q 'Step %d of %d' /proc/$(pgrep -x clinux-install | head -1)/exe") {
 		d.installOnePage() // a release from before the installer had pages
@@ -1000,6 +1003,42 @@ func (d *desktop) pixel(x, y int) (r, g, b uint32) {
 // machines: clinux-login must give the screen back to a text console after a few tries,
 // and turn on basic graphics, with which the login screen then starts. The card's driver
 // comes back once the file is gone.
+// installerGraphics: the installer image chooses the card's driver itself; when none
+// works, it starts again in basic graphics on its own, and the installed system starts
+// on what worked. Run first, with --card vga: QEMU's standard card is driven as real ones
+// are, by a driver of its own (bochs).
+func (d *desktop) installerGraphics() {
+	const log = "/tmp/clinux-install.log"
+	d.step("the installer chooses the card's driver")
+	d.until("the installer window", 3*time.Minute, func() bool { return d.succeeds("pgrep -x clinux-install && grep -q 'painted by' " + log) })
+	require(d.succeeds("grep -q 'Trying the graphics driver bochs' "+log), "not on bochs: %s", d.guest("head -20 "+log))
+	require(!d.succeeds("ls /sys/firmware/efi/efivars/LoaderEntryOneShot-* 2>/dev/null | grep -q ."), "a one-shot entry to begin with")
+	d.screen("installer-bochs")
+
+	d.step("no driver works: the installer starts again in basic graphics by itself")
+	boot := d.guest("cat /proc/sys/kernel/random/boot_id")
+	d.guest("for p in $(pgrep -x clinux-install-graphics) $(pgrep -x clinux-display); do kill $p; done; true")
+	d.guest("setsid /usr/lib/clinux-installer/clinux-install-graphics -- /bin/false >/dev/null 2>&1 </dev/null & true")
+	d.until("the restart", 5*time.Minute, func() bool {
+		r, err := d.vm.Execute([]string{"cat", "/proc/sys/kernel/random/boot_id"}, nil, 10*time.Second)
+		return err == nil && r.Code == 0 && string(r.Stdout) != boot
+	})
+	require(d.succeeds("grep -qw nomodeset /proc/cmdline"), "not started in basic graphics: %s", d.guest("cat /proc/cmdline"))
+	d.until("the installer window", 3*time.Minute, func() bool { return d.succeeds("pgrep -x clinux-install && grep -q 'painted by the processor' " + log) })
+	require(!d.succeeds("lsmod | grep -q '^bochs '"), "bochs was loaded")
+	time.Sleep(20 * time.Second) // until the window counts as working
+	require(d.succeeds("grep -qx 'blacklist bochs' /run/system-install/etc/modprobe.d/clinux-basic-graphics.conf"), "the system is not told: %s", d.guest("tail -20 "+log+"; ls -R /run/system-install; true"))
+	d.screen("installer-basic")
+
+	d.install()
+	d.step("the installed system starts in basic graphics, as the installer did")
+	require(d.succeeds("grep -qx 'blacklist bochs' /etc/modprobe.d/clinux-basic-graphics.conf"), "no basic graphics file")
+	require(!d.succeeds("lsmod | grep -q '^bochs '"), "bochs was loaded")
+	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	time.Sleep(5 * time.Second)
+	d.screen("installed-basic")
+}
+
 func (d *desktop) basicGraphics() {
 	const file = "/etc/modprobe.d/clinux-basic-graphics.conf"
 	const dropIn = "/etc/systemd/system/clinux-login.service.d/test-fails.conf"
@@ -1512,7 +1551,7 @@ func main() {
 	iso := flag.String("iso", "", "the installer image")
 	out := flag.String("out", "", "the test machine's folder")
 	only := flag.String("only", "", "these steps, comma separated, on an installed test machine")
-	cardFlag := flag.String("card", "plain", "plain or 3d")
+	cardFlag := flag.String("card", "plain", "plain, 3d, or vga (QEMU's standard card)")
 	diskFlag := flag.String("disk", "encrypted", "encrypted or plain")
 	channel := flag.String("channel", "", "the release folder to update to")
 	secureBoot := flag.Bool("secure-boot", false, "firmware that enforces Secure Boot")
@@ -1525,7 +1564,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "desktop-test:", err)
 		os.Exit(1)
 	}
-	if *out == "" || (*iso == "" && *only == "") || (*cardFlag != "plain" && *cardFlag != "3d") || (*diskFlag != "encrypted" && *diskFlag != "plain") {
+	if *out == "" || (*iso == "" && *only == "") || (*cardFlag != "plain" && *cardFlag != "3d" && *cardFlag != "vga") || (*diskFlag != "encrypted" && *diskFlag != "plain") {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -1547,7 +1586,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "basic_graphics": d.basicGraphics, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "basic_graphics": d.basicGraphics, "installer_graphics": d.installerGraphics, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
 		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
 	}, "journal": func() {
 		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
@@ -1587,7 +1626,7 @@ func main() {
 				}
 			}
 		}()
-		if *only == "" || order[0] == "install" {
+		if *only == "" || order[0] == "install" || order[0] == "installer_graphics" {
 			// A sound card that nobody hears, a full size screen, and a keyboard as on
 			// USB: the older kind sends Alt+Print in a way that the kernel keeps to itself.
 			machine.BeforeStart = func(c *vm.Config) {
@@ -1601,8 +1640,11 @@ func main() {
 				c.Forward = []string{fmt.Sprintf("tcp:127.0.0.1:%d-:3389", d.rdpPort)}
 				c.Devices = []string{"-device", "virtio-keyboard-pci,addr=0x10", "-device", "qemu-xhci,id=usb,addr=0x12", "-audiodev", "none,id=sound",
 					"-device", "intel-hda,addr=0x11", "-device", "hda-output,audiodev=sound"}
-				if d.graphics == "3d" {
+				switch d.graphics {
+				case "3d":
 					c.Video, c.Display = "virtio-vga-gl,xres=1920,yres=1080", "egl-headless"
+				case "vga":
+					c.Video = "VGA,xres=1920,yres=1080"
 				}
 			}
 			check(machine.Create(*iso, "64G", "6G", 4))

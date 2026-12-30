@@ -16,8 +16,9 @@ makedepends=(go)
 depends=(
   # What clinux-display is built on
   libinput libxkbcommon systemd-libs
-  # Graphics: Intel and AMD, and virtual machines
-  mesa
+  # Graphics: Intel and AMD, and virtual machines; NVIDIA's own driver for GeForce 16 /
+  # RTX 20 and later (clinux-install-graphics chooses)
+  mesa nvidia-open nvidia-utils
   # Letters
   ttf-dejavu ttf-liberation
   # What the installer runs
@@ -31,12 +32,14 @@ build() {
     (cd "$CLINUX_SOURCE/window-manager" && go build -ldflags='-s -w' -o "$srcdir/$program" "./cmd/$program")
   done
   (cd "$CLINUX_SOURCE/installer" && go build -ldflags='-s -w' -o "$srcdir/clinux-install" .)
+  (cd "$CLINUX_SOURCE/installer" && go build -ldflags='-s -w' -o "$srcdir/clinux-install-graphics" ./cmd/clinux-install-graphics)
 }
 
 package() {
   local from="$CLINUX_SOURCE" here="$CLINUX_SOURCE/packaging/clinux-installer"
   local lib="$pkgdir/usr/lib/clinux-installer"
-  install -Dm755 -t "$lib" "$srcdir"/clinux-{display,windows,install}
+  install -Dm755 -t "$lib" "$srcdir"/clinux-{display,windows,install,install-graphics}
+  install -Dm644 "$here/graphics.conf" "$pkgdir/usr/lib/modprobe.d/clinux-installer.conf"
   install -Dm644 "$from/branding/wallpapers/default.png" "$lib/wallpaper.png"
   install -Dm644 -t "$lib" "$from/packaging/clinux-desktop/look.json"
   install -Dm755 -t "$pkgdir/usr/bin" "$here/clinux-install-session"
