@@ -529,6 +529,8 @@ func TestInUse(t *testing.T) {
 	{"type":"PipeWire:Interface:Node","info":{"state":"idle","props":{"media.class":"Stream/Input/Audio","application.name":"Idle"}}},
 	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Output/Audio","application.name":"Player"}}},
 	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Video","node.name":"meeting"}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"clinux-display","stream.capture.sink":true}}},
+	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"Monitor","stream.capture.sink":"true"}}},
 	{"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"Stream/Input/Audio","application.name":"Recorder"}}}]`
 	recording, filming := streams([]byte(dump))
 	if !slices.Equal(recording, []string{"Recorder"}) || !slices.Equal(filming, []string{"meeting"}) {

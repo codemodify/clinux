@@ -333,7 +333,8 @@ func (m *machine) mute() {
 }
 
 // streams are the apps recording from a microphone and from a camera through PipeWire,
-// by name, from what pw-dump says.
+// by name, from what pw-dump says. Sound taken from what an output plays (a screen
+// recording's) hears no one, and is left out.
 func streams(dump []byte) (recording, filming []string) {
 	var objects []struct {
 		Type string `json:"type"`
@@ -355,6 +356,9 @@ func streams(dump []byte) (recording, filming []string) {
 		}
 		switch o.Info.Props["media.class"] {
 		case "Stream/Input/Audio":
+			if capture := o.Info.Props["stream.capture.sink"]; capture == true || capture == "true" {
+				continue
+			}
 			recording = append(recording, name)
 		case "Stream/Input/Video":
 			filming = append(filming, name)
