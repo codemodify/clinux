@@ -96,11 +96,20 @@ func serve(vt int, greeter []string) error {
 			log.Printf("clinux-login: signing %s in by itself: %v", who, err)
 		}
 	}
+	var failed failures
 	for {
 		if err := activate(vt); err != nil {
 			log.Printf("clinux-login: console %d: %v", vt, err)
 		}
+		began := time.Now()
 		next, err := loginScreen(vt, greeter, uid, gid)
+		if failed.ended(time.Since(began), next != nil, err) {
+			giveUp()
+		}
+		if err == nil && next == nil && time.Since(began) < quickEnd {
+			log.Printf("clinux-login: the login screen ended after %v", time.Since(began).Round(time.Millisecond))
+			time.Sleep(time.Second)
+		}
 		if err != nil {
 			log.Printf("clinux-login: the login screen: %v", err)
 			time.Sleep(time.Second)

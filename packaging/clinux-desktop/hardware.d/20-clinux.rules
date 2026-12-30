@@ -3,3 +3,6 @@
 pci 03 8086 vulkan-intel intel-media-driver
 pci 03 1002 vulkan-radeon
 pci 03 10de vulkan-nouveau
+# NVIDIA's own driver for the cards it supports, from Turing (GeForce 16 and RTX 20) on;
+# its libraries keep nouveau away. Older cards stay with nouveau (the owner, 2026-12-30).
+pci 03 10de:1e00-ffff nvidia-open nvidia-utils
