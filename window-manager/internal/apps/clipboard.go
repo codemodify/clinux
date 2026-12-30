@@ -19,12 +19,16 @@ type clip struct {
 	actions uint32 // what may be done with it when it is dragged
 	carry   *carry // it is being dragged, or was
 	text    string // of our own, when there is no object
+	picture []byte // of our own, a PNG, in place of text
 }
 
 // own makes a clip of text that the display itself has.
 func own(text string) *clip {
 	return &clip{forms: []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"}, text: text}
 }
+
+// ownPicture makes a clip of a picture that the display itself has: a PNG.
+func ownPicture(png []byte) *clip { return &clip{forms: []string{"image/png"}, picture: png} }
 
 // board has what was copied last, or marked last. The app it came from keeps the content,
 // and is asked for it when another app pastes.
@@ -123,6 +127,10 @@ func (d *Desk) put(b *board, c *clip) {
 // Copy puts text on the clipboard, for an app to paste.
 func (d *Desk) Copy(text string) { d.put(&d.copies, own(text)) }
 
+// CopyPicture puts a picture on the clipboard, a PNG, for an app to paste: a picture of
+// the screen, as it is taken.
+func (d *Desk) CopyPicture(png []byte) { d.put(&d.copies, ownPicture(png)) }
+
 // Kept is text that was copied, read from its app.
 type Kept struct {
 	from *clip
@@ -204,6 +212,10 @@ func (c *clip) request(r *wire.Request) {
 			go func() { // the app reads when it likes
 				defer to.Close()
 				to.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if c.picture != nil {
+					to.Write(c.picture)
+					return
+				}
 				io.WriteString(to, c.text)
 			}()
 			return

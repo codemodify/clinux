@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -286,14 +287,18 @@ func (d *display) take(p talk.Picture) {
 	line := d.shell.line
 	img, err := d.desk.Picture(p.Window, p.Area, p.Screen)
 	go func() {
+		var picture []byte
 		if err == nil {
-			err = save(p.File, img)
+			picture, err = save(p.File, img)
 		}
 		s := talk.Saved{Path: p.File}
 		if err != nil {
 			s = talk.Saved{Error: err.Error()}
 		}
 		d.saved <- func() {
+			if picture != nil {
+				d.desk.CopyPicture(picture) // to paste at once, as on other desktops
+			}
 			if line == d.shell.line {
 				line.tell(talk.News{Picture: &s})
 			}
@@ -301,20 +306,29 @@ func (d *display) take(p talk.Picture) {
 	}()
 }
 
-func save(path string, img image.Image) error {
+func save(path string, img image.Image) ([]byte, error) {
 	if !filepath.IsAbs(path) {
-		return errors.New("a picture needs a place to go")
+		return nil, errors.New("a picture needs a place to go")
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, img); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err = errors.Join(png.Encode(f, img), f.Close()); err != nil {
+	if _, err = f.Write(picture.Bytes()); err == nil {
+		err = f.Close()
+	} else {
+		f.Close()
+	}
+	if err != nil {
 		os.Remove(path)
-		return fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return nil
+	return picture.Bytes(), nil
 }

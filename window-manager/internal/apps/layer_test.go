@@ -227,6 +227,19 @@ func TestKept(t *testing.T) {
 	}
 }
 
+func TestCopiedPicture(t *testing.T) {
+	r := start(t)
+	r.do(func() { r.CopyPicture([]byte("\x89PNG")) })
+	a := r.raw(t)
+	a.ask(a.bind("wl_seat"), "get_keyboard", nil)
+	a.window()
+	seat := a.bind("wl_seat")
+	a.ask(a.bind("wl_data_device_manager"), "get_data_device", nil, seat)
+	if said := a.trip(); !has(said, "wl_data_offer.offer image/png") || has(said, "wl_data_offer.offer text/plain") {
+		t.Error("a picture of the screen cannot be pasted as one", said)
+	}
+}
+
 // A surface on the bottom layer is on the wallpaper: under the windows, there where none is.
 func TestLayerBelow(t *testing.T) {
 	r := startWith(t, layout.New())
