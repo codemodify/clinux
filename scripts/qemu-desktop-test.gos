@@ -18,7 +18,8 @@
 //	                release before, and its update channel must be the one
 //	                --channel-url prints
 //	--only STEPS    these steps, comma separated, on an installed test machine; it is
-//	                started if it is not running; "basic_graphics" (never run unless
+//	                started if it is not running, and made first when the steps begin
+//	                with install; "basic_graphics" (never run unless
 //	                named) makes the login screen fail and checks the way back to a
 //	                text console and the basic graphics after; "reader" (never run unless named)
 //	                passes a real fingerprint reader of the host's in: READER=VID:PID
@@ -1574,7 +1575,7 @@ func main() {
 				}
 			}
 		}()
-		if *only == "" {
+		if *only == "" || order[0] == "install" {
 			// A sound card that nobody hears, a full size screen, and a keyboard as on
 			// USB: the older kind sends Alt+Print in a way that the kernel keeps to itself.
 			machine.BeforeStart = func(c *vm.Config) {

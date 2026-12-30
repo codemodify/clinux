@@ -89,20 +89,13 @@ func basicGraphics(sys, file string, now time.Time) string {
 		"To try the card's own driver again later: sudo rm %s, then restart.", strings.Join(modules, ", "), details, file)
 }
 
-// displayModules names the kernel modules that drive the machine's screens: the one
-// behind each graphics device the kernel shows (/sys/class/drm), and, for each graphics
-// card on the PCI bus, the one it is bound to and those that would be loaded for it, as
-// a driver that failed leaves its card unbound. Only graphics drivers count: a card may
+// displayModules names the kernel modules that drive the machine's screens: for each
+// graphics card on the PCI bus, the one it is bound to and those that would be loaded
+// for it, as a driver that failed leaves its card unbound. Only graphics drivers count: a card may
 // be bound to a bus's own driver (virtio_pci in a virtual machine), which the rest of
 // the machine needs.
 func displayModules(sys string) []string {
 	var out []string
-	cards, _ := filepath.Glob(filepath.Join(sys, "class/drm/card*/device/driver/module"))
-	for _, link := range cards {
-		if m, err := os.Readlink(link); err == nil {
-			out = append(out, filepath.Base(m))
-		}
-	}
 	entries, _ := os.ReadDir(filepath.Join(sys, "bus/pci/devices"))
 	for _, e := range entries {
 		dir := filepath.Join(sys, "bus/pci/devices", e.Name())
@@ -110,9 +103,14 @@ func displayModules(sys string) []string {
 		if !strings.HasPrefix(strings.TrimSpace(string(class)), displayClass) {
 			continue
 		}
+		// The card's own driver, and those of the devices on it: a virtual machine's
+		// card is bound to virtio_pci, and its graphics driver to the virtio device on it.
 		var found []string
-		if m, err := os.Readlink(filepath.Join(dir, "driver/module")); err == nil {
-			found = append(found, filepath.Base(m))
+		links, _ := filepath.Glob(filepath.Join(dir, "*/driver/module"))
+		for _, link := range append(links, filepath.Join(dir, "driver/module")) {
+			if m, err := os.Readlink(link); err == nil {
+				found = append(found, filepath.Base(m))
+			}
 		}
 		if alias, err := os.ReadFile(filepath.Join(dir, "modalias")); err == nil {
 			more, _ := exec.Command("modprobe", "-R", strings.TrimSpace(string(alias))).Output()
@@ -124,16 +122,15 @@ func displayModules(sys string) []string {
 	return slices.Compact(out)
 }
 
-// graphicsDriver says whether a module drives screens: it is built on the kernel's
-// graphics layer, or it is NVIDIA's own, whose core module is not.
+// graphicsDriver says whether a module drives screens: it is one of the kernel's
+// graphics drivers (drivers/gpu), or NVIDIA's own, which live elsewhere. That the
+// kernel's graphics layer is built in on Arch leaves no module to depend on.
 var graphicsDriver = func(module string) bool {
 	if strings.HasPrefix(module, "nvidia") {
 		return true
 	}
-	out, err := exec.Command("modinfo", "-F", "depends", module).Output()
-	return err == nil && slices.ContainsFunc(strings.Split(strings.TrimSpace(string(out)), ","), func(d string) bool {
-		return d == "drm" || strings.HasPrefix(d, "drm_")
-	})
+	out, err := exec.Command("modinfo", "-n", module).Output()
+	return err == nil && strings.Contains(string(out), "/drivers/gpu/")
 }
 
 // writeFile replaces a file whole: a power cut leaves the old one or the new one.

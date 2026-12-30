@@ -42,9 +42,9 @@ func TestBasicGraphics(t *testing.T) {
 	os.Symlink("../../../../module/nouveau", filepath.Join(card, "driver/module"))
 	os.Symlink("../../../../module/virtio_pci", filepath.Join(virtio, "driver/module"))
 	os.Symlink("../../../../module/xhci_pci", filepath.Join(other, "driver/module"))
-	drm := filepath.Join(sys, "class/drm/card1/device/driver")
-	os.MkdirAll(drm, 0o755)
-	os.Symlink("../../../../module/virtio_gpu", filepath.Join(drm, "module"))
+	gpu := filepath.Join(virtio, "virtio1/driver")
+	os.MkdirAll(gpu, 0o755)
+	os.Symlink("../../../../module/virtio_gpu", filepath.Join(gpu, "module"))
 	file := filepath.Join(t.TempDir(), "modprobe.d/clinux-basic-graphics.conf")
 	msg := basicGraphics(sys, file, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC))
 	if !strings.Contains(msg, "(nouveau, virtio_gpu)") || !strings.Contains(msg, "restart") {
