@@ -998,10 +998,17 @@ func (d *desktop) pixel(x, y int) (r, g, b uint32) {
 func (d *desktop) basicGraphics() {
 	const file = "/etc/modprobe.d/clinux-basic-graphics.conf"
 	const dropIn = "/etc/systemd/system/clinux-login.service.d/test-fails.conf"
+	// virtio's graphics driver comes in the boot image with the rest of virtio, before
+	// /etc can keep it away; a real machine's graphics driver does not. QEMU's standard
+	// card is driven as theirs are: by bochs, from the installed system.
+	d.step("on a card driven as real ones are")
+	d.vm.BeforeStart = func(c *vm.Config) { c.Video = "VGA,xres=1920,yres=1080" }
+	d.restartMachine()
+	require(d.succeeds("lsmod | grep -q '^bochs '"), "the card's driver is not loaded to begin with: %s", d.guest("lsmod | grep -i -e drm -e gpu -e bochs; true"))
+
 	d.step("the login screen fails again and again: the text console comes back")
-	require(d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver is not loaded to begin with")
 	d.guest("rm -f " + file + "; mkdir -p " + filepath.Dir(dropIn) + " && printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/clinux-login --vt 7 --greeter /bin/false\\n' > " + dropIn + " && systemctl daemon-reload && systemctl restart clinux-login")
-	d.until("basic graphics turned on", 90*time.Second, func() bool { return d.succeeds("grep -qx 'blacklist virtio_gpu' " + file) })
+	d.until("basic graphics turned on", 90*time.Second, func() bool { return d.succeeds("grep -qx 'blacklist bochs' " + file) })
 	time.Sleep(3 * time.Second)
 	d.screen("given-up")
 	d.same("fgconsole", "1")
@@ -1013,7 +1020,7 @@ func (d *desktop) basicGraphics() {
 	d.step("with basic graphics, the login screen starts on the firmware's screen")
 	d.guest("rm -f " + dropIn + " && systemctl daemon-reload")
 	d.restartMachine()
-	require(!d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver was loaded")
+	require(!d.succeeds("lsmod | grep -q '^bochs '"), "the card's driver was loaded")
 	require(d.succeeds("ls -l /sys/class/drm/card*/device/driver | grep -q simple"), "no firmware screen: %s", d.guest("ls -l /sys/class/drm/card*/device/driver; true"))
 	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
 	time.Sleep(5 * time.Second)
@@ -1024,7 +1031,7 @@ func (d *desktop) basicGraphics() {
 	d.step("without the file, the card's own driver is back")
 	d.guest("rm -f " + file)
 	d.restartMachine()
-	require(d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver did not come back")
+	require(d.succeeds("lsmod | grep -q '^bochs '"), "the card's driver did not come back")
 	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
 	d.screen("card-back")
 }
