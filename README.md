@@ -21,6 +21,12 @@ blinux's; this repository adds the desktop.
 
 > Early version, for developers. It has been tested mostly in virtual machines. Do not install it on a disk whose contents matter.
 
+## Download, install, update
+
+clinux is in **beta**. Get the installer image from the [latest release](https://github.com/codemodify/clinux/releases/latest): download all of its `.zip` parts into one folder and open the `.zip` with 7-Zip, Keka, The Unarchiver or `7z x`. Write the ISO to a USB stick and start the PC from it, with Secure Boot off (beta builds are signed with a development key). It installs from a window that finds the graphics driver that works on the PC. x86_64 PCs with UEFI.
+
+Installed machines update with `sudo system-update`, then a restart. Updates come from this repository's [update channel](https://github.com/codemodify/clinux/releases/tag/channel) and from Arch.
+
 ## Components
 
 Each package below is built from this repository.
@@ -101,7 +107,7 @@ scripts/gos.sh scripts/release.gos VERSION CHANNEL_URL
 makes `build/release/VERSION`: the update channel (a signed package repository, to be
 published at CHANNEL_URL), the installer image, whose machines follow that channel, and
 signed checksums. `ALINUX_SIGNING_HOME` names the GnuPG folder of the release key;
-without it, alinux's development key signs, for tests only. Installed machines use
+without it, alinux's development key signs, as for the beta releases. Installed machines use
 Secure Boot with keys of their own, so a release needs no key from anyone else.
 
 What must be done before the first public release is listed at the end of
