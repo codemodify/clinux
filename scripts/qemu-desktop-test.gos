@@ -18,7 +18,9 @@
 //	                release before, and its update channel must be the one
 //	                --channel-url prints
 //	--only STEPS    these steps, comma separated, on an installed test machine; it is
-//	                started if it is not running; "reader" (never run unless named)
+//	                started if it is not running; "basic_graphics" (never run unless
+//	                named) makes the login screen fail and checks the way back to a
+//	                text console and the basic graphics after; "reader" (never run unless named)
 //	                passes a real fingerprint reader of the host's in: READER=VID:PID
 //	                (06cb:0123 by default), readable by the user; READER_TOUCH=1 when
 //	                someone is there to touch it
@@ -988,6 +990,44 @@ func (d *desktop) pixel(x, y int) (r, g, b uint32) {
 	return r >> 8, g >> 8, b >> 8
 }
 
+// basicGraphics makes the login screen fail, as a graphics card's driver can on real
+// machines: clinux-login must give the screen back to a text console after a few tries,
+// and turn on basic graphics, with which the login screen then starts. The card's driver
+// comes back once the file is gone.
+func (d *desktop) basicGraphics() {
+	const file = "/etc/modprobe.d/clinux-basic-graphics.conf"
+	const dropIn = "/etc/systemd/system/clinux-login.service.d/test-fails.conf"
+	d.step("the login screen fails again and again: the text console comes back")
+	require(d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver is not loaded to begin with")
+	d.guest("rm -f " + file + "; mkdir -p " + filepath.Dir(dropIn) + " && printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/clinux-login --vt 7 --greeter /bin/false\\n' > " + dropIn + " && systemctl daemon-reload && systemctl restart clinux-login")
+	d.until("basic graphics turned on", 90*time.Second, func() bool { return d.succeeds("grep -qx 'blacklist virtio_gpu' " + file) })
+	time.Sleep(3 * time.Second)
+	d.screen("given-up")
+	d.same("fgconsole", "1")
+	require(d.succeeds("grep -q 'Basic graphics are on from the next start' /run/issue.d/50-clinux-login.issue"), "no message for the text consoles")
+	tries := d.guest("journalctl -b --no-pager -u clinux-login -o cat | grep -c 'the login screen ended after' || true")
+	time.Sleep(10 * time.Second)
+	require(tries == d.guest("journalctl -b --no-pager -u clinux-login -o cat | grep -c 'the login screen ended after' || true"), "it still tries")
+
+	d.step("with basic graphics, the login screen starts on the firmware's screen")
+	d.guest("rm -f " + dropIn + " && systemctl daemon-reload")
+	d.restartMachine()
+	require(!d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver was loaded")
+	require(d.succeeds("ls -l /sys/class/drm/card*/device/driver | grep -q simple"), "no firmware screen: %s", d.guest("ls -l /sys/class/drm/card*/device/driver; true"))
+	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	time.Sleep(5 * time.Second)
+	d.screen("basic-graphics")
+	log := strings.TrimSpace(d.guest("journalctl -b --no-pager | grep -v guest-exec | grep -o 'painted by [a-z ]*' | tail -1"))
+	require(strings.HasPrefix(log, "painted by the processor"), "the login screen says %q", log)
+
+	d.step("without the file, the card's own driver is back")
+	d.guest("rm -f " + file)
+	d.restartMachine()
+	require(d.succeeds("lsmod | grep -q '^virtio_gpu '"), "the card's driver did not come back")
+	d.until("the login screen", 90*time.Second, func() bool { return d.running("clinux-lock", "greeter") != "" })
+	d.screen("card-back")
+}
+
 func (d *desktop) painted() {
 	d.step("the desktop is painted as the " + d.graphics + " card should")
 	// The guest agent logs the commands it runs, this one too.
@@ -1494,7 +1534,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "basic_graphics": d.basicGraphics, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
 		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
 	}, "journal": func() {
 		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
