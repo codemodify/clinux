@@ -255,15 +255,16 @@ func build(args []string) (err error) {
 	return nil
 }
 
-// packageRelease is the release number of the apps' packages: the third part of
-// clinux's version (0.1.406.… is 406). Their own version is their commit's date,
-// the same from one release to the next, and their files are built again each time;
-// without it a machine's package cache holds the older file under the same name, and
-// the update finds it corrupted.
+// packageRelease is the release number of the apps' packages: clinux's version as one
+// number, its parts joined (0.1.406 is 1406, 2026.12.30 is 20261230), so that it only
+// grows from one release to the next, a date's months and days written with two digits.
+// Their own version is their commit's date, the same from one release to the next, and
+// their files are built again each time; without it a machine's package cache holds the
+// older file under the same name, and the update finds it corrupted.
 func packageRelease(version string) string {
-	parts := strings.Split(version, ".")
-	if len(parts) > 2 && regexp.MustCompile(`^[0-9]+$`).MatchString(parts[2]) {
-		return parts[2]
+	joined := strings.TrimLeft(strings.ReplaceAll(version, ".", ""), "0")
+	if regexp.MustCompile(`^[0-9]+$`).MatchString(joined) {
+		return joined
 	}
 	return "1"
 }
