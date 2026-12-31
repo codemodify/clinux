@@ -25,6 +25,8 @@ blinux's; this repository adds the desktop.
 
 clinux is in **beta**. Get the installer image from the [latest release](https://github.com/codemodify/clinux/releases/latest): download all of its `.zip` parts into one folder and open the `.zip` with 7-Zip, Keka, The Unarchiver or `7z x`. Write the ISO to a USB stick and start the PC from it, with Secure Boot off (beta builds are signed with a development key). It installs from a window that finds the graphics driver that works on the PC. x86_64 PCs with UEFI.
 
+If the installer does not work on a PC, its logs are already on the stick: during the beta the installer image adds a partition named CODA-LOGS to the stick, in the room after the image, and keeps every start's logs there in a folder of its own, also when the PC hangs and is switched off. Plug the stick into any computer, copy the folder of that start, and attach it to an [issue](https://github.com/codemodify/clinux/issues). Ctrl+Alt+F2 opens a shell on the installer image.
+
 Installed machines update with `sudo system-update`, then a restart. Updates come from this repository's [update channel](https://github.com/codemodify/clinux/releases/tag/channel) and from Arch.
 
 ## Components

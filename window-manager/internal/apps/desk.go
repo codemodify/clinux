@@ -26,6 +26,8 @@ type Desk struct {
 
 	// Report tells the window logic what happened; nil while there is none.
 	Report func(link.Report)
+	// Trace hears windows come and go; nil: nothing is said.
+	Trace func(string)
 	// PointerSize is how much larger than usual our own pointer is: 0 or 1 is usual.
 	PointerSize float32
 	// Desktop is a press of the right button on the wallpaper, where nothing is.
@@ -435,6 +437,7 @@ func (d *Desk) Active() *Window {
 
 // closed gives the keyboard to another window when the active one is gone.
 func (d *Desk) closed(w *Window) {
+	d.trace("window closed: %s", w.describe())
 	if d.hover.window == w {
 		d.hover = spot{}
 	}

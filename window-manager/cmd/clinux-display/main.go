@@ -77,6 +77,7 @@ type display struct {
 	keyHelp   *keyhelp.Filter // sticky, slow and bounce keys
 	quit      bool
 	alone     bool       // only the first app is shown; the display ends with it
+	pictures  int        // painted since the last minute, for the installer's log
 	firstOver chan error // the first app ended, and how
 }
 
@@ -214,6 +215,11 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 			d.startShell()
 		}
 	}
+	if alone {
+		// The installer's log tells what the window did, to find out why on machines
+		// we do not have.
+		d.desk.Trace = func(s string) { log.Print(s) }
+	}
 	if len(first) > 0 {
 		var over func(error)
 		if alone {
@@ -302,6 +308,10 @@ func run(wallpaper, locker, shell string, login, alone bool, first []string) err
 			d.keys(d.keyHelp.Wake(uint32(now() / 1000)))
 		case <-minute.C:
 			d.applyNight()
+			if d.alone {
+				log.Printf("a minute: %d pictures painted, screen on %v; %s", d.pictures, d.active && !d.dark, d.desk.Overview())
+				d.pictures = 0
+			}
 		case a := <-d.seat.Asks:
 			d.wanted(a)
 		case answer := <-d.helpers.sockets:

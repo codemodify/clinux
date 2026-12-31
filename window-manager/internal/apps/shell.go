@@ -472,6 +472,7 @@ func (w *Window) show() {
 	d := w.desk
 	w.shown = true
 	d.windows = append(d.windows, w)
+	d.trace("window shown: %s", w.describe())
 	if d.Report == nil {
 		w.alone()
 		return

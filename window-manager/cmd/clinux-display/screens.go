@@ -300,6 +300,7 @@ func (d *display) paint() {
 			d.setup()
 			return
 		case drawn:
+			d.pictures++
 			d.desk.Painted(s.is)
 		case !s.waiting && !s.pacing && len(s.damage) == 0 && d.desk.Waiting(s.is):
 			// Apps that only want to know when the next picture is shown are told at
