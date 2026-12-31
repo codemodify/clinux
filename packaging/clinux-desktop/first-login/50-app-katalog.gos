@@ -1,13 +1,17 @@
 #!/usr/bin/env gos
 
 // Sets up App Katalog for this person, once, at their first login (run by
-// system-first-login): a sandbox named "apps", App Katalog in it with its registry,
-// and the apps the desktop starts by role. App Katalog keeps them up to date from then
-// on. Run again after a failure, it finishes what is missing.
+// system-first-login): a sandbox named "apps", App Katalog in it with its registry, and
+// every app of the suite's registry, so that the desktop is complete from the start (the
+// owner, 2026-12-30). A notice on the desktop counts them as they come. App Katalog keeps
+// them up to date from then on. Run again after a failure, such as no network, it
+// finishes what is missing; an app that fails does not stop the others.
 //
 // The settings below can be changed for tests in the environment:
 // CLINUX_APPKATALOG_PACKAGE (the package's address, file:// too), _KEY (the key that
-// signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publishers and keys, in pairs) and _APPS.
+// signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publishers and keys, in pairs), _APPS
+// (apps to install by name) and _SUITE (the registry whose apps are all installed; empty
+// for none).
 
 func main() {
 	if err := setUp(); err != nil {
@@ -27,9 +31,11 @@ var settings = map[string]string{
 	"REGISTRY_KEY": "2db7856382dbc38f:ed25519:K-ZrToyISRrPfX_SDIuANa9IORD_mpguqr2T0kVRzFE",
 	"TRUST": "codemodify.net cb99376a049cca13:ed25519:0-92HsDmOIMe6sc-VjMZtEx9yvghauKGKkE4FFIZkFQ " +
 		"appkatalog.net 49b223fbfdb308da:ed25519:tXtwf9eGPzft7Q4am_Nj0oOgkJiRb-VKTd8ZVPIf_pQ",
-	// The apps the desktop starts by role come here once they are published:
-	// codemodify.net/file-explorer is not yet, and comes with the system until then.
+	// Apps by name, beyond the suite's.
 	"APPS": "",
+	// Every app of this registry: the suite. New apps it publishes come to new
+	// installations by themselves.
+	"SUITE": "codemodify.net",
 }
 
 func setting(name string) string {
@@ -72,9 +78,7 @@ func setUp() error {
 	script := `set -e; ak=/usr/bin/appkatalog
 registered() { "$ak" registry list 2>/dev/null | grep -qF "$1"; }
 installed() { "$ak" list 2>/dev/null | grep -qF "$1"; }
-stop() { for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = appkatalogd ] && kill "${p#/proc/}" 2>/dev/null; done; return 0; }
-trap stop EXIT
-`
+` + stopDaemon
 	for _, s := range steps {
 		line := `"$ak" ` + quote(s...)
 		switch s[0] {
@@ -87,7 +91,171 @@ trap stop EXIT
 		}
 		script += line + "\n"
 	}
-	return run("system-sandbox", "run", sandbox, "/bin/sh", "-c", script)
+	if err := run("system-sandbox", "run", sandbox, "/bin/sh", "-c", script); err != nil {
+		return err
+	}
+	if suite := setting("SUITE"); suite != "" {
+		return installSuite(suite)
+	}
+	return nil
+}
+
+// stopDaemon is the end of every run in the sandbox: App Katalog's daemon starts on
+// demand and would keep the run going.
+const stopDaemon = `stop() { for p in /proc/[0-9]*; do [ "$(cat "$p/comm" 2>/dev/null)" = appkatalogd ] && kill "${p#/proc/}" 2>/dev/null; done; return 0; }
+trap stop EXIT
+`
+
+// app is a row of App Katalog's catalogue.
+type app struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Latest    string   `json:"latest"`
+	Installed []string `json:"installed"`
+	Runtime   bool     `json:"runtime"`
+	Marks     []string `json:"marks"`
+	// Needs are the system libraries it needs that the sandbox has not.
+	Needs *struct {
+		Files   []string `json:"files"`
+		Command string   `json:"command"`
+	} `json:"needs"`
+}
+
+// libraries are the Arch packages that bring the libraries apps of the suite need,
+// for those whose manifest names none for pacman.
+var libraries = map[string]string{
+	"libmpv.so.2": "mpv",
+}
+
+// packages are the Arch packages that bring what a needs: those App Katalog names, or
+// else this system's own.
+func packages(a app) ([]string, error) {
+	if a.Needs == nil {
+		return nil, nil
+	}
+	if rest, ok := strings.CutPrefix(a.Needs.Command, "sudo pacman -S "); ok {
+		return strings.Fields(rest), nil
+	}
+	var names []string
+	for _, file := range a.Needs.Files {
+		name, ok := libraries[file]
+		if !ok {
+			return nil, fmt.Errorf("%s needs %s, which no package here is known to bring", title(a), file)
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// installSuite installs every app of the registry that runs here and is not installed
+// yet, counting them in a notice on the desktop.
+func installSuite(registry string) error {
+	out, err := exec.Command("system-sandbox", "run", sandbox, "/bin/sh", "-c",
+		stopDaemon+`/usr/bin/appkatalog list --registry "$1" --json`, "sh", registry).Output()
+	if err != nil {
+		return fmt.Errorf("the apps of %s: %w", registry, err)
+	}
+	// The document starts at its first brace: a line before it is the sandbox's own.
+	if i := bytes.IndexByte(out, '{'); i > 0 {
+		out = out[i:]
+	}
+	var catalogue struct{ Apps []app }
+	if err = json.Unmarshal(out, &catalogue); err != nil {
+		return fmt.Errorf("the apps of %s: %w", registry, err)
+	}
+	var todo []app
+	for _, a := range catalogue.Apps {
+		// Runtimes come with the apps that need them; a revoked or yanked app is not offered.
+		if a.Latest != "" && len(a.Installed) == 0 && !a.Runtime && !slices.Contains(a.Marks, "revoked") && !slices.Contains(a.Marks, "yanked") {
+			todo = append(todo, a)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	n := &notice{}
+	n.show("Setting up your apps", fmt.Sprintf("%d apps are coming. You can use the desktop meanwhile.", len(todo)))
+	// The system libraries the apps need come first, into the same sandbox, in one go.
+	// An app whose libraries cannot come is still tried, and its failure says why.
+	var needed []string
+	for _, a := range todo {
+		names, e := packages(a)
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "app-katalog:", e)
+		}
+		for _, name := range names {
+			if !slices.Contains(needed, name) {
+				needed = append(needed, name)
+			}
+		}
+	}
+	if len(needed) > 0 {
+		if e := run("system-sandbox", append([]string{"--yes", "install", sandbox}, needed...)...); e != nil {
+			fmt.Fprintln(os.Stderr, "app-katalog: the libraries the apps need:", e)
+		}
+	}
+	// One run for all, each app announced on its own line before it installs.
+	script := stopDaemon + "failed=0\n"
+	for i, a := range todo {
+		script += fmt.Sprintf("echo %s\n/usr/bin/appkatalog install %s --defaults >&2 || { failed=$((failed+1)); echo %s; }\n",
+			quote(fmt.Sprintf("@@ %d", i)), quote(a.ID), quote(fmt.Sprintf("@@ failed %d", i)))
+	}
+	script += `exit "$failed"` + "\n"
+	c := exec.Command("system-sandbox", "run", sandbox, "/bin/sh", "-c", script)
+	c.Stderr = os.Stderr
+	pipe, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = c.Start(); err != nil {
+		return err
+	}
+	var failed []string
+	lines := bufio.NewScanner(pipe)
+	for lines.Scan() {
+		var i int
+		if _, e := fmt.Sscanf(lines.Text(), "@@ failed %d", &i); e == nil && i < len(todo) {
+			failed = append(failed, title(todo[i]))
+		} else if _, e := fmt.Sscanf(lines.Text(), "@@ %d", &i); e == nil && i < len(todo) {
+			n.show("Setting up your apps", fmt.Sprintf("%d of %d: %s", i+1, len(todo), title(todo[i])))
+		}
+	}
+	err = c.Wait()
+	if len(failed) > 0 {
+		n.show("Some apps could not be installed", strings.Join(failed, ", ")+". They are tried again at your next login, or from App Katalog.")
+		return fmt.Errorf("not installed: %s", strings.Join(failed, ", "))
+	}
+	if err != nil {
+		n.show("Your apps could not be installed", "They are tried again at your next login.")
+		return err
+	}
+	n.show("Your apps are ready", fmt.Sprintf("%d apps are installed. App Katalog keeps them up to date.", len(todo)))
+	return nil
+}
+
+func title(a app) string {
+	if a.Title != "" {
+		return a.Title
+	}
+	return a.ID
+}
+
+// notice is one notice on the desktop, shown again with new words in the same place.
+type notice struct{ id uint32 }
+
+// show shows the notice through the desktop's notification service; without one it
+// says nothing.
+func (n *notice) show(title, body string) {
+	out, err := exec.Command("busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+		"org.freedesktop.Notifications", "Notify", "susssasa{sv}i", "App Katalog", strconv.FormatUint(uint64(n.id), 10),
+		"system-software-install", title, body, "0", "1", "desktop-entry", "s", "appkatalog", "600000").Output()
+	if err != nil {
+		return
+	}
+	var id uint32
+	if _, err := fmt.Sscanf(string(out), "u %d", &id); err == nil {
+		n.id = id
+	}
 }
 
 // installAppKatalog downloads App Katalog's package, checks it against the key, and
