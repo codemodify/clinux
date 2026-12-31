@@ -255,13 +255,22 @@ func build(args []string) (err error) {
 	return nil
 }
 
-// packageRelease is the release number of the apps' packages: clinux's version as one
-// number, its parts joined (0.1.406 is 1406, 2026.12.30 is 20261230), so that it only
-// grows from one release to the next, a date's months and days written with two digits.
-// Their own version is their commit's date, the same from one release to the next, and
-// their files are built again each time; without it a machine's package cache holds the
-// older file under the same name, and the update finds it corrupted.
+// packageRelease is the release number of the apps' packages, so that it only grows from
+// one release to the next. Their own version is their commit's date, the same from one
+// release to the next, and their files are built again each time; without it a machine's
+// package cache holds the older file under the same name, and the update finds it
+// corrupted.
+//
+// A date version is written in ten digits, the day's release number in the last two:
+// 2026.12.31 is 2026123100 and 2026.12.31.2 is 2026123102. Joining the parts as they are
+// (as before 2026-12-31) made 2026.12.30.2 202612302, larger than 2026.12.31's 20261231:
+// an update read it as a downgrade. Every ten-digit number is larger than those of nine.
+// Another version is its parts joined (0.1.406 is 1406).
 func packageRelease(version string) string {
+	if m := regexp.MustCompile(`^([0-9]{4})\.([0-9]{2})\.([0-9]{2})(?:\.([0-9]{1,2}))?$`).FindStringSubmatch(version); m != nil {
+		n, _ := strconv.Atoi(m[4])
+		return fmt.Sprintf("%s%s%s%02d", m[1], m[2], m[3], n)
+	}
 	joined := strings.TrimLeft(strings.ReplaceAll(version, ".", ""), "0")
 	if regexp.MustCompile(`^[0-9]+$`).MatchString(joined) {
 		return joined
