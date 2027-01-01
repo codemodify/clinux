@@ -1395,6 +1395,51 @@ func (d *desktop) appKatalog() {
 	d.twice(home)
 }
 
+// newApps: apps the suite publishes later come to people set up before, once a day and
+// soon after login (clinux-new-apps.timer); an app the person removed is not put back.
+func (d *desktop) newApps() {
+	d.step("new apps of the suite come by themselves, and removed ones stay away")
+	home := "/home/" + user
+	offered := home + "/.local/state/clinux/apps-offered"
+	ak := func(commands string, timeout time.Duration) string {
+		stop := `for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = appkatalogd ] && kill ${p#/proc/}; done`
+		return d.user("system-sandbox run apps /bin/sh -c "+quote("trap '"+stop+"' EXIT; ak=/usr/bin/appkatalog; "+commands), timeout)
+	}
+	require(d.session("systemctl --user is-active clinux-new-apps.timer") == "active\n", "the timer for new apps is not on: %s", d.session("systemctl --user status clinux-new-apps.timer --no-pager 2>&1 | head -5"))
+	list := strings.Fields(d.session("cat " + offered))
+	require(len(list) > 2, "the first login did not keep the apps offered: %v", list)
+	installed := func(id string) bool { return strings.Contains(ak("$ak list", 5*time.Minute), id) }
+	// Two apps removed; one of them, as if the registry published it only now.
+	var fresh, removed string
+	for _, id := range list {
+		if strings.Contains(id, "office-calculator") || !installed(id) {
+			continue
+		}
+		if fresh == "" {
+			fresh = id
+		} else if removed == "" {
+			removed = id
+			break
+		}
+	}
+	require(fresh != "" && removed != "", "no two apps to remove among %v", list)
+	ak("$ak remove "+quote(fresh)+" --yes && $ak remove "+quote(removed)+" --yes", 10*time.Minute)
+	require(!installed(fresh) && !installed(removed), "the apps were not removed")
+	d.session("grep -vxF " + quote(fresh) + " " + offered + " > " + offered + ".new && mv " + offered + ".new " + offered)
+	run := "/usr/lib/system-installer/first-login.d/50-app-katalog new"
+	d.user(run+" >/tmp/new-apps.log 2>&1", 30*time.Minute)
+	require(installed(fresh), "the new app %s did not come: %s", fresh, d.session("tail -20 /tmp/new-apps.log"))
+	require(!installed(removed), "the removed app %s was put back", removed)
+	require(strings.Contains(d.session("cat "+offered), fresh), "%s is not kept as offered", fresh)
+	// A machine set up before the list: it starts the list, and installs nothing.
+	d.session("rm " + offered)
+	d.user(run+" >/tmp/new-apps.log 2>&1", 30*time.Minute)
+	require(!installed(removed), "the removed app %s was put back when the list began", removed)
+	require(strings.Contains(d.session("cat "+offered), removed), "the list did not begin with the registry: %s", d.session("cat "+offered))
+	ak("$ak install "+quote(removed)+" --defaults", 20*time.Minute)
+	fmt.Printf("desktop-test: %s came as a new app, %s stayed removed\n", fresh, removed)
+}
+
 // twice starts App Katalog's window two times: the second start hands over to the
 // first, which needs all runs of a sandbox to share their runtime folder, and opens
 // nothing of its own (once, five "Profile error" windows came).
@@ -1610,7 +1655,7 @@ func main() {
 		machine.Type(password + "\n")
 	}
 	steps := map[string]func(){"install": d.install, "check": d.checkStep, "secured": d.secured, "update": d.update,
-		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "basic_graphics": d.basicGraphics, "installer_graphics": d.installerGraphics, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
+		"login": d.login, "painted": d.painted, "session": d.sessionStep, "drives": d.drives, "encrypted": d.encrypted, "inputs": d.inputs, "sounds": d.sounds, "app_katalog": d.appKatalog, "new_apps": d.newApps, "app_katalog_window": func() { d.twice("/home/" + user) }, "logout": d.logout, "terminal": d.terminalSessions, "full_disk": d.fullDisk, "recording": d.recording, "basic_graphics": d.basicGraphics, "installer_graphics": d.installerGraphics, "fingerprint": d.fingerprint, "reader": d.reader, "dump": func() {
 		fmt.Println(d.guest("ss -xp | grep -i fingerprint; pgrep -a clinux-lock; kill -QUIT $(pidof system-fingerprint); sleep 2; journalctl -b --no-pager -u system-fingerprint -o cat | grep -v '^trace' | tail -120; true"))
 	}, "journal": func() {
 		fmt.Println(d.guest("journalctl -b --no-pager -o short-monotonic -u system-fingerprint | grep -v 'trace: in 0x81 00 00 fe 00 91\\|trace: interrupt\\|trace: out 0x01 a8' | tail -40; journalctl -b --no-pager -o short-monotonic | grep -iE 'clinux-lock|usb 1-' | tail -30; true"))
@@ -1629,7 +1674,7 @@ func main() {
 				order = append(order, "secured")
 			}
 		}
-		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "terminal", "check", "logout", "full_disk")
+		order = append(order, "login", "painted", "session", "drives", "encrypted", "inputs", "sounds", "app_katalog", "new_apps", "terminal", "check", "logout", "full_disk")
 	}
 	for _, name := range order {
 		if steps[name] == nil {

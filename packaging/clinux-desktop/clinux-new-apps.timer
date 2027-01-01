@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for new apps of the suite, soon after login and once a day
+
+[Timer]
+OnActiveSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=clinux-session.target

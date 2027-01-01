@@ -7,6 +7,13 @@
 // them up to date from then on. Run again after a failure, such as no network, it
 // finishes what is missing; an app that fails does not stop the others.
 //
+// "50-app-katalog new", from the user timer clinux-new-apps.timer, brings apps the
+// suite's registry published later: once a day and soon after each login, it installs
+// the apps this person was never offered, with a notice. An app they removed is not
+// put back: the apps offered are kept in ~/.local/state/clinux/apps-offered. A machine
+// set up before the list existed starts it with the registry as it is then (the owner,
+// 2027-01-01).
+//
 // The settings below can be changed for tests in the environment:
 // CLINUX_APPKATALOG_PACKAGE (the package's address, file:// too), _KEY (the key that
 // signs it), _REGISTRY and _REGISTRY_KEY, _TRUST (publishers and keys, in pairs), _APPS
@@ -14,6 +21,13 @@
 // for none).
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "new" {
+		if err := newApps(); err != nil {
+			fmt.Fprintln(os.Stderr, "app-katalog:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := setUp(); err != nil {
 		fmt.Fprintln(os.Stderr, "app-katalog:", err)
 		os.Exit(1)
@@ -95,9 +109,49 @@ installed() { "$ak" list 2>/dev/null | grep -qF "$1"; }
 		return err
 	}
 	if suite := setting("SUITE"); suite != "" {
-		return installSuite(suite)
+		return installSuite(suite, false)
 	}
 	return nil
+}
+
+// newApps installs the suite's apps this person was never offered, once their first
+// login has set App Katalog up.
+func newApps() error {
+	suite := setting("SUITE")
+	done, _ := os.ReadFile(stateFile("system-installer/done"))
+	if suite == "" || !slices.Contains(strings.Fields(string(done)), "50-app-katalog") {
+		return nil // the first login's run does it all
+	}
+	return installSuite(suite, true)
+}
+
+func stateFile(name string) string {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		home, _ := os.UserHomeDir()
+		state = filepath.Join(home, ".local/state")
+	}
+	return filepath.Join(state, name)
+}
+
+// offered is the list of the apps this person was offered, by id.
+var offeredFile = stateFile("clinux/apps-offered")
+
+func offered() (map[string]bool, bool) {
+	text, err := os.ReadFile(offeredFile)
+	list := map[string]bool{}
+	for _, id := range strings.Fields(string(text)) {
+		list[id] = true
+	}
+	return list, err == nil
+}
+
+func offer(list map[string]bool) error {
+	ids := slices.Sorted(maps.Keys(list))
+	if err := os.MkdirAll(filepath.Dir(offeredFile), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(offeredFile, []byte(strings.Join(ids, "\n")+"\n"), 0o644)
 }
 
 // stopDaemon is the end of every run in the sandbox: App Katalog's daemon starts on
@@ -148,8 +202,8 @@ func packages(a app) ([]string, error) {
 }
 
 // installSuite installs every app of the registry that runs here and is not installed
-// yet, counting them in a notice on the desktop.
-func installSuite(registry string) error {
+// yet, counting them in a notice on the desktop; onlyNew, only those never offered.
+func installSuite(registry string, onlyNew bool) error {
 	out, err := exec.Command("system-sandbox", "run", sandbox, "/bin/sh", "-c",
 		stopDaemon+`/usr/bin/appkatalog list --registry "$1" --json`, "sh", registry).Output()
 	if err != nil {
@@ -163,18 +217,31 @@ func installSuite(registry string) error {
 	if err = json.Unmarshal(out, &catalogue); err != nil {
 		return fmt.Errorf("the apps of %s: %w", registry, err)
 	}
+	seen, kept := offered()
 	var todo []app
 	for _, a := range catalogue.Apps {
 		// Runtimes come with the apps that need them; a revoked or yanked app is not offered.
-		if a.Latest != "" && len(a.Installed) == 0 && !a.Runtime && !slices.Contains(a.Marks, "revoked") && !slices.Contains(a.Marks, "yanked") {
+		if a.Latest == "" || a.Runtime || slices.Contains(a.Marks, "revoked") || slices.Contains(a.Marks, "yanked") {
+			continue
+		}
+		switch {
+		case len(a.Installed) > 0:
+			seen[a.ID] = true
+		case onlyNew && !kept:
+			seen[a.ID] = true // set up before the list: what is there now was offered
+		case !onlyNew || !seen[a.ID]:
 			todo = append(todo, a)
 		}
 	}
 	if len(todo) == 0 {
-		return nil
+		return offer(seen)
+	}
+	heading, coming := "Setting up your apps", fmt.Sprintf("%d apps are coming. You can use the desktop meanwhile.", len(todo))
+	if onlyNew {
+		heading, coming = "New apps", fmt.Sprintf("%d new apps are coming from App Katalog.", len(todo))
 	}
 	n := &notice{}
-	n.show("Setting up your apps", fmt.Sprintf("%d apps are coming. You can use the desktop meanwhile.", len(todo)))
+	n.show(heading, coming)
 	// The system libraries the apps need come first, into the same sandbox, in one go.
 	// An app whose libraries cannot come is still tried, and its failure says why.
 	var needed []string
@@ -217,10 +284,21 @@ func installSuite(registry string) error {
 		if _, e := fmt.Sscanf(lines.Text(), "@@ failed %d", &i); e == nil && i < len(todo) {
 			failed = append(failed, title(todo[i]))
 		} else if _, e := fmt.Sscanf(lines.Text(), "@@ %d", &i); e == nil && i < len(todo) {
-			n.show("Setting up your apps", fmt.Sprintf("%d of %d: %s", i+1, len(todo), title(todo[i])))
+			n.show(heading, fmt.Sprintf("%d of %d: %s", i+1, len(todo), title(todo[i])))
 		}
 	}
 	err = c.Wait()
+	// Those installed are offered; those that failed are tried again next time.
+	var names []string
+	for _, a := range todo {
+		if err == nil || len(failed) > 0 && !slices.Contains(failed, title(a)) {
+			seen[a.ID] = true
+			names = append(names, title(a))
+		}
+	}
+	if e := offer(seen); e != nil {
+		fmt.Fprintln(os.Stderr, "app-katalog:", e)
+	}
 	if len(failed) > 0 {
 		n.show("Some apps could not be installed", strings.Join(failed, ", ")+". They are tried again at your next login, or from App Katalog.")
 		return fmt.Errorf("not installed: %s", strings.Join(failed, ", "))
@@ -228,6 +306,10 @@ func installSuite(registry string) error {
 	if err != nil {
 		n.show("Your apps could not be installed", "They are tried again at your next login.")
 		return err
+	}
+	if onlyNew {
+		n.show("New apps are ready", strings.Join(names, ", ")+". App Katalog keeps them up to date.")
+		return nil
 	}
 	n.show("Your apps are ready", fmt.Sprintf("%d apps are installed. App Katalog keeps them up to date.", len(todo)))
 	return nil

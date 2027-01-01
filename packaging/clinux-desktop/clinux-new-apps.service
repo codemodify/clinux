@@ -1,0 +1,8 @@
+[Unit]
+Description=Install the apps the suite published since this person's last look
+After=clinux-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/system-installer/first-login.d/50-app-katalog new
+Nice=10

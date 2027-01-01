@@ -87,6 +87,10 @@ package() {
   install -Dm644 "$here/tmpfiles.conf" "$lib/tmpfiles.d/clinux.conf"
 
   install -Dm644 -t "$lib/systemd/user" "$here/clinux-session.target"
+  # New apps of the suite, for people whose first login was before they came
+  install -Dm644 -t "$lib/systemd/user" "$here/clinux-new-apps.service" "$here/clinux-new-apps.timer"
+  install -d "$lib/systemd/user/clinux-session.target.wants"
+  ln -s ../clinux-new-apps.timer "$lib/systemd/user/clinux-session.target.wants/clinux-new-apps.timer"
   # Ours is the portal, even where an app brings xdg-desktop-portal along.
   install -Dm644 "$here/portal-off.conf" "$lib/systemd/user/xdg-desktop-portal.service.d/clinux.conf"
   install -Dm644 "$here/sound-priority.conf" "$lib/systemd/system/user@.service.d/50-clinux-sound.conf"
